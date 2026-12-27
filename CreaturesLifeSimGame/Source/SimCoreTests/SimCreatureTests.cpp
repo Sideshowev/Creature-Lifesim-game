@@ -8,6 +8,7 @@ namespace
 	struct FLifeResult
 	{
 		int Bites = 0;
+		int BitesWhileFull = 0;
 		int StepsAsleep = 0;
 		bool bDead = false;
 		double Health = 0.0;
@@ -51,6 +52,9 @@ namespace
 			Senses.Nearness[static_cast<std::size_t>(EObjectKind::Fruit)] = (bFruitThere && !Creature.IsSleeping()) ? 0.9 : 0.0;
 
 			Creature.GetChemistry().Set(EChemical::Boredom, 0.0);
+			// Full means it holds at least the reserve at which hunger is zero.
+			const bool bWasFull = Creature.GetChemistry().Get(EChemical::Energy) + Creature.GetChemistry().Get(EChemical::StoredFood)
+				>= FChemistryGenes().HungerReserveForNone;
 			Creature.Step(Senses);
 			if (Creature.IsSleeping())
 			{
@@ -63,6 +67,10 @@ namespace
 			{
 				Creature.GetChemistry().Add(EChemical::StoredFood, BiteSize);
 				++Result.Bites;
+				if (bWasFull)
+				{
+					++Result.BitesWhileFull;
+				}
 				bFruitThere = false;
 			}
 		}
@@ -83,8 +91,9 @@ SIM_TEST(Creature_WithInstinctsFeedsItself)
 	SIM_CHECK(Life.bDead == false);
 	SIM_CHECK(Life.Health > 0.9);
 	SIM_CHECK(Life.Energy > 0.2);
-	// Eating by chance alone would give about 290 bites.
-	SIM_CHECK(Life.Bites > 600);
+	// Eating by chance alone would give about 290 bites. A creature that eats
+	// just what it needs takes a little over 600.
+	SIM_CHECK(Life.Bites > 500);
 }
 
 SIM_TEST(Creature_BlankBrainLearnsToFeedItself)
@@ -93,8 +102,26 @@ SIM_TEST(Creature_BlankBrainLearnsToFeedItself)
 	const FLifeResult Life = LiveBesideFruit(false, true, 8 * StepsPerHour, 22);
 	SIM_CHECK(Life.bDead == false);
 	SIM_CHECK(Life.Health > 0.9);
-	// Eating by chance alone would give about 290 bites.
-	SIM_CHECK(Life.Bites > 600);
+	// Eating by chance alone would give about 290 bites. A creature that eats
+	// just what it needs takes a little over 600.
+	SIM_CHECK(Life.Bites > 500);
+	// What it learned is tied to hunger: the link from "hungry while looking at
+	// fruit" to eating has grown from nothing.
+	SIM_CHECK(Life.EatLink > 0.005);
+}
+
+SIM_TEST(Creature_LeavesFoodAloneWhenFull)
+{
+	// Eating while full is uncomfortable, so most bites are taken with room to spare.
+	const FLifeResult Born = LiveBesideFruit(true, true, 8 * StepsPerHour, 27);
+	SIM_CHECK(Born.bDead == false);
+	SIM_CHECK(Born.Health > 0.9);
+	SIM_CHECK(Born.BitesWhileFull * 3 < Born.Bites);
+
+	const FLifeResult Blank = LiveBesideFruit(false, true, 8 * StepsPerHour, 28);
+	SIM_CHECK(Blank.bDead == false);
+	SIM_CHECK(Blank.Health > 0.9);
+	SIM_CHECK(Blank.BitesWhileFull * 3 < Blank.Bites);
 }
 
 SIM_TEST(Creature_StarvesWithoutFood)

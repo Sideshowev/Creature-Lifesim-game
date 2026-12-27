@@ -334,3 +334,85 @@ SIM_TEST(Chem_SaveAndRestore)
 		SIM_CHECK(Original.Get(static_cast<EChemical>(Chemical)) == Loaded.Get(static_cast<EChemical>(Chemical)));
 	}
 }
+
+SIM_TEST(Chem_EatingWhenFullIsUncomfortable)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Energy, 1.0);
+	Chemistry.Set(EChemical::StoredFood, 0.9);
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) == 0.0);
+
+	// A bite on a full stomach.
+	Chemistry.Add(EChemical::StoredFood, 0.05);
+	Chemistry.Step(FBodyState());
+	// Punishment = 2 x the food (0.05) x how full it is (about 0.94).
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) > 0.09);
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) < 0.10);
+	// Being full is no reward either.
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) == 0.0);
+}
+
+SIM_TEST(Chem_EatingWithRoomIsNotUncomfortable)
+{
+	// Hungry: energy and stored food are both low.
+	FChemistry Hungry;
+	Hungry.Set(EChemical::Energy, 0.3);
+	Hungry.Set(EChemical::StoredFood, 0.1);
+	Hungry.Step(FBodyState());
+	Hungry.Add(EChemical::StoredFood, 0.05);
+	Hungry.Step(FBodyState());
+	SIM_CHECK(Hungry.Get(EChemical::Punishment) == 0.0);
+
+	// Not hungry, but not full yet: the reserve is just under the level where hunger is zero.
+	FChemistry Content;
+	Content.Set(EChemical::Energy, 0.7);
+	Content.Set(EChemical::StoredFood, 0.4);
+	Content.Step(FBodyState());
+	Content.Add(EChemical::StoredFood, 0.05);
+	Content.Step(FBodyState());
+	SIM_CHECK(Content.Get(EChemical::Punishment) == 0.0);
+}
+
+SIM_TEST(Chem_FoodWithNoRoomStillCounts)
+{
+	// Completely stuffed: the bite does not fit, and it is still felt.
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Energy, 1.0);
+	Chemistry.Set(EChemical::StoredFood, 1.0);
+	Chemistry.Step(FBodyState());
+	Chemistry.Add(EChemical::StoredFood, 0.05);
+	SIM_CHECK(Chemistry.Get(EChemical::StoredFood) == 1.0);
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) > 0.09);
+
+	// Setting a level outright is not eating.
+	FChemistry Loaded;
+	Loaded.Set(EChemical::Energy, 1.0);
+	Loaded.Set(EChemical::StoredFood, 1.0);
+	Loaded.Step(FBodyState());
+	SIM_CHECK(Loaded.Get(EChemical::Punishment) == 0.0);
+
+	// Taking food away is not eating either.
+	Loaded.Add(EChemical::StoredFood, -0.05);
+	Loaded.Step(FBodyState());
+	SIM_CHECK(Loaded.Get(EChemical::Punishment) == 0.0);
+}
+
+SIM_TEST(Chem_SaveKeepsABiteJustEaten)
+{
+	FChemistry Original;
+	Original.Set(EChemical::Energy, 1.0);
+	Original.Set(EChemical::StoredFood, 0.9);
+	Original.Step(FBodyState());
+	// Saved between the bite and the step that feels it.
+	Original.Add(EChemical::StoredFood, 0.05);
+
+	FChemistry Loaded;
+	Loaded.SetSavedState(Original.GetSavedState());
+
+	Original.Step(FBodyState());
+	Loaded.Step(FBodyState());
+	SIM_CHECK(Original.Get(EChemical::Punishment) > 0.0);
+	SIM_CHECK(Original.Get(EChemical::Punishment) == Loaded.Get(EChemical::Punishment));
+}

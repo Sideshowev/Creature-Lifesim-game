@@ -72,6 +72,13 @@ struct FChemistryGenes
 	// A drive fainter than this gives no relief when it falls. Without this, a
 	// creature learns to rest all day from the tiny relief of not being tired.
 	double RewardMinDrive = 0.2;
+
+	// Food eaten when the creature is already full is uncomfortable, so it
+	// learns to eat when hungry and to leave food alone when full.
+	// Punishment added = this number x the food eaten x how full it is.
+	// "How full" is 0 at the reserve where hunger is zero (HungerReserveForNone)
+	// and rises to 1 when energy and stored food are both at the top.
+	double PunishmentPerFoodWhenFull = 2.0;
 };
 
 // What the body is doing during one step. The chemistry does not decide any of this.
@@ -110,6 +117,7 @@ public:
 	// Raises or lowers a level. This is how objects, the hand and words act on
 	// a creature: eating adds stored food, a scratch adds reward, a slap adds
 	// punishment with a little pain and fear. The result stays between 0 and 1.
+	// Stored food added here counts as eaten: see PunishmentPerFoodWhenFull.
 	// Age cannot be lowered.
 	void Add(EChemical Chemical, double Delta);
 
@@ -125,6 +133,7 @@ public:
 		std::array<double, SimTypes::ChemicalCount> Levels{};
 		std::array<double, SimTypes::DriveCount> DrivesAtLastStep{};
 		double PainAtLastStep = 0.0;
+		double FoodEatenSinceLastStep = 0.0;
 	};
 	FSavedState GetSavedState() const;
 	void SetSavedState(const FSavedState& InState);
@@ -140,6 +149,10 @@ private:
 	// Drive levels at the end of the last step, to notice a drive falling.
 	std::array<double, SimTypes::DriveCount> DrivesAtLastStep{};
 	double PainAtLastStep = 0.0;
+
+	// Stored food added through Add() since the last step, including any there
+	// was no room for. Eating while full is felt on the next step.
+	double FoodEatenSinceLastStep = 0.0;
 
 	// How much of each fading chemical is left after one step. Worked out from the genes.
 	double PainKeepPerStep = 1.0;

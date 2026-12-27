@@ -109,6 +109,17 @@ void FChemistry::Step(const FBodyState& Body)
 	// Pain added since the last step (a hit, a slap, a hazard) frightens the creature.
 	const double NewPain = Pain - PainAtLastStep;
 
+	// Food eaten since the last step. Eating while already full is uncomfortable.
+	// Fullness is measured before this step's digestion, with the new food counted in.
+	const double Eaten = FoodEatenSinceLastStep;
+	FoodEatenSinceLastStep = 0.0;
+	double FullnessDiscomfort = 0.0;
+	if (Eaten > 0.0 && Genes.HungerReserveForNone < 2.0)
+	{
+		const double Fullness = Clamp01((Energy + StoredFood - Genes.HungerReserveForNone) / (2.0 - Genes.HungerReserveForNone));
+		FullnessDiscomfort = Genes.PunishmentPerFoodWhenFull * Eaten * Fullness;
+	}
+
 	// Age: the body's clock. It only ever rises.
 	if (Genes.LifespanHours > 0.0)
 	{
@@ -245,7 +256,7 @@ void FChemistry::Step(const FBodyState& Body)
 		}
 	}
 	Reward = Clamp01(Reward + Genes.RewardPerDriveFall * DriveFall);
-	Punishment = Clamp01(Punishment);
+	Punishment = Clamp01(Punishment + FullnessDiscomfort);
 
 	RememberDrives();
 }
@@ -283,6 +294,10 @@ void FChemistry::Add(EChemical Chemical, double Delta)
 	{
 		return;
 	}
+	if (Chemical == EChemical::StoredFood && Delta > 0.0)
+	{
+		FoodEatenSinceLastStep += Delta;
+	}
 	Level(Chemical) = Clamp01(Level(Chemical) + Delta);
 }
 
@@ -302,6 +317,7 @@ FChemistry::FSavedState FChemistry::GetSavedState() const
 	Result.Levels = Levels;
 	Result.DrivesAtLastStep = DrivesAtLastStep;
 	Result.PainAtLastStep = PainAtLastStep;
+	Result.FoodEatenSinceLastStep = FoodEatenSinceLastStep;
 	return Result;
 }
 
@@ -316,4 +332,5 @@ void FChemistry::SetSavedState(const FSavedState& InState)
 		DrivesAtLastStep[static_cast<std::size_t>(Index)] = Clamp01(InState.DrivesAtLastStep[static_cast<std::size_t>(Index)]);
 	}
 	PainAtLastStep = Clamp01(InState.PainAtLastStep);
+	FoodEatenSinceLastStep = InState.FoodEatenSinceLastStep > 0.0 ? InState.FoodEatenSinceLastStep : 0.0; // Also catches NaN.
 }
