@@ -52,6 +52,9 @@ you make. Follow these rules exactly.
   for headers, `Private/` for `.cpp` files). Its tests live in
   `CreaturesLifeSimGame/Source/SimCoreTests/`; `SimTest.h` there shows how to
   write one.
+- Call the simulation from the game thread only. A creature is about 110 KB,
+  and loading a world needs about 250 KB of stack, more than Unreal's task
+  threads have.
 - No exceptions and no RTTI in simulation code. Unreal builds without them.
 - Mark every new public class and function of the simulation core with
   `SIMCORE_API`, as `SimApi.h` describes. Without it Unreal's linker does not
