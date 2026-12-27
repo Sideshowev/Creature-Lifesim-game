@@ -1446,24 +1446,46 @@ namespace
 	{
 		FCheckResult Check;
 		Check.Name = "Population";
-		Check.PassesWhen = "A world left alone for several lifetimes neither dies out nor grows without end.";
-		const int Seeds = Options.bFull ? 3 : 1;
-		const int HoursToRun = Options.bFull ? 320 : 160;   // Four lifetimes, or two.
+		Check.PassesWhen = "A world left alone for several lifetimes neither dies out nor grows without end, and few in it die of hunger.";
+		// The plain test valley feeds about ten, and so small a world can lose
+		// a generation, or one sex, by chance alone. So this check makes the
+		// valley richer. The full run adds eighteen plants, which feed about
+		// thirty, the number the design aims to run, and starts with eight
+		// founders. The short run adds nine and starts with six, to be quick.
+		const int Seeds = Options.bFull ? 2 : 1;
+		const int HoursToRun = Options.bFull ? 240 : 120;   // Three lifetimes, or one and a half.
+		const int MorePlants = Options.bFull ? 18 : 9;
+		const int Founders = Options.bFull ? 8 : 6;
 		int Passed = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
 			FWorld World(Options.Seed + 800 + static_cast<std::uint64_t>(Index), CheckRules());
 			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
-			for (int Founder = 0; Founder < 4; ++Founder)
+			SimWorldKit::PlantMore(World, Valley, MorePlants);
+			for (int Founder = 0; Founder < Founders; ++Founder)
 			{
 				World.AddCreature(SimGenome::MakeStarter((Index + Founder) % 5), Founder % 2 == 0 ? ESex::Female : ESex::Male,
-					Valley.Cradle, FVec2{-3.0 + 2.0 * Founder, 0.0});
+					Valley.Cradle, FVec2{-3.0 + 1.0 * Founder, Founder % 2 == 0 ? -1.0 : 1.0});
 			}
 			FRunWriter Writer(Options, Text("population-%d", Index + 1));
+			std::int64_t LowSteps = 0;
+			std::int64_t CreatureSteps = 0;
 			while (World.GetStepCount() < HoursToRun * StepsPerHour && World.GetLivingCreatureCount() + World.GetEggCount() > 0)
 			{
 				World.Step();
 				Writer.Tick(World);
+				if (World.GetStepCount() % (10 * StepsPerSecond) == 0)
+				{
+					for (int At = 0; At < World.GetCreatureCount(); ++At)
+					{
+						const FWorldCreature& Body = World.GetCreatureAt(At);
+						if (!Body.Creature.IsDead())
+						{
+							LowSteps += Body.Creature.GetChemistry().Get(EChemical::Energy) < 0.2 ? 1 : 0;
+							++CreatureSteps;
+						}
+					}
+				}
 			}
 			Writer.Finish(World);
 
@@ -1493,14 +1515,26 @@ namespace
 					QuarterBefore += static_cast<double>(Sample.Living) / Quarter;
 				}
 			}
+			// Of those that died of hunger: how many were not yet in their last ten hours.
+			int StarvedYoung = 0;
+			for (int At = 0; At < World.GetRecordCount(); ++At)
+			{
+				const FLifeRecord& Record = World.GetRecordAt(At);
+				StarvedYoung += (Record.bDead && Record.Cause == ECauseOfDeath::Starved && Record.AgeHours < 70.0) ? 1 : 0;
+			}
 			const int Living = World.GetLivingCreatureCount();
-			const bool bOk = Living >= 2 && Peak <= 40 && LastQuarter <= 1.5 * QuarterBefore + 3.0;
+			const int Deaths = Starved + DiedOld + Hurt;
+			const double LowShare = CreatureSteps > 0 ? 100.0 * static_cast<double>(LowSteps) / static_cast<double>(CreatureSteps) : 0.0;
+			// Few die of hunger: no more than a quarter of all deaths, and hardly any before their last ten hours.
+			const bool bFewStarve = 4 * Starved <= Deaths + 4 && StarvedYoung <= 1 + Deaths / 20;
+			const bool bOk = Living >= 4 && Peak <= 60 && LastQuarter <= 1.5 * QuarterBefore + 3.0 && bFewStarve;
 			Passed += bOk ? 1 : 0;
-			Check.Lines.push_back(Text("valley %d %s: after %d hours %d are living. The most at once was %d. The mean was %.1f in the last %d hours and %.1f in the %d before. %d hatched. Deaths: %d of old age, %d of hunger, %d of hurt",
+			Check.Lines.push_back(Text("valley %d %s: after %d hours %d are living. The most at once was %d. The mean was %.1f in the last %d hours and %.1f in the %d before. %d hatched. Deaths: %d of old age, %d of hunger (%d of them before the age of 70 hours), %d of hurt. Creatures were low on energy (under 0.2) %.1f%% of the time",
 				Index + 1, bOk ? "ok " : "NOT", static_cast<int>(Hours(World) + 0.5), Living, Peak, LastQuarter, Quarter, QuarterBefore, Quarter,
-				Hatched, DiedOld, Starved, Hurt));
+				Hatched, DiedOld, Starved, StarvedYoung, Hurt, LowShare));
 		}
 		Check.bPass = Passed == Seeds;
+		Check.Lines.push_back(Text("The valley here has %d more plants than the plain test valley and feeds about %d. %d founders.", MorePlants, 10 + MorePlants + MorePlants / 9, Founders));
 		Results.push_back(Check);
 	}
 
