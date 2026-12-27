@@ -157,15 +157,15 @@ SIM_TEST(Breeding_AMotherCarriesLaysAndRests)
 	SIM_CHECK(SimGenome::AreSame(Child, Father.GetGenome()) == false);
 
 	// Then she rests, and feels no urge. She has ten hours of rest to get
-	// through. Kept as well fed as this, it runs down at 1.7 times the clock.
+	// through. Kept as well fed as this, it runs down at 1.3 times the clock.
 	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - 36000.0) < 1.0);
 	Live(Mother, 3600.0);
-	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - (36000.0 - 1.7 * 3600.0)) < 2.0);
+	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - (36000.0 - 1.3 * 3600.0)) < 2.0);
 	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) == 0.0);
 	SIM_CHECK(Mother.Conceive(Father.GetGenome()) == false);
 
 	// When the rest is over the urge comes back, and she can conceive again.
-	Live(Mother, (36000.0 - 1.7 * 3600.0) / 1.7 + 1800.0);
+	Live(Mother, (36000.0 - 1.3 * 3600.0) / 1.3 + 1800.0);
 	SIM_CHECK(Mother.GetRestSecondsLeft() == 0.0);
 	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) > 0.5);
 	SIM_CHECK(Mother.IsReadyToMate());
@@ -216,32 +216,32 @@ SIM_TEST(Breeding_AMotherRecoversOnlyWhileSheIsWellFed)
 	LiveAt(Hungry, 1800.0, 0.7);
 	SIM_CHECK(Hungry.IsReadyToMate() && Hungry.Conceive(Father.GetGenome()));
 
-	// Well fed three quarters of the time, as in a valley with food to
+	// Well fed nine tenths of the time, as in a valley with food to
 	// spare, her rest takes about its ten hours.
 	FCreature Usual = JustLaid();
-	for (int Hour = 0; Hour < 9; ++Hour)
+	for (int Hour = 0; Hour < 8; ++Hour)
 	{
-		LiveAt(Usual, 2700.0, 1.0);
-		LiveAt(Usual, 900.0, 0.7);
+		LiveAt(Usual, 3240.0, 1.0);
+		LiveAt(Usual, 360.0, 0.7);
 	}
-	SIM_CHECK(Usual.GetRestSecondsLeft() > 1800.0 && Usual.GetRestSecondsLeft() < 5400.0);
-	LiveAt(Usual, 2700.0, 1.0);
-	LiveAt(Usual, 900.0, 0.7);
-	LiveAt(Usual, 900.0, 1.0);
+	SIM_CHECK(Usual.GetRestSecondsLeft() > 1800.0 && Usual.GetRestSecondsLeft() < 7200.0);
+	LiveAt(Usual, 3240.0, 1.0);
+	LiveAt(Usual, 360.0, 0.7);
+	LiveAt(Usual, 3240.0, 1.0);
 	SIM_CHECK(Usual.GetRestSecondsLeft() == 0.0);
 
-	// Well fed only half the time, it takes more than three times as long: about thirty-three hours.
+	// Well fed only six tenths of the time, it takes more than two and a half times as long: about twenty-six hours.
 	FCreature Crowded = JustLaid();
-	for (int Hour = 0; Hour < 30; ++Hour)
+	for (int Hour = 0; Hour < 23; ++Hour)
 	{
-		LiveAt(Crowded, 1800.0, 1.0);
-		LiveAt(Crowded, 1800.0, 0.7);
+		LiveAt(Crowded, 2160.0, 1.0);
+		LiveAt(Crowded, 1440.0, 0.7);
 	}
-	SIM_CHECK(Crowded.GetRestSecondsLeft() > 1800.0 && Crowded.GetRestSecondsLeft() < 5400.0);
-	for (int Hour = 0; Hour < 4; ++Hour)
+	SIM_CHECK(Crowded.GetRestSecondsLeft() > 1800.0 && Crowded.GetRestSecondsLeft() < 7200.0);
+	for (int Hour = 0; Hour < 5; ++Hour)
 	{
-		LiveAt(Crowded, 1800.0, 1.0);
-		LiveAt(Crowded, 1800.0, 0.7);
+		LiveAt(Crowded, 2160.0, 1.0);
+		LiveAt(Crowded, 1440.0, 0.7);
 	}
 	SIM_CHECK(Crowded.GetRestSecondsLeft() == 0.0);
 }
@@ -266,7 +266,7 @@ SIM_TEST(Breeding_AYoungFemaleComesIntoConditionBeforeHerFirstYoung)
 	SIM_CHECK(Young.GetStage() == ELifeStage::Adult);
 	SIM_CHECK(std::fabs(Young.GetRestSecondsLeft() - 18000.0) < 1.0);
 	SIM_CHECK(Young.Conceive(Father.GetGenome()) == false);
-	Live(Young, 18000.0 / 1.7 - 600.0);
+	Live(Young, 18000.0 / 1.3 - 600.0);
 	SIM_CHECK(Young.GetRestSecondsLeft() > 0.0 && Young.GetChemistry().GetDrive(EDrive::UrgeToMate) == 0.0);
 	Live(Young, 700.0 + 1800.0);
 	SIM_CHECK(Young.GetRestSecondsLeft() == 0.0);
@@ -275,6 +275,59 @@ SIM_TEST(Breeding_AYoungFemaleComesIntoConditionBeforeHerFirstYoung)
 	// A male has no such wait, and neither has a creature put into the world full grown.
 	SIM_CHECK(GrownFromAChild(ESex::Male).GetRestSecondsLeft() == 0.0);
 	SIM_CHECK(Adult(0, ESex::Female, 1).GetRestSecondsLeft() == 0.0);
+}
+
+SIM_TEST(Breeding_TheRarerSexIsLikelier)
+{
+	// The mother is told how likely a daughter is.
+	const FCreature Father = Adult(1, ESex::Male, 2);
+	const auto Daughters = [&Father](double FemaleChance)
+	{
+		int Count = 0;
+		for (std::uint64_t Stream = 1; Stream <= 40; ++Stream)
+		{
+			FCreature Mother = Adult(0, ESex::Female, Stream);
+			SIM_CHECK(Mother.Conceive(Father.GetGenome(), FemaleChance));
+			Live(Mother, 7201.0);
+			FGenome Child;
+			ESex ChildSex = ESex::Female;
+			SIM_CHECK(Mother.LayEgg(Child, ChildSex));
+			Count += ChildSex == ESex::Female ? 1 : 0;
+		}
+		return Count;
+	};
+	SIM_CHECK(Daughters(0.0) == 0);
+	SIM_CHECK(Daughters(1.0) == 40);
+	const int Even = Daughters(0.5);
+	SIM_CHECK(Even >= 11 && Even <= 29);
+
+	// The world works it out from those that can still have young, or will.
+	FWorld World(5);
+	const int Room = AddRoom(World);
+	SIM_CHECK(World.ChanceOfADaughter() == 0.5);
+	World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+	World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{3.0, 0.0});
+	SIM_CHECK(World.ChanceOfADaughter() == 0.5);
+	World.AddCreature(Adult(2, ESex::Female, 3), Room, FVec2{6.0, 0.0});
+	World.AddEgg(SimGenome::MakeStarter(2), ESex::Female, Room, FVec2{3.0, 3.0});
+	SIM_CHECK(std::fabs(World.ChanceOfADaughter() - 0.3) < 1e-9);        // Three females to one male.
+	FCreature Elder = Adult(3, ESex::Male, 4);
+	Elder.GetChemistry().Set(EChemical::Age, 0.9);
+	Elder.Step(FCreatureSenses());
+	World.AddCreature(Elder, Room, FVec2{-3.0, 0.0});
+	SIM_CHECK(std::fabs(World.ChanceOfADaughter() - 0.3) < 1e-9);        // He is too old to count.
+
+	// Left with females only, nine in ten are sons. And it can be switched off.
+	FWorldRules Plain;
+	Plain.RarerSexLean = 0.0;
+	for (const bool bLeans : {true, false})
+	{
+		FWorld Widows(6, bLeans ? FWorldRules() : Plain);
+		const int Cave = AddRoom(Widows);
+		Widows.AddCreature(Adult(0, ESex::Female, 1), Cave, FVec2{0.0, 0.0});
+		Widows.AddCreature(Adult(0, ESex::Female, 2), Cave, FVec2{3.0, 0.0});
+		SIM_CHECK(std::fabs(Widows.ChanceOfADaughter() - (bLeans ? 0.1 : 0.5)) < 1e-9);
+	}
 }
 
 SIM_TEST(Breeding_CarryingAnEggUsesMoreEnergy)

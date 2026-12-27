@@ -97,13 +97,13 @@ struct FBreedingGenes
 	// crowded world breeds more slowly long before anyone starves"). While
 	// her energy is at least RecoverNeedsEnergy her rest runs down faster
 	// than the clock, and while it is not, some of it comes back. In a
-	// valley with food to spare she is that well fed three quarters of the
+	// valley with food to spare she is that well fed nine tenths of the
 	// time, and her rest takes its ten hours. However she fares, she can
 	// conceive again after RestAtMostTimes that long, so a crowded world
 	// still has a few young and does not lose a whole generation.
 	double RecoverNeedsEnergy = 0.9;
-	double RecoverWhenFed = 1.7;               // Seconds of rest that pass in each second she is that well fed.
-	double RecoverLostWhenNot = 1.1;           // Seconds of rest that come back in each second she is not.
+	double RecoverWhenFed = 1.3;               // Seconds of rest that pass in each second she is that well fed.
+	double RecoverLostWhenNot = 1.0;           // Seconds of rest that come back in each second she is not.
 	double RestAtMostTimes = 3.5;
 
 	// A young female comes of age with this share of a mother's rest still

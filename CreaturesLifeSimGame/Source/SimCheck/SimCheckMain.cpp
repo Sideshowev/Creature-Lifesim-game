@@ -331,11 +331,11 @@ namespace
 
 		// Carries every toy in the world to a place no creature can reach.
 		// A toy a creature is holding cannot be taken from it, so the
-		// caretaker comes back each minute until it has been put down.
+		// caretaker waits and takes it as soon as it has been put down.
 		// Returns false if a creature still held one after an hour.
 		bool TakeToysAway(FWorld& World, int StoreArea)
 		{
-			for (int Minute = 0; Minute <= 60; ++Minute)
+			for (int Second = 0; Second <= 3600; ++Second)
 			{
 				bool bAnyLeft = false;
 				for (int Index = 0; Index < World.GetObjectCount(); ++Index)
@@ -361,7 +361,7 @@ namespace
 				{
 					return true;
 				}
-				for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
+				for (int Step = 0; Step < StepsPerSecond; ++Step)
 				{
 					World.Step();
 				}

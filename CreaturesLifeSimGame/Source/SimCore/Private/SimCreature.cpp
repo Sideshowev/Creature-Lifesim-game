@@ -421,14 +421,14 @@ void FCreature::Mated()
 	Chemistry.Set(EChemical::UrgeToMate, 0.0);
 }
 
-bool FCreature::Conceive(const FGenome& Father)
+bool FCreature::Conceive(const FGenome& Father, double FemaleChance)
 {
 	if (!bHasGenome || Sex != ESex::Female || bCarryingEgg || RestSecondsLeft > 0.0 || Chemistry.IsDead())
 	{
 		return false;
 	}
 	EggGenome = SimGenome::MakeChild(Genome, Father, Random);
-	EggSex = Random.NextChance(0.5) ? ESex::Female : ESex::Male;
+	EggSex = Random.NextChance(FemaleChance) ? ESex::Female : ESex::Male;
 	bCarryingEgg = true;
 	CarrySecondsLeft = Genes.Breeding.CarryEggSeconds;
 	return true;

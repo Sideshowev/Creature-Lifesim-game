@@ -486,6 +486,13 @@ struct FWorldRules
 	// The most living creatures the world holds, or 0 for no limit. This is
 	// the player's own setting. At the limit, eggs wait to hatch until there is room.
 	int MaxCreatures = 0;
+
+	// A hatchling's sex is chance, and the chance leans toward whichever sex
+	// is rarer among those that can still have young. In a small valley pure
+	// chance now and then leaves only one sex, and the valley dies out. At
+	// 0.4, when no male is left nine hatchlings in ten are male, and when the
+	// two are even it is even. 0 is pure chance.
+	double RarerSexLean = 0.4;
 };
 
 class FWorld
@@ -585,6 +592,7 @@ public:
 
 	int GetEggCount() const;
 	const FWorldEgg& GetEggAt(int Index) const;
+	double ChanceOfADaughter() const;                 // For a child conceived now. See FWorldRules::RarerSexLean.
 
 	// Every creature that has lived here, in the order they arrived.
 	int GetRecordCount() const;

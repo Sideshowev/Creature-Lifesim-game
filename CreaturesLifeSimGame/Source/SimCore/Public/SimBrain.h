@@ -59,6 +59,9 @@ struct FBrainGenes
 	double ExploreHoldSeconds = 1.5;       // It keeps a random try up this long, so the try can come to something.
 	double ScoreNoise = 0.02;              // Breaks ties between equal actions.
 
+	double StayPull = 0.05;                // Leans this much toward keeping on with what it has just chosen...
+	double StayHalfLifeSeconds = 2.0;      // ...and half as much after each of these.
+
 	double DriveThreshold = 0.2;           // A drive below this does not light any cell.
 	double BaselineActivity = 0.5;         // Activity of the cell for the focus alone.
 
@@ -227,6 +230,7 @@ private:
 	FBrainOutput Output;
 	std::int64_t StepNow = 0;
 	int LastActionIndex = -1;
+	int DecisionsAtIt = 0;                 // Decisions in a row that came out as that action.
 	int StepsUntilDecision = 0;
 	int ExploreDecisionsLeft = 0;          // Decisions for which it still keeps up its random try.
 	int ExploreAction = 0;

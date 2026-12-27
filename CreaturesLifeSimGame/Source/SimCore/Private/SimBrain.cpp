@@ -558,6 +558,15 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 		Light(SimBrain::NoDrive, Focus, Genes.BaselineActivity);
 	}
 
+	// It leans toward keeping on with what it chose, less and less as time goes
+	// by, so that near ties do not have it change its mind at every decision.
+	double StayPull = 0.0;
+	if (LastActionIndex >= 0 && !Output.bExplored && Genes.StayHalfLifeSeconds > 0.0)
+	{
+		const double SecondsAtIt = static_cast<double>(DecisionsAtIt) * Genes.DecisionIntervalSteps / FSimClock::StepsPerSecond;
+		StayPull = Genes.StayPull * std::exp2(-SecondsAtIt / Genes.StayHalfLifeSeconds);
+	}
+
 	// Each action adds up its links from the lit cells.
 	// The random numbers are always drawn, so the sequence stays in step.
 	int BestAction = 0;
@@ -566,7 +575,7 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 	double SecondScore = 0.0;
 	for (int Action = 0; Action < ActionCount; ++Action)
 	{
-		double Score = Inputs.ActionNudge[Idx(Action)] + Genes.ScoreNoise * Random.NextUnit();
+		double Score = Inputs.ActionNudge[Idx(Action)] + Genes.ScoreNoise * Random.NextUnit() + (Action == LastActionIndex ? StayPull : 0.0);
 		for (int Lit = 0; Lit < LitCount; ++Lit)
 		{
 			const std::size_t Link = Idx(LitCell[Idx(Lit)] * ActionCount + Action);
@@ -649,6 +658,7 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 			}
 		}
 	}
+	DecisionsAtIt = BestAction == LastActionIndex ? DecisionsAtIt + 1 : 1;
 	LastActionIndex = BestAction;
 
 	// Mark the links that led to this action.
@@ -720,6 +730,7 @@ const FBrainOutput& FBrain::Step(const FBrainInputs& Inputs, FSimRandom& Random)
 		Output.bExplored = false;
 		StepsUntilDecision = 0;
 		ExploreDecisionsLeft = 0;
+		DecisionsAtIt = 0;
 		return Output;
 	}
 

@@ -171,7 +171,7 @@ SIM_TEST(Life_GrowingUpKeepsWhatItLearned)
 	};
 	const double LearnedHungry = Link(static_cast<int>(EDrive::Hunger));
 	const double LearnedAnyway = Link(SimBrain::NoDrive);
-	SIM_CHECK(LearnedHungry + LearnedAnyway > 0.01);
+	SIM_CHECK(LearnedHungry > 0.01);
 	const int CellsUsed = Creature.GetBrain().GetUsedCellCount();
 
 	SetAge(Creature, 0.5);

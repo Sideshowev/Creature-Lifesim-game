@@ -1607,6 +1607,24 @@ bool FWorld::WantsToMate(const FWorldCreature& Body) const
 		&& Body.Creature.GetFocusKind() == static_cast<int>(EObjectKind::Creature);
 }
 
+double FWorld::ChanceOfADaughter() const
+{
+	int Females = 0;
+	int Males = 0;
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead() && Body.Creature.GetStage() != ELifeStage::Old)
+		{
+			++(Body.Creature.GetSex() == ESex::Female ? Females : Males);
+		}
+	}
+	for (const FWorldEgg& Egg : Eggs)
+	{
+		++(Egg.Sex == ESex::Female ? Females : Males);
+	}
+	return Females + Males == 0 ? 0.5 : 0.5 + Rules.RarerSexLean * static_cast<double>(Males - Females) / static_cast<double>(Males + Females);
+}
+
 void FWorld::UpdateBreeding()
 {
 	const std::size_t Count = Creatures.size();
@@ -1661,7 +1679,7 @@ void FWorld::UpdateBreeding()
 		if (++Body.MateSteps >= StepsFor(Rules.MateSeconds))
 		{
 			FWorldCreature* Male = FindCreature(Partner);
-			if (Male != nullptr && Body.Creature.Conceive(Male->Creature.GetGenome()))
+			if (Male != nullptr && Body.Creature.Conceive(Male->Creature.GetGenome(), ChanceOfADaughter()))
 			{
 				Body.EggFatherId = Partner;
 				Body.Creature.Mated();

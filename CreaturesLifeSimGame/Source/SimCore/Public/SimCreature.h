@@ -102,10 +102,11 @@ public:
 	void Mated();
 
 	// A mother conceives a child of hers and the father's. Its genome is mixed
-	// from both with gentle mutation, and its sex is chance. Returns false, and
+	// from both with gentle mutation, and its sex is chance: FemaleChance says
+	// how likely a daughter is. Returns false, and
 	// changes nothing, if she cannot: not a female made from a genome, already
 	// carrying, or still resting.
-	bool Conceive(const FGenome& Father);
+	bool Conceive(const FGenome& Father, double FemaleChance = 0.5);
 
 	bool IsCarryingEgg() const;
 	double GetCarrySecondsLeft() const;        // Until she lays the egg she carries.

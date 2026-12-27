@@ -1,5 +1,6 @@
 #include "SimTest.h"
 #include "SimBrain.h"
+#include "SimClock.h"
 
 namespace
 {
@@ -78,7 +79,7 @@ SIM_TEST(Brain_BlankBrainTriesManyActions)
 	Inputs.Nearness[K(EObjectKind::Toy)] = 0.5;
 
 	bool bSeen[SimTypes::ActionCount] = {};
-	for (int Made = 0; Made < 500;)
+	for (int Made = 0; Made < 1500;)
 	{
 		const FBrainOutput& Output = Brain.Step(Inputs, Random);
 		if (Output.bNewDecision)
@@ -93,6 +94,57 @@ SIM_TEST(Brain_BlankBrainTriesManyActions)
 		Distinct += bOne ? 1 : 0;
 	}
 	SIM_CHECK(Distinct >= 10);
+}
+
+SIM_TEST(Brain_KeepsAtWhatItChose)
+{
+	// Nothing to choose between the actions: only the noise that breaks ties.
+	const auto Changes = [](double StayPull)
+	{
+		FBrainGenes Genes;
+		Genes.StayPull = StayPull;
+		Genes.ExploreBase = 0.0;
+		Genes.ExploreWhenBored = 0.0;
+		Genes.ExploreWhenYoung = 0.0;
+		FBrain Brain(Genes);
+		FSimRandom Random(3);
+		FBrainInputs Inputs;
+		Inputs.Nearness[K(EObjectKind::Toy)] = 0.5;
+		EAction Last = Brain.Step(Inputs, Random).Action;
+		int Count = 0;
+		for (int Step = 0; Step < 300 * FSimClock::StepsPerSecond; ++Step)
+		{
+			const EAction Now = Brain.Step(Inputs, Random).Action;
+			Count += Now != Last ? 1 : 0;
+			Last = Now;
+		}
+		return Count;
+	};
+	const int Twitchy = Changes(0.0);
+	const int Steady = Changes(FBrainGenes().StayPull);
+	SIM_CHECK(Twitchy > 900);              // Nearly every decision, three or four times a second.
+	SIM_CHECK(Steady < 200);               // Once in a second and a half at the most...
+	SIM_CHECK(Steady > 30);                // ...and it never gets stuck.
+}
+
+SIM_TEST(Brain_AStrongerReasonStillWinsAtOnce)
+{
+	// It has just chosen something. Then it gets hungry beside a fruit.
+	FBrain Brain;
+	SIM_CHECK(Brain.AddInstinct(FInstinct{Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat, true, 0.5}));
+	FSimRandom Random(4);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.9;
+	int AtOnce = 0;
+	for (int Try = 0; Try < 40; ++Try)
+	{
+		Inputs.Drives[D(EDrive::Hunger)] = 0.0;
+		StepMany(Brain, Inputs, Random, 100);
+		Inputs.Drives[D(EDrive::Hunger)] = 0.6;
+		StepMany(Brain, Inputs, Random, FBrainGenes().DecisionIntervalSteps);
+		AtOnce += Brain.GetOutput().Action == EAction::Eat ? 1 : 0;
+	}
+	SIM_CHECK(AtOnce >= 34);               // All but the odd time it was trying something at random.
 }
 
 SIM_TEST(Brain_SameSeedSameChoices)
@@ -304,8 +356,8 @@ SIM_TEST(Brain_SleepMakesLessonsLast)
 	FBrain Slept;
 	FSimRandom RandomA(7);
 	FSimRandom RandomB(7);
-	CountAction(KeptAwake, Lesson, RandomA, 300, EAction::Eat, 0.5);
-	CountAction(Slept, Lesson, RandomB, 300, EAction::Eat, 0.5);
+	CountAction(KeptAwake, Lesson, RandomA, 1500, EAction::Eat, 0.5);
+	CountAction(Slept, Lesson, RandomB, 1500, EAction::Eat, 0.5);
 
 	const int Hunger = Di(EDrive::Hunger);
 	const int Fruit = Ki(EObjectKind::Fruit);
