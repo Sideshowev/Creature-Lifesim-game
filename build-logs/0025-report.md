@@ -17,8 +17,8 @@ A creature now changes what it does about once every three seconds.
 
 **Slower breeding to match.** Steadier creatures finish mating more often, so
 the old breeding speed overfilled the valley. A mother's rest now runs down
-at 1.3 while she is well fed (it was 1.7), and stands still when she is badly
-fed about nine tenths of the time.
+at 1.3 seconds a second while she is well fed (it was 1.7), and comes back at
+1.0 while she is not (it was 1.1).
 
 **The rarer sex is likelier to hatch.** In one long valley seven females were
 left and no male. The chance of a daughter now leans toward whichever sex
@@ -71,7 +71,7 @@ Not checked anywhere: the Windows compiler, the Unreal build,
   less reliably.
 - A stronger lean (0.1 for three seconds) failed the Punishment check.
 - A faster breeding speed (1.8) made one valley swing from 27 creatures to 11.
-- A slower one (1.2) left two of four valleys with 7 and 8 creatures.
+- A slower one (1.2) left two of five valleys with 7 and 8 creatures.
 
 ## Question for you
 
