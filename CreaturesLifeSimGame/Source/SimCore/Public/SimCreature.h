@@ -181,7 +181,10 @@ private:
 	std::array<double, SimTypes::ActionCount> HeardActionNudge{};
 	int StepsSinceWordFade = 0;
 
-	// Following requests.
+	// Following requests. What it has just been asked to do or to look at,
+	// fading like the nudges. Only a word heard when it was not doing so already asks.
+	std::array<double, SimTypes::ObjectKindCount> AskedKind{};
+	std::array<double, SimTypes::ActionCount> AskedAction{};
 	double Heeding = 0.0;
 	double RequestMark = 0.0;              // 1 while it follows a request, fading afterwards.
 	double RewardSeen = 0.0;               // The reward and punishment levels on the last step, to see them rise.

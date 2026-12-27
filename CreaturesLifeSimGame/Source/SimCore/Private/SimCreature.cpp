@@ -219,11 +219,13 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	{
 		Inputs.AttentionNudge[Kind] += HeardKindPull[Kind];
 		HeardKindPull[Kind] = HeardKindPull[Kind] > 0.001 ? HeardKindPull[Kind] * NudgeKeep : 0.0;
+		AskedKind[Kind] = AskedKind[Kind] > 0.001 ? AskedKind[Kind] * NudgeKeep : 0.0;
 	}
 	for (std::size_t Nudged = 0; Nudged < HeardActionNudge.size(); ++Nudged)
 	{
 		Inputs.ActionNudge[Nudged] += HeardActionNudge[Nudged];
 		HeardActionNudge[Nudged] = HeardActionNudge[Nudged] > 0.001 ? HeardActionNudge[Nudged] * NudgeKeep : 0.0;
+		AskedAction[Nudged] = AskedAction[Nudged] > 0.001 ? AskedAction[Nudged] * NudgeKeep : 0.0;
 	}
 
 	// Words it neither hears nor says fade, a minute at a time.
@@ -287,12 +289,12 @@ bool FCreature::IsFollowingRequest() const
 	}
 	const FBrainOutput& Now = Brain.GetOutput();
 	const std::size_t Act = static_cast<std::size_t>(Now.Action);
-	if (Act < HeardActionNudge.size() && HeardActionNudge[Act] >= WordRules.RequestNeedsNudge)
+	if (Act < AskedAction.size() && AskedAction[Act] >= WordRules.RequestNeedsNudge)
 	{
 		return true;
 	}
-	return Now.FocusKind >= 0 && static_cast<std::size_t>(Now.FocusKind) < HeardKindPull.size()
-		&& HeardKindPull[static_cast<std::size_t>(Now.FocusKind)] >= WordRules.RequestNeedsNudge;
+	return Now.FocusKind >= 0 && static_cast<std::size_t>(Now.FocusKind) < AskedKind.size()
+		&& AskedKind[static_cast<std::size_t>(Now.FocusKind)] >= WordRules.RequestNeedsNudge;
 }
 
 EAction FCreature::GetAction() const
@@ -500,12 +502,23 @@ FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded,
 			double& Pull = HeardKindPull[static_cast<std::size_t>(Index)];
 			const double New = WordRules.KindPull * Strength * (1.0 + WordRules.KindHeedGain * Heeding);
 			Pull = New > Pull ? New : Pull;
+			if (Context.FocusKind != Index)
+			{
+				// It was looking elsewhere, so this asks something of it.
+				double& Asked = AskedKind[static_cast<std::size_t>(Index)];
+				Asked = New > Asked ? New : Asked;
+			}
 		}
 		else if (Meaning == EWordMeaning::Action && Index >= 0 && Index < SimTypes::ActionCount)
 		{
 			double& Nudge = HeardActionNudge[static_cast<std::size_t>(Index)];
 			const double New = WordRules.ActionNudge * Strength * (1.0 + WordRules.ActionHeedGain * Heeding);
 			Nudge = New > Nudge ? New : Nudge;
+			if (Context.Action != Index)
+			{
+				double& Asked = AskedAction[static_cast<std::size_t>(Index)];
+				Asked = New > Asked ? New : Asked;
+			}
 		}
 		else if (Meaning == EWordMeaning::Praise && !bPraised)
 		{

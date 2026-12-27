@@ -967,6 +967,267 @@ namespace
 		Results.push_back(Check);
 	}
 
+	// ---- A request ------------------------------------------------------------
+	//
+	// Not one of the design's thirteen checks. It covers the language step's
+	// lines on requests: the word for an action nudges toward it, a word for
+	// the act and a word for the thing together make a request, and rewarding
+	// a creature after it follows a request makes it follow more readily.
+
+	bool WordMeans(const FWorld& World, int Id, const char* Word, EWordMeaning Meaning, int MeaningIndex, double* OutStrength = nullptr)
+	{
+		FWordLine Lines[64];
+		const int Count = SimInspect::ReadWords(World, Id, Lines, 64);
+		for (int Index = 0; Index < Count; ++Index)
+		{
+			if (std::strcmp(Lines[Idx(Index)].Text.data(), Word) == 0)
+			{
+				if (OutStrength != nullptr)
+				{
+					*OutStrength = Lines[Idx(Index)].Strength;
+				}
+				return Lines[Idx(Index)].bFirm && Lines[Idx(Index)].Meaning == Meaning && Lines[Idx(Index)].Index == MeaningIndex;
+			}
+		}
+		if (OutStrength != nullptr)
+		{
+			*OutStrength = 0.0;
+		}
+		return false;
+	}
+
+	// True if, in the next few seconds, it decides to pull the toy.
+	bool DecidesToPullTheToy(FWorld& World, int Id, double Seconds)
+	{
+		bool bDid = false;
+		Run(World, Seconds, [&]()
+		{
+			const FWorldCreature* Body = World.FindCreature(Id);
+			bDid = bDid || (Body != nullptr && !Body->Creature.IsSleeping() && Chose(*Body, EAction::Pull, EObjectKind::Toy));
+		});
+		return bDid;
+	}
+
+	struct FRequestTrials
+	{
+		int Trials = 0;
+		int AskedOnly = 0;    // It pulled the toy when asked and would not have otherwise.
+		int Both = 0;         // It pulled the toy either way.
+		int SilentOnly = 0;   // It pulled the toy unasked and not when asked.
+
+		int NotAnyway() const
+		{
+			return Trials - Both - SilentOnly;
+		}
+	};
+
+	// Asks "pull toy" in a number of moments. Each is run twice from the very
+	// same moment, by saving the world and loading it again: once asked, and
+	// once with the hand there and nothing said.
+	// A creature has something it wants to do when what it favours scores
+	// this much. With nothing on its mind the score is about 0.02. A plain
+	// word it knows nudges by about 0.2.
+	constexpr double BusyScore = 0.3;
+
+	// Waits for a moment when a request to pull the toy would ask something
+	// of it: it is awake, can sense the toy, and is not pulling it. With
+	// bBusy, it must also have something else it wants to do. Up to five
+	// minutes, or half an hour for a busy moment.
+	bool WaitUntilNotPulling(FWorld& World, int Id, bool bBusy = false)
+	{
+		const auto Ready = [&]()
+		{
+			const FWorldCreature* Pupil = World.FindCreature(Id);
+			const FBrainOutput& Made = Pupil->Creature.GetBrain().GetOutput();
+			return !Pupil->Creature.IsSleeping() && !Chose(*Pupil, EAction::Pull, EObjectKind::Toy)
+				&& Pupil->Sensed[Idx(K(EObjectKind::Toy))].Nearness > 0.0
+				&& (!bBusy || (Made.Favourite != EAction::Pull && Made.Favourite == Made.Action && Made.FavouriteScore >= BusyScore));
+		};
+		const int MaxSteps = (bBusy ? 1800 : 300) * StepsPerSecond;
+		for (int Step = 0; Step < MaxSteps && !Ready(); ++Step)
+		{
+			World.Step();
+		}
+		return Ready();
+	}
+
+	FRequestTrials RunRequestTrials(FWorld& World, int Id, int Count, const char* Words, bool bBusy = false)
+	{
+		FRequestTrials Out;
+		std::vector<std::uint8_t> Moment;
+		for (int Try = 0; Try < Count * 4 && Out.Trials < Count; ++Try)
+		{
+			if (!WaitUntilNotPulling(World, Id, bBusy))
+			{
+				continue;
+			}
+			const FWorldCreature* Body = World.FindCreature(Id);
+			World.MoveHand(Body->Area, FVec2{Body->Position.X + 2.0, Body->Position.Y + 2.0});
+			World.Save(Moment);
+			World.Say(Words);
+			const bool bAsked = DecidesToPullTheToy(World, Id, 5.0);
+			World.Load(Moment.data(), Moment.size());
+			const bool bSilent = DecidesToPullTheToy(World, Id, 5.0);
+			++Out.Trials;
+			Out.AskedOnly += (bAsked && !bSilent) ? 1 : 0;
+			Out.Both += (bAsked && bSilent) ? 1 : 0;
+			Out.SilentOnly += (!bAsked && bSilent) ? 1 : 0;
+			World.HideHand();
+			Run(World, 25.0);
+		}
+		return Out;
+	}
+
+	void CheckRequest(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "A request";
+		Check.PassesWhen = "A creature that knows the words does what it is asked more often than not asked, and more readily once it has been rewarded for it.";
+		Check.Lines.push_back("Not one of the design's thirteen checks. It covers the language step's lines on requests.");
+		const int Seeds = Options.bFull ? 6 : 3;
+		int Passed = 0;
+		int Read = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 1400 + static_cast<std::uint64_t>(Index);
+			FWorld World(Seed, CheckRules());
+			const FLessonRoom Room = BuildLessonRoom(World, Seed, true);
+
+			// The word for the thing: a lesson every six minutes until it is said back.
+			int ToyLessons = 0;
+			bool bToy = false;
+			for (int Lesson = 0; Lesson < 20 && !bToy; ++Lesson)
+			{
+				const std::int64_t Until = World.GetStepCount() + 6 * 60 * StepsPerSecond;
+				ToyLessons += Caretaker::WordLesson(World, Room.Id, Room.Toy, "toy") ? 1 : 0;
+				bToy = WordMeans(World, Room.Id, "toy", EWordMeaning::Kind, K(EObjectKind::Toy));
+				while (World.GetStepCount() < Until)
+				{
+					World.Step();
+				}
+			}
+
+			// The word for the act: each time the caretaker sees it pull the
+			// toy, it says "pull" and then scratches. Up to three hours.
+			int PullLessons = 0;
+			bool bPull = false;
+			std::int64_t LastLesson = -1000;
+			for (std::int64_t Step = 0; Step < 3 * StepsPerHour && PullLessons < 30 && !bPull; ++Step)
+			{
+				World.Step();
+				if (World.GetStepCount() - LastLesson >= 5 * StepsPerSecond && Caretaker::SeesItDoing(World, Room.Id, EAction::Pull, EObjectKind::Toy))
+				{
+					const FWorldCreature* Body = World.FindCreature(Room.Id);
+					World.MoveHand(Body->Area, FVec2{Body->Position.X + 0.5, Body->Position.Y + 0.5});
+					if (World.Say("pull") >= 1)
+					{
+						World.Step();
+						World.Scratch(Room.Id);
+						++PullLessons;
+						LastLesson = World.GetStepCount();
+						bPull = WordMeans(World, Room.Id, "pull", EWordMeaning::Action, static_cast<int>(EAction::Pull));
+					}
+					World.HideHand();
+				}
+			}
+			double ToyTie = 0.0;
+			double PullTie = 0.0;
+			bToy = WordMeans(World, Room.Id, "toy", EWordMeaning::Kind, K(EObjectKind::Toy), &ToyTie);
+			bPull = WordMeans(World, Room.Id, "pull", EWordMeaning::Action, static_cast<int>(EAction::Pull), &PullTie);
+			Run(World, 120.0);
+
+			// Copies of this moment. Three are asked at once, each in a
+			// different way. One is then asked twenty times and scratched
+			// each time it does as asked. One is scratched as often for
+			// pulling the toy with nothing asked.
+			const int TrialCount = Options.bFull ? 60 : 40;
+			std::vector<std::uint8_t> Start;
+			World.Save(Start);
+			const FRequestTrials ThingOnly = RunRequestTrials(World, Room.Id, TrialCount, "toy");
+			World.Load(Start.data(), Start.size());
+			const FRequestTrials ActOnly = RunRequestTrials(World, Room.Id, TrialCount, "pull");
+			World.Load(Start.data(), Start.size());
+			const FRequestTrials Before = RunRequestTrials(World, Room.Id, TrialCount, "pull toy");
+			World.Load(Start.data(), Start.size());
+			const FRequestTrials BusyBefore = RunRequestTrials(World, Room.Id, TrialCount, "pull toy", true);
+
+			World.Load(Start.data(), Start.size());
+			int Followed = 0;
+			int Rewards = 0;
+			for (int Round = 0; Round < 20; ++Round)
+			{
+				if (WaitUntilNotPulling(World, Room.Id))
+				{
+					const FWorldCreature* Body = World.FindCreature(Room.Id);
+					World.MoveHand(Body->Area, FVec2{Body->Position.X + 2.0, Body->Position.Y + 2.0});
+					World.Say("pull toy");
+					bool bRewarded = false;
+					bool bFollowed = false;
+					Run(World, 6.0, [&]()
+					{
+						bFollowed = bFollowed || Chose(*World.FindCreature(Room.Id), EAction::Pull, EObjectKind::Toy);
+						if (!bRewarded && Caretaker::SeesItDoing(World, Room.Id, EAction::Pull, EObjectKind::Toy))
+						{
+							bRewarded = Caretaker::Touch(World, Room.Id, false);
+						}
+					});
+					Followed += bFollowed ? 1 : 0;
+					Rewards += bRewarded ? 1 : 0;
+					World.HideHand();
+				}
+				Run(World, 54.0);
+			}
+			const double AskedHeeding = World.FindCreature(Room.Id)->Creature.GetHeeding();
+			const FRequestTrials BusyAsked = RunRequestTrials(World, Room.Id, TrialCount, "pull toy", true);
+
+			World.Load(Start.data(), Start.size());
+			int Unasked = 0;
+			for (std::int64_t Step = 0; Step < 2 * StepsPerHour && Unasked < Rewards; ++Step)
+			{
+				World.Step();
+				if (Step % (10 * StepsPerSecond) == 0 && Caretaker::SeesItDoing(World, Room.Id, EAction::Pull, EObjectKind::Toy))
+				{
+					Unasked += Caretaker::Touch(World, Room.Id, false) ? 1 : 0;
+				}
+			}
+			Run(World, 54.0);
+			const double UnaskedHeeding = World.FindCreature(Room.Id)->Creature.GetHeeding();
+			const FRequestTrials BusyPlain = RunRequestTrials(World, Room.Id, TrialCount, "pull toy", true);
+
+			const auto ShareOf = [](const FRequestTrials& Trials)
+			{
+				return Trials.NotAnyway() > 0 ? 100.0 * static_cast<double>(Trials.AskedOnly) / static_cast<double>(Trials.NotAnyway()) : 0.0;
+			};
+			// A pupil that never learned both words gives no reading: it
+			// never pulled the toy of its own accord, so there was nothing
+			// for the caretaker to name.
+			const bool bReading = bToy && bPull && Before.NotAnyway() >= 5 && BusyAsked.NotAnyway() >= 5 && BusyPlain.NotAnyway() >= 5;
+			// Asked with nothing else on its mind, it does so at least half the time, and asking never puts it off.
+			const bool bWorks = 2 * Before.AskedOnly >= Before.NotAnyway() && Before.SilentOnly <= Before.AskedOnly / 3;
+			// Readiness comes from being rewarded for doing as asked, and from nothing else.
+			const bool bLearned = AskedHeeding >= 0.3 && UnaskedHeeding <= 0.05;
+			// With something else on its mind, the readier twin does as asked at least as often.
+			const bool bReadier = ShareOf(BusyAsked) >= ShareOf(BusyPlain);
+			const bool bOk = bReading && bWorks && bLearned && bReadier;
+			Read += bReading ? 1 : 0;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pupil %d      \"toy\" after %d lessons (tie %.2f%s) and \"pull\" after %d (tie %.2f%s)",
+				Index + 1, ToyLessons, ToyTie, bToy ? "" : ", not known", PullLessons, PullTie, bPull ? "" : ", not known as the act"));
+			Check.Lines.push_back(Text("pupil %d %s: in moments it was not about to pull the toy anyway, it did so when asked \"toy\" in %d of %d (%.0f%%), \"pull\" in %d of %d (%.0f%%) and \"pull toy\" in %d of %d (%.0f%%). Unasked and not when asked: %d, %d and %d",
+				Index + 1, bOk ? "ok " : (bReading ? "NOT" : "-- "), ThingOnly.AskedOnly, ThingOnly.NotAnyway(), ShareOf(ThingOnly),
+				ActOnly.AskedOnly, ActOnly.NotAnyway(), ShareOf(ActOnly), Before.AskedOnly, Before.NotAnyway(), ShareOf(Before),
+				ThingOnly.SilentOnly, ActOnly.SilentOnly, Before.SilentOnly));
+			Check.Lines.push_back(Text("pupil %d      asked \"pull toy\" twenty times, it did as asked in %d and was scratched for it %d times: readiness %.2f. Its twin, scratched %d times for pulling the toy with nothing asked: readiness %.2f",
+				Index + 1, Followed, Rewards, AskedHeeding, Unasked, UnaskedHeeding));
+			Check.Lines.push_back(Text("pupil %d      asked \"pull toy\" while it had something else it wanted to do: %d of %d (%.0f%%) before any of that, then %d of %d (%.0f%%) for the one rewarded for doing as asked, and %d of %d (%.0f%%) for its twin",
+				Index + 1, BusyBefore.AskedOnly, BusyBefore.NotAnyway(), ShareOf(BusyBefore), BusyAsked.AskedOnly, BusyAsked.NotAnyway(), ShareOf(BusyAsked),
+				BusyPlain.AskedOnly, BusyPlain.NotAnyway(), ShareOf(BusyPlain)));
+		}
+		Check.bPass = Read >= (Seeds + 1) / 2 && Passed >= Read - 1;
+		Check.Lines.push_back(Text("%d of the %d pupils that gave a reading passed. The check allows one miss. A pupil marked -- never pulled the toy of its own accord, so the caretaker had nothing to name.", Passed, Read));
+		Results.push_back(Check);
+	}
+
 	// ---- Forgetting and Sleep ---------------------------------------------------
 
 	// The test valley, with one more place that no creature can reach, where
@@ -1549,6 +1810,7 @@ int main(int ArgCount, char** Args)
 		{"reward", CheckReward},
 		{"punishment", CheckPunishment},
 		{"word", CheckWord},
+		{"request", CheckRequest},
 		{"forgetting", CheckForgetting},
 		{"sleep", CheckSleep},
 		{"breeding", CheckBreeding},

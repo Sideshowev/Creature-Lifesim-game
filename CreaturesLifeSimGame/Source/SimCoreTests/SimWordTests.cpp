@@ -862,19 +862,26 @@ SIM_TEST(Words_ItSaysWhatItIsAboutToDo)
 
 SIM_TEST(Words_ARewardAfterFollowingARequestMakesItReadierToFollow)
 {
-	const auto Build = [](FWorld& World, int& OutId)
+	// A quiet creature with a toy at its feet and a bed further off. It
+	// knows the words for both, and the word for pushing.
+	const auto Build = [](FWorld& World)
 	{
 		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
 		const int Room = AddRoom(World);
 		World.AddObject(Types.Toy, Room, FVec2{0.7, 0.0});
-		OutId = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
-		HearMany(World.FindCreature(OutId)->Creature.GetWords(), "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
+		World.AddObject(Types.Bed, Room, FVec2{4.0, 0.0});
+		const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+		FWordMemory& Memory = World.FindCreature(Id)->Creature.GetWords();
+		HearMany(Memory, "toy", 14, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+		HearMany(Memory, "bed", 14, [](int Time) { return LookingAt(EObjectKind::Bed, Time); });
+		HearMany(Memory, "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
 		World.MoveHand(Room, FVec2{0.0, 1.0});
-		Run(World, 2.0);
+		return Id;
 	};
-	// How hard the word nudges: the most its favourite act owes to a word in the next second.
-	const auto NudgeOf = [](FWorld& World, int Id)
+	// How hard "push" nudges: the most its favourite act owes to the word in the next second.
+	const auto PushNudge = [](FWorld& World, int Id)
 	{
+		World.Say("push");
 		double Most = 0.0;
 		for (int Step = 0; Step < StepsPerSecond; ++Step)
 		{
@@ -885,64 +892,87 @@ SIM_TEST(Words_ARewardAfterFollowingARequestMakesItReadierToFollow)
 		return Most;
 	};
 
+	// One that has never been rewarded for doing as asked.
+	FWorld Fresh(82);
+	const int FreshId = Build(Fresh);
+	Run(Fresh, 8.0);
+	const double Plain = PushNudge(Fresh, FreshId);
+	SIM_CHECK(Plain > 0.2 && Plain < 0.4);
+	SIM_CHECK(Fresh.FindCreature(FreshId)->Creature.GetHeeding() == 0.0);
+
 	FWorld World(82);
-	int Id = 0;
-	Build(World, Id);
+	const int Id = Build(World);
 	const FCreature& Creature = World.FindCreature(Id)->Creature;
+	// Runs until the last word has let go of it and it is looking at the toy again.
+	const auto BackToTheToy = [&World, &Creature]()
+	{
+		for (int Step = 0; Step < 30 * StepsPerSecond && (Step < 8 * StepsPerSecond || Creature.GetFocusKind() != K(EObjectKind::Toy)); ++Step)
+		{
+			World.Step();
+		}
+		return Creature.GetFocusKind() == K(EObjectKind::Toy) && !Creature.IsFollowingRequest();
+	};
+	SIM_CHECK(BackToTheToy());
 	SIM_CHECK(Creature.GetHeeding() == 0.0);
 
 	// A scratch with nothing asked teaches it nothing about requests.
 	SIM_CHECK(World.Scratch(Id));
-	Run(World, 3.0);
+	SIM_CHECK(BackToTheToy());
 	SIM_CHECK(Creature.GetHeeding() == 0.0);
 
-	// Asked to push, it pushes. That alone changes nothing either.
-	SIM_CHECK(World.Say("push") == 1);
-	const double First = NudgeOf(World, Id);
-	SIM_CHECK(First > 0.2 && First < 0.4);
-	SIM_CHECK(Creature.GetAction() == EAction::Push && Creature.IsFollowingRequest());
-	SIM_CHECK(Creature.GetHeeding() == 0.0);
-
-	// Scratched for it, it is readier, and the next request nudges harder.
+	// A word said over what it is looking at anyway is naming, and asks nothing.
+	World.Say("toy");
+	Run(World, 0.5);
+	SIM_CHECK(!Creature.IsFollowingRequest());
 	SIM_CHECK(World.Scratch(Id));
-	Run(World, 4.0);
-	const double Once = Creature.GetHeeding();
-	SIM_CHECK(Once > 0.2 && Once < 0.3);
-	SIM_CHECK(!Creature.IsFollowingRequest() || Creature.GetAction() == EAction::Push);
-	Run(World, 10.0);
-	World.Say("push");
-	const double Second = NudgeOf(World, Id);
-	SIM_CHECK(Second > First * 1.4);
+	SIM_CHECK(BackToTheToy());
+	SIM_CHECK(Creature.GetHeeding() == 0.0);
 
-	// Ten rewarded requests make it very ready, and never more than fully.
-	// The toy moves when pushed and the creature goes after it, so the hand keeps up.
-	const auto HandToCreature = [&World, Id]()
+	// Asked to look at the bed, it does. That alone changes nothing either.
+	World.Say("bed");
+	Run(World, 0.5);
+	SIM_CHECK(Creature.GetFocusKind() == K(EObjectKind::Bed) && Creature.IsFollowingRequest());
+	SIM_CHECK(BackToTheToy());
+	SIM_CHECK(Creature.GetHeeding() == 0.0);
+
+	// Scratched for doing as asked, it is a little readier each time.
+	World.Say("bed");
+	Run(World, 0.5);
+	SIM_CHECK(World.Scratch(Id));
+	SIM_CHECK(BackToTheToy());
+	const double Once = Creature.GetHeeding();
+	SIM_CHECK(Once > 0.06 && Once < 0.1);
+
+	// About ten rewarded requests bring it halfway, and thirty nearly all the way.
+	int Scratches = 1;
+	double AfterTen = 0.0;
+	for (int Time = 1; Time < 30; ++Time)
 	{
-		const FWorldCreature& Body = *World.FindCreature(Id);
-		World.MoveHand(Body.Area, FVec2{Body.Position.X, Body.Position.Y + 1.0});
-	};
-	int Scratches = 0;
-	for (int Time = 0; Time < 10; ++Time)
-	{
-		World.Say("push");
-		Run(World, 1.0);
-		HandToCreature();
-		Scratches += World.Scratch(Id) ? 1 : 0;
-		Run(World, 6.0);
+		World.Say("bed");
+		Run(World, 0.5);
+		Scratches += Creature.IsFollowingRequest() && World.Scratch(Id) ? 1 : 0;
+		BackToTheToy();
+		AfterTen = Time == 9 ? Creature.GetHeeding() : AfterTen;
 	}
-	SIM_CHECK(Scratches == 10);
+	SIM_CHECK(Scratches == 30);
+	SIM_CHECK(AfterTen > 0.45 && AfterTen < 0.65);
 	SIM_CHECK(Creature.GetHeeding() > 0.85 && Creature.GetHeeding() <= 1.0);
 
 	// A slap for doing as asked takes some of that away.
 	const double Ready = Creature.GetHeeding();
-	World.Say("push");
-	Run(World, 1.0);
-	HandToCreature();
-	SIM_CHECK(World.Slap(Id));
-	Run(World, 3.0);
-	SIM_CHECK(Creature.GetHeeding() < Ready * 0.85 && Creature.GetHeeding() > Ready * 0.6);
+	World.Say("bed");
+	Run(World, 0.5);
+	SIM_CHECK(Creature.IsFollowingRequest() && World.Slap(Id));
+	Run(World, 10.0);
+	const double Slapped = Creature.GetHeeding();
+	SIM_CHECK(Slapped < Ready * 0.85 && Slapped > Ready * 0.6);
 
 	// It shows on the creature's card.
 	FCreatureCard Card;
-	SIM_CHECK(SimInspect::ReadCard(World, Id, Card) && Card.Heeding == Creature.GetHeeding());
+	SIM_CHECK(SimInspect::ReadCard(World, Id, Card) && Card.Heeding == Slapped);
+
+	// Every word it knows now nudges harder: up to three times as hard for
+	// an act. Still no word is a command.
+	const double Readier = PushNudge(World, Id);
+	SIM_CHECK(Readier > Plain * (1.0 + 2.0 * Slapped) * 0.95 && Readier < Plain * 3.01);
 }

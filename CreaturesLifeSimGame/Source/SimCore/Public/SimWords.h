@@ -110,10 +110,15 @@ struct FWordRules
 	// been rewarded after doing what a word asked follows words more
 	// readily. Its readiness runs from 0 to 1 and multiplies the nudges
 	// above by up to these amounts more.
+	//
+	// A word is a request only if the creature was not already doing the
+	// act, or looking at the thing, when it heard it. A word said over what
+	// it is doing anyway is naming, as in a lesson, and asks nothing. About
+	// ten rewarded requests bring a creature halfway to full readiness.
 	double ActionHeedGain = 2.0;           // At full readiness an action word nudges three times as hard.
 	double KindHeedGain = 0.5;
 	double RequestMarkHalfLifeSeconds = 3.0;   // How long after following a request a reward still counts for it.
-	double HeedPerReward = 0.25;           // Of the way to full readiness, for a reward as big as one scratch.
+	double HeedPerReward = 0.08;           // Of the way to full readiness, for a reward as big as one scratch.
 	double HeedLostPerPunishment = 0.25;   // Of its readiness, for a punishment as big as one slap.
 	double StandardTouch = 0.6;            // The size of one scratch or one slap.
 	double HeedKeepPerHour = 0.998;        // It fades very slowly when nothing is asked of it.
