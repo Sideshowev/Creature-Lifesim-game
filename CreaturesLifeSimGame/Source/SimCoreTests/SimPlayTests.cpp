@@ -348,3 +348,61 @@ SIM_TEST(Play_MovementIsDrawnSmoothly)
 	SIM_CHECK(Walked > 10.0);
 	SIM_CHECK(Furthest < 0.4 * FurthestStep);   // A third of a step at 60 frames a second.
 }
+
+SIM_TEST(Play_AMouseAndAKeyboardAreEnoughToTeachAWord)
+{
+	// The whole way from the mouse to a word said back. The player holds the
+	// mouse at a toy until the hand points, waits for the pupil to look, and
+	// types the word. A lesson every forty seconds or so.
+	FWorld World(94);
+	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+	const int Pupil = World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, Valley.Cradle, FVec2{0.0, 0.0});
+	FPlaySession Session(World);
+	const auto Show = [&](FVec2 Mouse)
+	{
+		Session.MovePointer(Session.PickAt(Mouse));
+		Session.Advance(Frame);
+	};
+	int Lessons = 0;
+	bool bSaidBack = false;
+	for (int Try = 0; Try < 60 && !bSaidBack; ++Try)
+	{
+		// The toy nearest to the pupil.
+		const FWorldCreature& Body = World.GetCreatureAt(0);
+		int Toy = SimWorld::NoObject;
+		double Nearest = 6.0;
+		for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+		{
+			const FWorldObject& Object = World.GetObjectAt(Index);
+			const double Away = std::hypot(Object.Position.X - Body.Position.X, Object.Position.Y - Body.Position.Y);
+			if (!Object.bRemoved && World.GetObjectType(Object.Type).Kind == EObjectKind::Toy && Away < Nearest)
+			{
+				Nearest = Away;
+				Toy = Object.Id;
+			}
+		}
+		FPlaySpot Spot;
+		bool bLooked = false;
+		for (int Shown = 0; Shown < 12 * 60 && !bLooked && Session.FindObjectSpot(Toy, Spot); ++Shown)
+		{
+			Show(Spot.Position);
+			bLooked = World.GetHand().PointingAtObjectId == Toy && !Body.Creature.IsSleeping()
+				&& Body.Creature.GetFocusKind() == static_cast<int>(EObjectKind::Toy);
+		}
+		if (bLooked && Session.Type("toy") > 0)
+		{
+			++Lessons;
+		}
+		for (int Shown = 0; Shown < 40 * 60; ++Shown)
+		{
+			Show(World.GetHand().Position);
+			for (int Index = 0; Index < World.GetUtteranceCount(); ++Index)
+			{
+				const FUtterance& Said = World.GetUtteranceAt(Index);
+				bSaidBack = bSaidBack || (Said.SpeakerId == Pupil && Said.bSaidBack && std::string(Said.Words[0].data()) == "toy");
+			}
+		}
+	}
+	SIM_CHECK(bSaidBack);
+	SIM_CHECK(Lessons >= 4 && Lessons <= 14);
+}

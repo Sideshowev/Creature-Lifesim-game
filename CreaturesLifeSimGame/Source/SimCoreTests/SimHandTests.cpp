@@ -177,6 +177,29 @@ SIM_TEST(Hand_AScratchRewardsAndCannotBePiledOn)
 	SIM_CHECK(World.FindCreature(Id)->TimesScratched == 2);
 }
 
+SIM_TEST(Hand_AStarvingCreatureTakesNoJoyInAScratch)
+{
+	// The reward of one scratch at a given stored energy.
+	const auto RewardAt = [](double Energy)
+	{
+		FWorld World(46);
+		const int Room = AddRoom(World);
+		const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+		FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+		Chemistry.Set(EChemical::Energy, Energy);
+		Chemistry.Set(EChemical::Hunger, 1.0 - Energy);
+		HandBeside(World, Id);
+		SIM_CHECK(World.Scratch(Id));
+		return Chemistry.Get(EChemical::Reward);
+	};
+	const double Fed = RewardAt(0.5);
+	const double Hungry = RewardAt(0.2);
+	const double Starving = RewardAt(0.0);
+	SIM_CHECK(std::fabs(Fed - 0.6) < 0.01);
+	SIM_CHECK(Hungry > 0.2 && Hungry < 0.4);
+	SIM_CHECK(Starving < 0.01);
+}
+
 SIM_TEST(Hand_ASlapPunishesAndHurtsALittle)
 {
 	FWorld World(44);

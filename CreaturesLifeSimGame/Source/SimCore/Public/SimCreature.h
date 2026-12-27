@@ -138,6 +138,9 @@ public:
 	// to 1 as its health runs out. The game shows this in how it moves.
 	double GetWeakness() const;
 
+	// How much a scratch or praise pleases it: 1, falling to 0 as it starves.
+	double GetJoy() const;
+
 	// How readily it follows requests, 0 to 1. It grows when a reward comes
 	// just after it did, or looked at, what a word it knows asked for, and
 	// shrinks when a punishment does. It makes every known word nudge harder.

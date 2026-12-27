@@ -327,6 +327,13 @@ double FCreature::GetWeakness() const
 	return (Below - Health) / Below;
 }
 
+double FCreature::GetJoy() const
+{
+	const double From = Genes.Reactions.JoyFadesFromHunger;
+	const double Hunger = Chemistry.GetDrive(EDrive::Hunger);
+	return Hunger <= From || From >= 1.0 ? 1.0 : (1.0 - Hunger) / (1.0 - From);
+}
+
 bool FCreature::IsFollowingRequest() const
 {
 	if (bSleeping || Chemistry.IsDead())
@@ -570,7 +577,7 @@ FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded,
 		else if (Meaning == EWordMeaning::Praise && !bPraised)
 		{
 			// Like a trainer's clicker: the word alone is a mild reward.
-			Chemistry.Add(EChemical::Reward, Genes.Reactions.PraiseReward * Strength);
+			Chemistry.Add(EChemical::Reward, Genes.Reactions.PraiseReward * Strength * GetJoy());
 		}
 		else if (Meaning == EWordMeaning::Scold && !bScolded)
 		{

@@ -1104,13 +1104,14 @@ bool FWorld::Scratch(int CreatureId)
 		return false;
 	}
 	const FReactionGenes& Reactions = Body->Creature.GetGenes().Reactions;
-	Body->Creature.GetChemistry().Add(EChemical::Reward, Reactions.ScratchReward);
+	const double Reward = Reactions.ScratchReward * Body->Creature.GetJoy();
+	Body->Creature.GetChemistry().Add(EChemical::Reward, Reward);
 	Body->Creature.GetChemistry().Add(EChemical::Boredom, -Reactions.ScratchBoredomRelief);
 	Body->Creature.SoothedBy(EObjectKind::Hand);
 	Body->HandTouchedAtStep = StepCount;
 	Body->bLastTouchWasSlap = false;
 	++Body->TimesScratched;
-	Note(EWorldEvent::Scratched, false, Body->Id, SimWorld::NoCreature, SimWorld::NoObject, Body->Area, Body->Position, Reactions.ScratchReward);
+	Note(EWorldEvent::Scratched, false, Body->Id, SimWorld::NoCreature, SimWorld::NoObject, Body->Area, Body->Position, Reward);
 	return true;
 }
 

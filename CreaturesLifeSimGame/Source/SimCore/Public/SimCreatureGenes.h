@@ -49,6 +49,12 @@ struct FReactionGenes
 	double PraiseReward = 0.2;
 	double ScoldPunishment = 0.2;
 
+	// Hunger takes the joy out of kindness. From this much hunger on, a
+	// scratch or a word of praise rewards less, down to nothing at the most
+	// hunger there is. Without this, a creature that was scratched again and
+	// again could stay by the hand until it starved.
+	double JoyFadesFromHunger = 0.6;
+
 	// Being hit by another creature. It never lowers health.
 	double HitPain = 0.2;
 

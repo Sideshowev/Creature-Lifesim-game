@@ -179,7 +179,8 @@ struct FSaveFields
 		Ar.All(V.ScratchReward, V.ScratchBoredomRelief, V.SlapPunishment, V.SlapPain, V.PraiseReward, V.ScoldPunishment, V.HitPain,
 			V.WarinessPerPain, V.WarinessTolerated, V.WarinessHalfLifeHours, V.WarinessEasedPerScratch, V.WaryPull,
 			V.WeakBelowHealth, V.WeakWalkSlowdown, V.WeakBreathSeconds, V.WeakWalkSecondsAtWorst, V.WeakCallSecondsAtWorst,
-			V.FutileActPunishment, V.PlayBoredomRelief, V.WanderBoredomRelief, V.CompanyBoredomReliefPerSecond);
+			V.FutileActPunishment, V.PlayBoredomRelief, V.WanderBoredomRelief, V.CompanyBoredomReliefPerSecond,
+			V.JoyFadesFromHunger);
 	}
 
 	template <typename A>
@@ -523,7 +524,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FUtterance, 104);
 	SIM_SAVE_SIZE(FSensedKind, 40);
 	SIM_SAVE_SIZE(FWorldHand, 56);
-	SIM_SAVE_SIZE(FWorldCreature, 110760);
+	SIM_SAVE_SIZE(FWorldCreature, 110768);
 	SIM_SAVE_SIZE(FWorldEvent, 80);
 	SIM_SAVE_SIZE(FWorldHourSample, 64);
 	SIM_SAVE_SIZE(FWorldRules, 320);
@@ -533,7 +534,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FWordMemory, 6152);
 	SIM_SAVE_SIZE(FGene, 32);
 	SIM_SAVE_SIZE(FGenome, 8200);
-	SIM_SAVE_SIZE(FReactionGenes, 168);
+	SIM_SAVE_SIZE(FReactionGenes, 176);
 	SIM_SAVE_SIZE(FBreedingGenes, 72);
 	SIM_SAVE_SIZE(FSenseGenes, 32);
 	SIM_SAVE_SIZE(FBodyGenes, 24);
@@ -541,7 +542,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FLooksGenes, 96);
 	SIM_SAVE_SIZE(FAttentionInstinct, 16);
 	SIM_SAVE_SIZE(FInstinctSet, 1040);
-	SIM_SAVE_SIZE(FCreatureGenes, 1968);
+	SIM_SAVE_SIZE(FCreatureGenes, 1976);
 	SIM_SAVE_SIZE(FChemistryGenes, 304);
 	SIM_SAVE_SIZE(FChemistry, 552);
 	SIM_SAVE_SIZE(FBrainGenes, 176);
@@ -551,7 +552,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FBrain::FStoredInstinct, 16);
 	SIM_SAVE_SIZE(FBrain, 83432);
 	SIM_SAVE_SIZE(FSimRandom, 16);
-	SIM_SAVE_SIZE(FCreature, 109416);
+	SIM_SAVE_SIZE(FCreature, 109424);
 	SIM_SAVE_SIZE(FWorld, 864);
 #undef SIM_SAVE_SIZE
 #endif
