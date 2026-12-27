@@ -713,3 +713,39 @@ SIM_TEST(World_NoHungerPangsWhileItIsGoingAfterFood)
 	// Trying to eat the toy is not going after food.
 	SIM_CHECK(Pangs(Toy, EAction::Eat, false) >= 7);
 }
+
+SIM_TEST(World_SightAgreesWithTheAngleRightToTheEdge)
+{
+	// Sight takes a short cut that leaves most angles unworked. It must give
+	// the answer the angle gives, for things anywhere and for things right on
+	// the edge of what the creature can see.
+	FWorld World(95);
+	const int Room = AddRoom(World);
+	FSimRandom Random(95, 1);
+	const double Range = 12.0;
+	int Wrong = 0;
+	int Seen = 0;
+	const int Tries = 60000;
+	for (int Try = 0; Try < Tries; ++Try)
+	{
+		const double Facing = (Random.NextUnit() * 4.0 - 2.0) * Pi;
+		const double HalfAngle = Try % 7 == 0 ? Pi * Random.NextUnit() * 1.2 : Pi / 3.0;
+		const FVec2 From{Random.NextUnit() * 4.0 - 2.0, Random.NextUnit() * 4.0 - 2.0};
+		double Bearing = (Random.NextUnit() * 2.0 - 1.0) * Pi;
+		if (Try % 2 == 0)
+		{
+			// Within a hair of the edge, on one side or the other.
+			const double Off = (Random.NextUnit() * 2.0 - 1.0) * (Try % 4 == 0 ? 1e-5 : 1e-9);
+			Bearing = Facing + (Try % 8 < 4 ? HalfAngle : -HalfAngle) + Off;
+		}
+		const double Far = 0.01 + Random.NextUnit() * 7.0;
+		const FVec2 To{From.X + Far * std::cos(Bearing), From.Y + Far * std::sin(Bearing)};
+		const double Angle = std::remainder(std::atan2(To.Y - From.Y, To.X - From.X) - Facing, 2.0 * Pi);
+		const bool bShould = !(std::fabs(Angle) > HalfAngle);
+		const bool bSees = World.CanSee(Room, From, Facing, Room, To, Range, HalfAngle);
+		Wrong += bSees != bShould ? 1 : 0;
+		Seen += bSees ? 1 : 0;
+	}
+	SIM_CHECK(Wrong == 0);
+	SIM_CHECK(Seen > Tries / 5 && Seen < Tries * 4 / 5);
+}

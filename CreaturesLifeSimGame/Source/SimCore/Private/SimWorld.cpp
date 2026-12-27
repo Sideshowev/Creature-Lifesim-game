@@ -38,6 +38,55 @@ namespace
 		return std::sqrt(Dx * Dx + Dy * Dy);
 	}
 
+	double WrapAngle(double Angle)
+	{
+		return std::remainder(Angle, 2.0 * Pi);
+	}
+
+	// Sight is a cone in front of the creature.
+	struct FCone
+	{
+		double Facing = 0.0;
+		double HalfAngle = 0.0;
+		FVec2 Ahead;                 // One metre the way it faces.
+		double CosHalfAngle = 1.0;
+	};
+
+	FCone MakeCone(double Facing, double HalfAngle)
+	{
+		FCone Cone;
+		Cone.Facing = Facing;
+		Cone.HalfAngle = HalfAngle;
+		Cone.Ahead = FVec2{std::cos(Facing), std::sin(Facing)};
+		Cone.CosHalfAngle = std::cos(HalfAngle < Pi ? HalfAngle : Pi);
+		return Cone;
+	}
+
+	// Whether something Far metres off lies inside the cone. This is asked for
+	// every creature and thing in every step, so the slow part, working out
+	// an angle, is left for a thing right on the edge of the cone. How far it
+	// lies along the way the creature faces settles every other case.
+	bool InCone(const FCone& Cone, FVec2 From, FVec2 To, double Far)
+	{
+		if (!(Far > 1e-6))
+		{
+			return true;
+		}
+		const double Along = (To.X - From.X) * Cone.Ahead.X + (To.Y - From.Y) * Cone.Ahead.Y;
+		const double Edge = Far * Cone.CosHalfAngle;
+		const double Unsure = Far * 1e-6;
+		if (Along < Edge - Unsure)
+		{
+			return false;
+		}
+		if (Along > Edge + Unsure)
+		{
+			return true;
+		}
+		const double Bearing = std::atan2(To.Y - From.Y, To.X - From.X);
+		return !(std::fabs(WrapAngle(Bearing - Cone.Facing)) > Cone.HalfAngle);
+	}
+
 	// How fast a creature walks now, in metres a second. A weak one is slower.
 	double WalkSpeedOf(const FWorldCreature& Body)
 	{
@@ -46,11 +95,6 @@ namespace
 	}
 
 	// Brings an angle into the range from -Pi to Pi.
-	double WrapAngle(double Angle)
-	{
-		return std::remainder(Angle, 2.0 * Pi);
-	}
-
 	int StepsFor(double Seconds)
 	{
 		const double Steps = Seconds * FSimClock::StepsPerSecond;
@@ -689,35 +733,10 @@ bool FWorld::SetName(int CreatureId, const char* Name)
 
 bool FWorld::CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const
 {
+	// Walls block sight. It sees into an area next door only through an
+	// opening, along the same line it could reach through.
 	const double Far = Distance(From, To);
-	if (Far > Range)
-	{
-		return false;
-	}
-	if (Far > 1e-6)
-	{
-		// Sight is a cone in front of the creature.
-		const double Bearing = std::atan2(To.Y - From.Y, To.X - From.X);
-		if (std::fabs(WrapAngle(Bearing - Facing)) > HalfAngle)
-		{
-			return false;
-		}
-	}
-	if (FromArea == ToArea)
-	{
-		return true;
-	}
-	// Walls block sight. It sees into an area next door only through an opening.
-	for (int Link = 0; Link < GetLinkCount(); ++Link)
-	{
-		const FAreaLink& Join = Links[Idx(Link)];
-		const bool bJoinsThem = (Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea);
-		if (bJoinsThem && !Join.bShut && PassesThrough(Link, From, To))
-		{
-			return true;
-		}
-	}
-	return false;
+	return Far <= Range && CanReach(FromArea, From, ToArea, To) && InCone(MakeCone(Facing, HalfAngle), From, To, Far);
 }
 
 // ---------------------------------------------------------------- the world's own life
@@ -1768,6 +1787,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 	const double SightRange = Genes.Senses.SightRange > 0.1 ? Genes.Senses.SightRange : 0.1;
 	const double HalfAngle = Genes.Senses.SightHalfAngleDegrees * Pi / 180.0;
 	const double Reach = Genes.Body.Reach;
+	const FCone Cone = MakeCone(Body.Facing, HalfAngle);
 
 	for (FSensedKind& Sense : Body.Sensed)
 	{
@@ -1832,7 +1852,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 
 		const bool bTouching = bHolding || (bNextDoor && Far <= Reach + Type.Radius);
 		const bool bSeen = !bAsleep && Object.CarriedById != Body.Id
-			&& CanSee(Body.Area, Body.Position, Body.Facing, Object.Area, Object.Position, SightRange, HalfAngle);
+			&& bNextDoor && InCone(Cone, Body.Position, Object.Position, Far);
 		if (bTouching || bSeen)
 		{
 			Notice(Type.Kind, Far, bTouching, Object.Id, SimWorld::NoCreature, Object.Position);
@@ -1849,7 +1869,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		const double Far = Distance(Body.Position, Other.Position);
 		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Other.Area, Other.Position);
 		const bool bTouching = bNextDoor && Far <= Reach + BodyRadius;
-		const bool bSeen = !bAsleep && CanSee(Body.Area, Body.Position, Body.Facing, Other.Area, Other.Position, SightRange, HalfAngle);
+		const bool bSeen = !bAsleep && bNextDoor && InCone(Cone, Body.Position, Other.Position, Far);
 		if (bTouching || bSeen)
 		{
 			Notice(EObjectKind::Creature, Far, bTouching, SimWorld::NoObject, Other.Id, Other.Position);
@@ -1868,7 +1888,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		const double Far = Distance(Body.Position, Hand.Position);
 		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Hand.Area, Hand.Position);
 		const bool bTouching = bNextDoor && Far <= Reach + HandRadius;
-		const bool bSeen = !bAsleep && CanSee(Body.Area, Body.Position, Body.Facing, Hand.Area, Hand.Position, SightRange, HalfAngle);
+		const bool bSeen = !bAsleep && bNextDoor && InCone(Cone, Body.Position, Hand.Position, Far);
 		const bool bCalled = !bAsleep && (StepCount < Body.CalledUntilStep || StepCount < Body.BeaconUntilStep);
 		if (bTouching || bSeen || bCalled)
 		{
