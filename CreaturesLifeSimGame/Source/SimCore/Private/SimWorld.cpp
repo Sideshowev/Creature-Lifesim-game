@@ -1073,12 +1073,80 @@ bool FWorld::PickUp(int ObjectId)
 		return false;
 	}
 	StopPointing();
+	const ETool Tool = Types[Idx(Object->Type)].Tool;
+	if (Tool != ETool::None)
+	{
+		// A tool is found by picking it up. It leaves the world and stays in the kit.
+		const bool bNew = !HasTool(Tool);
+		GiveTool(Tool);
+		if (bNew)
+		{
+			Note(EWorldEvent::ToolFound, false, SimWorld::NoCreature, SimWorld::NoCreature, Object->Id, Object->Area, Object->Position,
+				static_cast<double>(static_cast<int>(Tool)));
+		}
+		RemoveObject(*Object);
+		return true;
+	}
 	Object->bInHand = true;
 	Object->Area = Hand.Area;
 	Object->Position = Hand.Position;
 	Object->MovedAtStep = StepCount;
 	Hand.CarryingId = Object->Id;
 	return true;
+}
+
+bool FWorld::HasTool(ETool Tool) const
+{
+	const int Bit = static_cast<int>(Tool);
+	return Tool != ETool::None && Bit < SimWorld::ToolCount && (Hand.Kit & (std::uint32_t{1} << Bit)) != 0;
+}
+
+void FWorld::GiveTool(ETool Tool)
+{
+	const int Bit = static_cast<int>(Tool);
+	if (Tool != ETool::None && Bit < SimWorld::ToolCount)
+	{
+		Hand.Kit |= std::uint32_t{1} << Bit;
+	}
+}
+
+int FWorld::CountTools() const
+{
+	int Found = 0;
+	for (int Bit = 1; Bit < SimWorld::ToolCount; ++Bit)
+	{
+		Found += (Hand.Kit & (std::uint32_t{1} << Bit)) != 0 ? 1 : 0;
+	}
+	return Found;
+}
+
+int FWorld::SoundBeacon()
+{
+	if (!Hand.bPresent || !HasTool(ETool::Beacon))
+	{
+		return -1;
+	}
+	FUtterance Said;
+	SimWords::MakeWord(SimWorld::BeaconWord, Said.Words[0]);
+	Said.WordCount = 1;
+	Said.bBeacon = true;
+	Said.Area = Hand.Area;
+	Said.Position = Hand.Position;
+	Said.Step = StepCount;
+	for (FWorldCreature& Listener : Creatures)
+	{
+		if (Listener.Creature.IsDead() || Listener.Creature.IsSleeping()
+			|| Distance(Hand.Position, Listener.Position) > Rules.BeaconRange)
+		{
+			continue;
+		}
+		++Said.Heard;
+		CreatureHears(Listener, Said.Words[0], true, true);
+	}
+	Utterances.push_back(Said);
+	Note(EWorldEvent::BeaconSounded, false, SimWorld::NoCreature, SimWorld::NoCreature, SimWorld::NoObject, Hand.Area, Hand.Position,
+		static_cast<double>(Said.Heard), &Said.Words[0]);
+	return Said.Heard;
 }
 
 bool FWorld::PutDown()
@@ -1175,7 +1243,7 @@ void FWorld::ForgetOldUtterances()
 	Utterances.resize(Kept);
 }
 
-void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand)
+void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand, bool bBeacon)
 {
 	bool bPraised = false;
 	bool bScolded = false;
@@ -1208,7 +1276,22 @@ void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool
 	}
 
 	// The hand pointing at the very thing the creature is looking at makes this a lesson.
-	const bool bShown = bFromHand && Listener.PointedKind >= 0 && Listener.PointedKind == Listener.Creature.GetFocusKind();
+	bool bShown = bFromHand && Listener.PointedKind >= 0 && Listener.PointedKind == Listener.Creature.GetFocusKind();
+	if (bBeacon)
+	{
+		// The sound comes from the hand. A creature that is looking at the
+		// hand as it sounds is being shown what the sound belongs to. One that
+		// has learned that knows for a while where the hand is when it hears
+		// the sound, more surely the better it knows it. To any other creature
+		// it is a strange noise.
+		bShown = bShown || Listener.Creature.GetFocusKind() == static_cast<int>(EObjectKind::Hand);
+		if (Meaning == EWordMeaning::Kind && Index == static_cast<int>(EObjectKind::Hand)
+			&& Strength >= Listener.Creature.GetWordRules().AnswerStrength)
+		{
+			const std::int64_t Until = StepCount + StepsFor(Rules.BeaconLastsSeconds * Strength);
+			Listener.BeaconUntilStep = Until > Listener.BeaconUntilStep ? Until : Listener.BeaconUntilStep;
+		}
+	}
 	const FHeardResult Result = Listener.Creature.HearWord(Word.data(), bPraised, bScolded, bOwnName, bShown);
 	if (Result.bBecameFirm)
 	{
@@ -1221,8 +1304,13 @@ void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool
 		Back.WordCount = 1;
 		Back.bSaidBack = true;
 		Back.Step = StepCount;
+		Back.bCaretakerHeard = Hand.bPresent && Distance(Hand.Position, Listener.Position) <= Rules.HandHearsRange;
 		SaidBack.push_back(Back);
 		Listener.Creature.GetWords().NoteSaid(Result.WordIndex);
+		if (Back.bCaretakerHeard)
+		{
+			Listener.Creature.GetWords().NoteCaretakerHeard(Result.WordIndex);
+		}
 		Note(EWorldEvent::WordLearned, false, Listener.Id, SimWorld::NoCreature, SimWorld::NoObject, Listener.Area, Listener.Position,
 			Result.Strength, &Back.Words[0]);
 	}
@@ -1277,6 +1365,17 @@ void FWorld::CreatureSpeaks(FWorldCreature& Body, bool bCall)
 	Body.SpeakWaitSteps = StepsFor(Rules.SpeakSeconds);
 	++Body.TimesSpoken;
 	Body.TimesCalled += bCall ? 1 : 0;
+
+	// The caretaker hears what is said near the hand, and remembers which words.
+	Said.bCaretakerHeard = Hand.bPresent && Distance(Hand.Position, Body.Position) <= Rules.HandHearsRange;
+	if (Said.bCaretakerHeard && !Said.bBabble)
+	{
+		FWordMemory& Own = Body.Creature.GetWords();
+		for (int Word = 0; Word < Said.WordCount; ++Word)
+		{
+			Own.NoteCaretakerHeard(Own.FindWord(Said.Words[Idx(Word)].data()));
+		}
+	}
 
 	// Creatures pick up words from hearing each other, mistakes included.
 	// A babble is not a word, so nothing is learned from it.
@@ -1712,7 +1811,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Hand.Area, Hand.Position);
 		const bool bTouching = bNextDoor && Far <= Reach + HandRadius;
 		const bool bSeen = !bAsleep && CanSee(Body.Area, Body.Position, Body.Facing, Hand.Area, Hand.Position, SightRange, HalfAngle);
-		const bool bCalled = !bAsleep && StepCount < Body.CalledUntilStep;
+		const bool bCalled = !bAsleep && (StepCount < Body.CalledUntilStep || StepCount < Body.BeaconUntilStep);
 		if (bTouching || bSeen || bCalled)
 		{
 			Notice(EObjectKind::Hand, Far, bTouching, SimWorld::NoObject, SimWorld::NoCreature, Hand.Position);
@@ -2266,8 +2365,10 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 				Chemistry.Add(EChemical::Punishment, Body.Creature.GetGenes().Reactions.FutileActPunishment * Rules.IdlePlayShare);
 			}
 		}
-		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0)
+		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0
+			&& (Type.GivesAtMost <= 0 || Object.TimesGiven < Type.GivesAtMost))
 		{
+			++Object.TimesGiven;
 			// A machine gives one thing when pushed, then needs time to fill again.
 			FVec2 Where = Object.Position;
 			Where.X += (Body.Position.X - Object.Position.X) * 0.5;

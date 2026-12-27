@@ -302,6 +302,14 @@ int FWordMemory::WordFor(EWordMeaning Type, int Index, const FWordRules& Rules) 
 	return Best;
 }
 
+void FWordMemory::NoteCaretakerHeard(int WordIndex)
+{
+	if (WordIndex >= 0 && WordIndex < Count)
+	{
+		Words[Idx(WordIndex)].bCaretakerHeard = true;
+	}
+}
+
 void FWordMemory::NoteSaid(int WordIndex)
 {
 	if (WordIndex >= 0 && WordIndex < Count)

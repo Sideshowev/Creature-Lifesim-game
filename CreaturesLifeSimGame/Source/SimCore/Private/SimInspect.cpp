@@ -183,6 +183,112 @@ double SimInspect::ReadChemical(const FWorld& World, int CreatureId, EChemical C
 	return Body != nullptr ? Body->Creature.GetChemistry().Get(Chemical) : -1.0;
 }
 
+bool SimInspect::ReadCaretakerCard(const FWorld& World, int CreatureId, FCaretakerCard& Out)
+{
+	FCreatureCard Full;
+	const FWorldCreature* Body = World.FindCreature(CreatureId);
+	if (Body == nullptr || !ReadCard(World, CreatureId, Full))
+	{
+		return false;
+	}
+	FCaretakerCard Card;
+	Card.Id = Full.Id;
+	Card.Name = Full.Name;
+	Card.Sex = Full.Sex;
+	Card.Stage = Full.Stage;
+	Card.bDead = Full.bDead;
+	Card.Area = Full.Area;
+	Card.Position = Full.Position;
+	const FWordMemory& Words = Body->Creature.GetWords();
+	for (int Word = 0; Word < Words.GetWordCount(); ++Word)
+	{
+		Card.WordsHeard += Words.GetWord(Word).bCaretakerHeard ? 1 : 0;
+	}
+	if (World.HasTool(ETool::HealthScanner))
+	{
+		Card.bHasHealth = true;
+		Card.Health = Full.Health;
+		Card.AgeHours = Full.AgeHours;
+	}
+	if (World.HasTool(ETool::DriveScanner))
+	{
+		Card.bHasDrives = true;
+		Card.Drives = Full.Drives;
+	}
+	if (World.HasTool(ETool::FamilyLog))
+	{
+		Card.bHasFamily = true;
+		Card.MotherId = Full.MotherId;
+		Card.FatherId = Full.FatherId;
+		Card.Children = Full.Children;
+	}
+	if (World.HasTool(ETool::WordLog))
+	{
+		Card.bHasWords = true;
+		Card.WordsKnown = Full.WordsKnown;
+	}
+	Out = Card;
+	return true;
+}
+
+int SimInspect::ReadWordsHeard(const FWorld& World, int CreatureId, FWordText* Out, int Max)
+{
+	const FWorldCreature* Body = World.FindCreature(CreatureId);
+	if (Body == nullptr || Out == nullptr || Max <= 0)
+	{
+		return 0;
+	}
+	const FWordMemory& Words = Body->Creature.GetWords();
+	int Written = 0;
+	for (int Word = 0; Word < Words.GetWordCount() && Written < Max; ++Word)
+	{
+		if (Words.GetWord(Word).bCaretakerHeard)
+		{
+			Out[Written++] = Words.GetWord(Word).Text;
+		}
+	}
+	return Written;
+}
+
+int SimInspect::ReadCaretakerWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max)
+{
+	return World.HasTool(ETool::WordLog) ? ReadWords(World, CreatureId, Out, Max) : -1;
+}
+
+bool SimInspect::ReadCaretakerDecision(const FWorld& World, int CreatureId, FDecisionLine& Out)
+{
+	return World.HasTool(ETool::BrainScanner) && ReadDecision(World, CreatureId, Out);
+}
+
+double SimInspect::ReadCaretakerChemical(const FWorld& World, int CreatureId, EChemical Chemical)
+{
+	return World.HasTool(ETool::ChemScanner) ? ReadChemical(World, CreatureId, Chemical) : -1.0;
+}
+
+const char* SimInspect::NameOf(ETool Tool)
+{
+	switch (Tool)
+	{
+	case ETool::None:
+		return "None";
+	case ETool::HealthScanner:
+		return "Health scanner";
+	case ETool::DriveScanner:
+		return "Drive scanner";
+	case ETool::WordLog:
+		return "Word log";
+	case ETool::FamilyLog:
+		return "Family log";
+	case ETool::Beacon:
+		return "Beacon";
+	case ETool::ChemScanner:
+		return "Chem scanner";
+	case ETool::BrainScanner:
+		return "Brain scanner";
+	}
+	return "Unknown";
+}
+
 const char* SimInspect::NameOf(EWorldEvent Event)
 {
 	switch (Event)
@@ -209,6 +315,10 @@ const char* SimInspect::NameOf(EWorldEvent Event)
 		return "Spoke";
 	case EWorldEvent::WordLearned:
 		return "WordLearned";
+	case EWorldEvent::ToolFound:
+		return "ToolFound";
+	case EWorldEvent::BeaconSounded:
+		return "BeaconSounded";
 	}
 	return "Unknown";
 }

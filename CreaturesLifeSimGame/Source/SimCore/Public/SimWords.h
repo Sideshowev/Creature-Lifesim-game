@@ -56,6 +56,7 @@ struct FWord
 	std::int32_t TimesHeard = 0;
 	std::int32_t TimesSaid = 0;
 	bool bWasFirm = false;                 // It has tied firmly at some time, so the creature has said it back.
+	bool bCaretakerHeard = false;          // The caretaker has heard the creature say it.
 };
 
 struct FWordRules
@@ -175,6 +176,7 @@ public:
 	int WordFor(EWordMeaning Type, int Index, const FWordRules& Rules) const;
 
 	void NoteSaid(int WordIndex);
+	void NoteCaretakerHeard(int WordIndex);
 
 private:
 	std::array<FWord, SimWords::MaxWords> Words{};

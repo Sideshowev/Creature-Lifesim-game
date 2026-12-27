@@ -90,6 +90,31 @@ struct FAreaLink
 // Everything that objects of one type share. Each object sets its own effects
 // (scope doc, Step 3): these are the dials. A type uses only the parts that
 // fit it and leaves the rest at zero.
+// The caretaker's tools (scope doc, Step 10). Each is something the Sennow
+// left behind, lying somewhere in the world. Picking one up puts it in the
+// caretaker's kit for good. A tool lets the caretaker see more or care
+// better. None of them controls a creature.
+enum class ETool : std::uint8_t
+{
+	None,
+	HealthScanner,   // A creature's health and age.
+	DriveScanner,    // Its six drives.
+	WordLog,         // The words it knows and what each means to it.
+	FamilyLog,       // Its parents and children.
+	Beacon,          // A sound that carries further than typed words.
+	ChemScanner,     // Its chemicals over time.
+	BrainScanner     // What it attends to and why it chose what it did.
+};
+
+namespace SimWorld
+{
+	constexpr int ToolCount = 8;     // Counting None.
+
+	// What the beacon sounds like to a creature: a word like any other, which
+	// it can learn the meaning of.
+	constexpr const char* BeaconWord = "beacon";
+}
+
 struct FObjectType
 {
 	EObjectKind Kind = EObjectKind::Something;
@@ -120,6 +145,10 @@ struct FObjectType
 	// Machines. Pushing it gives one object of DispensesType. Then it needs RefillSeconds.
 	int DispensesType = SimWorld::NoType;
 	double RefillSeconds = 0.0;
+	int GivesAtMost = 0;             // How many it gives in all. 0 for no limit.
+
+	// A caretaker's tool. Loose, and the hand that picks it up keeps it.
+	ETool Tool = ETool::None;
 };
 
 struct FWorldObject
@@ -132,6 +161,7 @@ struct FWorldObject
 	double AgeSeconds = 0.0;
 	double TimerSeconds = 0.0;       // A plant's growth toward its next fruit, or a machine's wait until it is full again.
 	int LiveFruit = 0;               // A plant's fruit that have not been eaten or rotted yet.
+	int TimesGiven = 0;              // What a machine has given so far.
 	int ParentId = SimWorld::NoObject;   // The plant a fruit came from.
 	int CarriedById = SimWorld::NoCreature;
 	std::int64_t MovedAtStep = -1;   // The last step it moved, for attention.
@@ -190,6 +220,8 @@ struct FUtterance
 	bool bBabble = false;                    // A creature with a need and no word for it.
 	bool bSaidBack = false;                  // A creature saying a word back, the first time it ties firmly.
 	bool bCall = false;                      // A weak creature calling out its hunger or its pain.
+	bool bBeacon = false;                    // The caretaker's beacon, not typed words.
+	bool bCaretakerHeard = false;            // Said within the caretaker's hearing.
 	std::int64_t Step = 0;
 	int Heard = 0;                           // How many creatures heard it.
 };
@@ -219,6 +251,7 @@ struct FWorldHand
 	int PointingAtObjectId = SimWorld::NoObject;
 	int PointingAtCreatureId = SimWorld::NoCreature;
 	std::int64_t MovedAtStep = -1;
+	std::uint32_t Kit = 0;           // The tools found so far: one bit for each ETool.
 };
 
 struct FWorldCreature
@@ -261,6 +294,7 @@ struct FWorldCreature
 	int TimesCalled = 0;
 	int TimesSpoken = 0;
 	std::int64_t CalledUntilStep = -1;              // It was called by name and knows where the hand is until then.
+	std::int64_t BeaconUntilStep = -1;              // It heard the beacon, knows what it is, and knows where the hand is until then.
 	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
 
 	int MatePartnerId = SimWorld::NoCreature;    // Kept on the female: who she is close to now.
@@ -303,7 +337,9 @@ enum class EWorldEvent : std::uint8_t
 	Slapped,       // Creature.
 	HandSpoke,     // Word: the first word typed. Value: how many creatures heard.
 	Spoke,         // Creature. Word: the first word it said. Value: 1 for a babble.
-	WordLearned    // Creature: a word tied firmly for the first time. Word: the word.
+	WordLearned,   // Creature: a word tied firmly for the first time. Word: the word.
+	ToolFound,     // The caretaker picked up a tool. Value: the ETool.
+	BeaconSounded  // Value: how many creatures heard.
 };
 
 struct FWorldEvent
@@ -409,6 +445,9 @@ struct FWorldRules
 
 	// Words.
 	double HandVoiceRange = 8.0;     // Typed words reach only the creatures this near the hand.
+	double HandHearsRange = 12.0;    // The caretaker hears what a creature says this near the hand.
+	double BeaconRange = 40.0;       // The beacon reaches creatures this near the hand, through walls.
+	double BeaconLastsSeconds = 15.0;   // A creature that knows the sound well knows where the hand is this long after it.
 	double PraiseWindowSeconds = 2.0;   // A word heard this soon after a scratch or a slap is tied to it.
 	double SpeakSeconds = 3.0;       // The least time between two things one creature says.
 	double UtteranceStaysSeconds = 5.0;   // How long the world remembers what was said, for the game to show it.
@@ -487,6 +526,21 @@ public:
 	// the hand is not in the world or nothing typed was a word.
 	int Say(const char* Text);
 
+	// The caretaker's kit. A tool is found by picking it up with PickUp:
+	// the tool leaves the world and stays in the kit. GiveTool puts one in
+	// the kit directly, for tests and for a developer mode.
+	bool HasTool(ETool Tool) const;
+	void GiveTool(ETool Tool);
+	int CountTools() const;
+
+	// Sounds the beacon, if the caretaker has found it. Every waking
+	// creature within BeaconRange hears it, wherever it is looking. To a
+	// creature it is a word like any other, learned by hearing it while it
+	// looks at the hand. One that has learned it knows for a while where the
+	// hand is, and turns to it. Returns how many heard, or -1 if there is no
+	// beacon or no hand.
+	int SoundBeacon();
+
 	// What has been said in the last few seconds, oldest first.
 	int GetUtteranceCount() const;
 	const FUtterance& GetUtteranceAt(int Index) const;
@@ -549,7 +603,7 @@ private:
 	void CreatureSpeaks(FWorldCreature& Body, bool bCall = false);
 	void UpdateWeakness(FWorldCreature& Body);
 	bool CanWalk(FWorldCreature& Body);
-	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand);
+	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand, bool bBeacon = false);
 	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;
 	void UpdateBreeding();

@@ -10,6 +10,8 @@
 
 #include "SimWorld.h"
 
+#include <array>
+
 namespace SimWorldKit
 {
 	struct FStandardTypes
@@ -45,4 +47,31 @@ namespace SimWorldKit
 	// about one more creature. With eighteen more, the valley feeds about
 	// thirty, the number the design aims to run.
 	void PlantMore(FWorld& World, const FTestValley& Valley, int Plants);
+
+	// The caretaker's tools as things in the world (scope doc, Step 10).
+	struct FToolTypes
+	{
+		// A loose thing for each tool. Tool[0], for no tool, is NoType.
+		std::array<int, SimWorld::ToolCount> Tool{};
+
+		// A case with a lever, which the hand cannot work. Pushed by a
+		// creature it gives up the brain scanner, once.
+		int Case = SimWorld::NoType;
+	};
+
+	FToolTypes AddToolTypes(FWorld& World);
+
+	struct FPlacedTools
+	{
+		// The object that is each tool, or NoObject for one that is not lying about.
+		std::array<int, SimWorld::ToolCount> Object{};
+		int CaseId = SimWorld::NoObject;
+	};
+
+	// Lays the tools out in the test valley, the plainest nearest the
+	// nursery: the health and drive scanners in the Cradle, the word log and
+	// the family log on the Terraces, the beacon in the Works, the chem
+	// scanner in the Tangle, and the brain scanner inside its case at the far
+	// end of the Tangle.
+	FPlacedTools PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
 }

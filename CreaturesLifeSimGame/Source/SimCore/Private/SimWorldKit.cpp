@@ -169,3 +169,49 @@ void SimWorldKit::PlantMore(FWorld& World, const FTestValley& Valley, int Plants
 		}
 	}
 }
+
+SimWorldKit::FToolTypes SimWorldKit::AddToolTypes(FWorld& World)
+{
+	FToolTypes Result;
+	Result.Tool.fill(SimWorld::NoType);
+	for (int Tool = 1; Tool < SimWorld::ToolCount; ++Tool)
+	{
+		// Small enough to pick up, and a creature can carry one off too.
+		FObjectType Type;
+		Type.Kind = EObjectKind::Gadget;
+		Type.Radius = 0.15;
+		Type.bLoose = true;
+		Type.Tool = static_cast<ETool>(Tool);
+		Result.Tool[static_cast<std::size_t>(Tool)] = World.AddObjectType(Type);
+	}
+
+	// A creature is born knowing nothing about levers, so this takes teaching.
+	FObjectType Case;
+	Case.Kind = EObjectKind::Switch;
+	Case.Radius = 0.4;
+	Case.DispensesType = Result.Tool[static_cast<std::size_t>(ETool::BrainScanner)];
+	Case.GivesAtMost = 1;
+	Result.Case = World.AddObjectType(Case);
+	return Result;
+}
+
+SimWorldKit::FPlacedTools SimWorldKit::PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types)
+{
+	FPlacedTools Placed;
+	Placed.Object.fill(SimWorld::NoObject);
+	const auto Lay = [&World, &Types, &Placed](ETool Tool, int Area, double OffX, double OffY)
+	{
+		const FVec2 Centre = World.GetArea(Area).Setup.Centre;
+		Placed.Object[static_cast<std::size_t>(Tool)] =
+			World.AddObject(Types.Tool[static_cast<std::size_t>(Tool)], Area, FVec2{Centre.X + OffX, Centre.Y + OffY});
+	};
+	Lay(ETool::HealthScanner, Valley.Cradle, -4.0, 4.0);
+	Lay(ETool::DriveScanner, Valley.Cradle, 4.0, -4.5);
+	Lay(ETool::WordLog, Valley.Terraces, -2.0, 6.5);
+	Lay(ETool::FamilyLog, Valley.Terraces, 7.0, -6.5);
+	Lay(ETool::Beacon, Valley.Works, 4.0, 4.5);
+	Lay(ETool::ChemScanner, Valley.Tangle, 0.0, 6.5);
+	const FVec2 Far = World.GetArea(Valley.Tangle).Setup.Centre;
+	Placed.CaseId = World.AddObject(Types.Case, Valley.Tangle, FVec2{Far.X + 8.5, Far.Y - 6.5});
+	return Placed;
+}
