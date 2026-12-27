@@ -119,7 +119,13 @@
 	X(TirednessInDarkBoost, Chemistry, Chemistry.TirednessInDarkBoost, 0.3, 0.7) \
 	X(ExploreHoldSeconds, Brain, Brain.ExploreHoldSeconds, 1.0, 2.2) \
 	X(FutileActPunishment, Reactions, Reactions.FutileActPunishment, 0.03, 0.08) \
-	X(PunishmentPerHurtRise, Chemistry, Chemistry.PunishmentPerHurtRise, 1.5, 2.6)
+	X(PunishmentPerHurtRise, Chemistry, Chemistry.PunishmentPerHurtRise, 1.5, 2.6) \
+	/* Breeding */ \
+	X(MateUrgeNeeded, LifeStages, Breeding.MateUrgeNeeded, 0.4, 0.6) \
+	X(CarryEggSeconds, LifeStages, Breeding.CarryEggSeconds, 6000.0, 8400.0) \
+	X(RestAfterLayingSeconds, LifeStages, Breeding.RestAfterLayingSeconds, 30000.0, 42000.0) \
+	X(EggHatchSeconds, LifeStages, Breeding.EggHatchSeconds, 3000.0, 4200.0) \
+	X(CarryingEnergyBoost, Chemistry, Chemistry.CarryingEnergyBoost, 0.2, 0.4)
 
 enum class ENumberGene : std::uint16_t
 {

@@ -1,0 +1,436 @@
+// Breeding: mating, carrying an egg, laying, hatching, and the record of
+// every life (scope doc, Step 8: Life).
+
+#include "SimTest.h"
+#include "SimClock.h"
+#include "SimWorldKit.h"
+
+#include <cmath>
+#include <cstddef>
+#include <string>
+
+namespace
+{
+	constexpr int StepsPerSecond = FSimClock::StepsPerSecond;
+	constexpr int StepsPerMinute = 60 * StepsPerSecond;
+	constexpr double Pi = 3.14159265358979323846;
+
+	// A grown creature from a starter genome, well fed and healthy.
+	FCreature Adult(int Starter, ESex Sex, std::uint64_t Stream)
+	{
+		FCreature Creature(SimGenome::MakeStarter(Starter), Sex, 77, Stream);
+		Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+		// One step, so that it grows into the adult it is.
+		Creature.Step(FCreatureSenses());
+		return Creature;
+	}
+
+	// Lets a creature live alone for a while, kept fed.
+	void Live(FCreature& Creature, double Seconds)
+	{
+		const int Steps = static_cast<int>(Seconds * StepsPerSecond);
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			if (Step % StepsPerMinute == 0)
+			{
+				Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+				Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+			}
+			Creature.Step(FCreatureSenses());
+		}
+	}
+
+	int AddRoom(FWorld& World)
+	{
+		FAreaSetup Room;
+		Room.HalfSize = FVec2{10.0, 10.0};
+		return World.AddArea(Room);
+	}
+
+	// Runs the world, keeping every living creature fed and rested, so a test
+	// about breeding is not a test about finding food.
+	void Run(FWorld& World, double Seconds)
+	{
+		const int Steps = static_cast<int>(Seconds * StepsPerSecond);
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			if (Step % StepsPerMinute == 0)
+			{
+				for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+				{
+					FWorldCreature* Body = World.FindCreature(World.GetCreatureAt(Index).Id);
+					if (Body != nullptr && !Body->Creature.IsDead())
+					{
+						Body->Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+						Body->Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+						Body->Creature.GetChemistry().Set(EChemical::Boredom, 0.0);
+					}
+				}
+			}
+			World.Step();
+		}
+	}
+
+	int AddPair(FWorld& World, int Room, int& OutMale)
+	{
+		const int Female = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{-1.5, 0.0});
+		OutMale = World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{1.5, 0.0});
+		World.FindCreature(Female)->Facing = 0.0;
+		World.FindCreature(OutMale)->Facing = Pi;
+		return Female;
+	}
+
+	void SetUrge(FWorld& World, int Id, double Urge)
+	{
+		World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::UrgeToMate, Urge);
+	}
+}
+
+SIM_TEST(Breeding_ReadyNeedsAgeHealthFoodAndTheUrge)
+{
+	FCreature Mother = Adult(0, ESex::Female, 1);
+	SIM_CHECK(Mother.IsBreedingAge());
+	SIM_CHECK(Mother.IsReadyToMate() == false);            // No urge yet.
+	Mother.GetChemistry().Set(EChemical::UrgeToMate, 0.6);
+	SIM_CHECK(Mother.IsReadyToMate());
+
+	FCreature Hungry = Mother;
+	Hungry.GetChemistry().Set(EChemical::Energy, 0.2);
+	SIM_CHECK(Hungry.IsReadyToMate() == false);
+
+	FCreature Unwell = Mother;
+	Unwell.GetChemistry().Set(EChemical::Health, 0.4);
+	SIM_CHECK(Unwell.IsReadyToMate() == false);
+
+	// A baby and an old creature are never ready, whatever they feel.
+	FCreature Baby(SimGenome::MakeStarter(0), ESex::Female, 77, 3);
+	Baby.Step(FCreatureSenses());
+	Baby.GetChemistry().Set(EChemical::UrgeToMate, 1.0);
+	Baby.GetChemistry().Set(EChemical::Energy, 1.0);
+	SIM_CHECK(Baby.IsReadyToMate() == false);
+
+	FCreature Old(SimGenome::MakeStarter(0), ESex::Male, 77, 4);
+	Old.GetChemistry().Set(EChemical::Age, 0.9);
+	Old.GetChemistry().Set(EChemical::Energy, 1.0);
+	Old.Step(FCreatureSenses());
+	Old.GetChemistry().Set(EChemical::UrgeToMate, 1.0);
+	SIM_CHECK(Old.GetStage() == ELifeStage::Old);
+	SIM_CHECK(Old.IsReadyToMate() == false);
+}
+
+SIM_TEST(Breeding_AMotherCarriesLaysAndRests)
+{
+	FCreature Mother = Adult(0, ESex::Female, 1);
+	const FCreature Father = Adult(1, ESex::Male, 2);
+
+	// Only a mother can conceive.
+	FCreature NotAMother = Father;
+	SIM_CHECK(NotAMother.Conceive(Mother.GetGenome()) == false);
+
+	SIM_CHECK(Mother.Conceive(Father.GetGenome()));
+	SIM_CHECK(Mother.IsCarryingEgg());
+	SIM_CHECK(std::fabs(Mother.GetCarrySecondsLeft() - 7200.0) < 1.0);
+	SIM_CHECK(Mother.Conceive(Father.GetGenome()) == false);   // One egg at a time.
+	Mother.GetChemistry().Set(EChemical::UrgeToMate, 1.0);
+	SIM_CHECK(Mother.IsReadyToMate() == false);
+
+	// Not yet.
+	FGenome Child;
+	ESex ChildSex = ESex::Female;
+	Live(Mother, 7000.0);
+	SIM_CHECK(Mother.HasEggToLay() == false);
+	SIM_CHECK(Mother.LayEgg(Child, ChildSex) == false);
+
+	// After a couple of hours she lays it.
+	Live(Mother, 201.0);
+	SIM_CHECK(Mother.HasEggToLay());
+	SIM_CHECK(Mother.LayEgg(Child, ChildSex));
+	SIM_CHECK(Mother.IsCarryingEgg() == false);
+	SIM_CHECK(Mother.LayEgg(Child, ChildSex) == false);
+
+	// The child is a healthy mix: every number inside its range, and not a copy of either parent.
+	FGenome Checked = Child;
+	SIM_CHECK(SimGenome::Repair(Checked) == 0);
+	SIM_CHECK(Child.Count == Mother.GetGenome().Count);
+	SIM_CHECK(SimGenome::AreSame(Child, Mother.GetGenome()) == false);
+	SIM_CHECK(SimGenome::AreSame(Child, Father.GetGenome()) == false);
+
+	// Then she rests for about ten hours, and feels no urge.
+	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - 36000.0) < 1.0);
+	Live(Mother, 3600.0);
+	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - 32400.0) < 1.0);
+	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) == 0.0);
+	SIM_CHECK(Mother.Conceive(Father.GetGenome()) == false);
+
+	// When the rest is over the urge comes back, and she can conceive again.
+	Live(Mother, 32400.0 + 1800.0);
+	SIM_CHECK(Mother.GetRestSecondsLeft() == 0.0);
+	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) > 0.5);
+	SIM_CHECK(Mother.IsReadyToMate());
+	SIM_CHECK(Mother.Conceive(Father.GetGenome()));
+}
+
+SIM_TEST(Breeding_CarryingAnEggUsesMoreEnergy)
+{
+	FChemistry Plain;
+	FChemistry Carrying;
+	Plain.Set(EChemical::Energy, 1.0);
+	Carrying.Set(EChemical::Energy, 1.0);
+	Plain.Set(EChemical::StoredFood, 0.0);
+	Carrying.Set(EChemical::StoredFood, 0.0);
+	FBodyState WithEgg;
+	WithEgg.bCarryingEgg = true;
+	for (int Step = 0; Step < 600 * StepsPerSecond; ++Step)
+	{
+		Plain.Step(FBodyState());
+		Carrying.Step(WithEgg);
+	}
+	const double Ratio = (1.0 - Carrying.Get(EChemical::Energy)) / (1.0 - Plain.Get(EChemical::Energy));
+	SIM_CHECK(Ratio > 1.29 && Ratio < 1.31);
+}
+
+SIM_TEST(Breeding_AReadyPairMatesAndBothFeelBetterForIt)
+{
+	FWorld World(31);
+	const int Room = AddRoom(World);
+	int Male = SimWorld::NoCreature;
+	const int Female = AddPair(World, Room, Male);
+	SetUrge(World, Female, 1.0);
+	SetUrge(World, Male, 1.0);
+
+	// Their one grown-up instinct, to come to another creature when they feel
+	// the urge, brings them together. Nothing else is needed.
+	double RewardSeen = 0.0;
+	bool bConceived = false;
+	for (int Step = 0; Step < 3 * StepsPerMinute && !bConceived; ++Step)
+	{
+		World.Step();
+		bConceived = World.FindCreature(Female)->Creature.IsCarryingEgg();
+	}
+	SIM_CHECK(bConceived);
+	World.Step();
+	for (const int Id : {Female, Male})
+	{
+		const FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+		SIM_CHECK(Chemistry.GetDrive(EDrive::UrgeToMate) < 0.01);
+		RewardSeen += Chemistry.Get(EChemical::Reward);
+		SIM_CHECK(Chemistry.Get(EChemical::Reward) > 0.2);
+	}
+	SIM_CHECK(RewardSeen > 0.4);
+	SIM_CHECK(World.FindCreature(Female)->EggFatherId == Male);
+	SIM_CHECK(World.GetEggCount() == 0);   // She carries it. Nothing is laid yet.
+}
+
+SIM_TEST(Breeding_NoMatingUnlessBothAreReady)
+{
+	// The male is ready and comes to her. She feels no urge.
+	FWorld World(32);
+	const int Room = AddRoom(World);
+	int Male = SimWorld::NoCreature;
+	const int Female = AddPair(World, Room, Male);
+	SetUrge(World, Male, 1.0);
+	for (int Minute = 0; Minute < 5; ++Minute)
+	{
+		SetUrge(World, Female, 0.0);
+		Run(World, 60.0);
+	}
+	SIM_CHECK(World.FindCreature(Female)->Creature.IsCarryingEgg() == false);
+	SIM_CHECK(World.FindCreature(Male)->Creature.GetChemistry().GetDrive(EDrive::UrgeToMate) > 0.9);
+
+	// Two females, both ready: nothing comes of it.
+	FWorld Sisters(33);
+	const int Garden = AddRoom(Sisters);
+	const int First = Sisters.AddCreature(Adult(0, ESex::Female, 1), Garden, FVec2{-1.0, 0.0});
+	const int Second = Sisters.AddCreature(Adult(1, ESex::Female, 2), Garden, FVec2{1.0, 0.0});
+	SetUrge(Sisters, First, 1.0);
+	SetUrge(Sisters, Second, 1.0);
+	Run(Sisters, 300.0);
+	SIM_CHECK(Sisters.FindCreature(First)->Creature.IsCarryingEgg() == false);
+	SIM_CHECK(Sisters.FindCreature(Second)->Creature.IsCarryingEgg() == false);
+}
+
+SIM_TEST(Breeding_TheEggIsLaidWhereSheStandsAndHatches)
+{
+	FWorld World(34);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	(void)Types;
+	const int Room = AddRoom(World);
+	int Male = SimWorld::NoCreature;
+	const int Female = AddPair(World, Room, Male);
+	SetUrge(World, Female, 1.0);
+	SetUrge(World, Male, 1.0);
+	Run(World, 180.0);
+	SIM_CHECK(World.FindCreature(Female)->Creature.IsCarryingEgg());
+
+	// A couple of hours on she lays it.
+	Run(World, 7200.0);
+	SIM_CHECK(World.FindCreature(Female)->Creature.IsCarryingEgg() == false);
+	SIM_CHECK(World.FindCreature(Female)->EggsLaid == 1);
+	SIM_CHECK(World.GetEggCount() == 1);
+	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Egg) == 1);
+	const FWorldEgg Egg = World.GetEggAt(0);
+	SIM_CHECK(Egg.MotherId == Female);
+	SIM_CHECK(Egg.FatherId == Male);
+	SIM_CHECK(World.FindObject(Egg.ObjectId) != nullptr);
+	SIM_CHECK(World.GetObjectType(World.FindObject(Egg.ObjectId)->Type).bLoose);   // The hand will be able to move it.
+	SIM_CHECK(World.GetCreatureCount() == 2);
+	SIM_CHECK(World.FindCreature(Female)->Creature.GetRestSecondsLeft() > 30000.0);
+
+	// About an hour later it hatches where it lies.
+	Run(World, 3300.0);
+	SIM_CHECK(World.GetEggCount() == 1);
+	FVec2 Nest;
+	for (int Step = 0; Step < 400 * StepsPerSecond && World.GetEggCount() == 1; ++Step)
+	{
+		const FWorldObject* Shell = World.FindObject(Egg.ObjectId);
+		if (Shell != nullptr)
+		{
+			Nest = Shell->Position;
+		}
+		World.Step();
+	}
+	SIM_CHECK(World.GetEggCount() == 0);
+	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Egg) == 0);
+	SIM_CHECK(World.GetCreatureCount() == 3);
+	const FWorldCreature& Baby = World.GetCreatureAt(2);
+	SIM_CHECK(Baby.Creature.GetStage() == ELifeStage::Baby);
+	SIM_CHECK(Baby.Creature.GetSex() == Egg.Sex);
+	SIM_CHECK(SimGenome::AreSame(Baby.Creature.GetGenome(), Egg.Genome));
+	SIM_CHECK(Baby.Creature.GetChemistry().Get(EChemical::Health) > 0.9);
+	SIM_CHECK(std::fabs(Baby.Position.X - Nest.X) < 0.01 && std::fabs(Baby.Position.Y - Nest.Y) < 0.01);
+
+	// The record knows its parents, and theirs know they have a child.
+	const FLifeRecord* Record = World.FindRecord(Baby.Id);
+	SIM_CHECK(Record != nullptr && Record->MotherId == Female && Record->FatherId == Male);
+	SIM_CHECK(World.FindRecord(Female)->Children == 1);
+	SIM_CHECK(World.FindRecord(Male)->Children == 1);
+	SIM_CHECK(World.FindRecord(Female)->MotherId == SimWorld::NoCreature);
+}
+
+SIM_TEST(Breeding_ACarriedEggHatchesInItsCarriersArms)
+{
+	// Born knowing one thing: pick up eggs.
+	FWorld World(35);
+	const int Room = AddRoom(World);
+	FCreatureGenes Genes;
+	FInstinct Instinct;
+	Instinct.Drive = SimBrain::NoDrive;
+	Instinct.Kind = static_cast<int>(EObjectKind::Egg);
+	Instinct.Action = EAction::Get;
+	Instinct.Strength = 0.75;
+	Genes.Instincts.Add(Instinct);
+	Genes.Brain.ExploreBase = 0.0;
+	Genes.Brain.ExploreWhenBored = 0.0;
+	Genes.Brain.ExploreWhenYoung = 0.0;
+	const int Carrier = World.AddCreature(FCreature(Genes, 99, 1), Room, FVec2{0.0, 0.0});
+	World.FindCreature(Carrier)->Facing = 0.0;
+	const int EggObject = World.AddEgg(SimGenome::MakeStarter(2), ESex::Male, Room, FVec2{3.0, 0.0}, 60.0);
+	SIM_CHECK(EggObject != SimWorld::NoObject);
+
+	Run(World, 30.0);
+	SIM_CHECK(World.FindCreature(Carrier)->CarryingId == EggObject);
+	Run(World, 40.0);
+	SIM_CHECK(World.FindCreature(Carrier)->CarryingId == SimWorld::NoObject);
+	SIM_CHECK(World.FindObject(EggObject) == nullptr);
+	SIM_CHECK(World.GetCreatureCount() == 2);
+	SIM_CHECK(World.GetCreatureAt(1).Creature.GetSex() == ESex::Male);
+	// An egg put into the world has no parents on record.
+	SIM_CHECK(World.FindRecord(World.GetCreatureAt(1).Id)->MotherId == SimWorld::NoCreature);
+}
+
+SIM_TEST(Breeding_EggsWaitWhenTheWorldIsFull)
+{
+	FWorldRules Rules;
+	Rules.MaxCreatures = 1;
+	FWorld World(36, Rules);
+	const int Room = AddRoom(World);
+	const int Only = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+	World.AddEgg(SimGenome::MakeStarter(1), ESex::Female, Room, FVec2{4.0, 4.0}, 10.0);
+
+	Run(World, 120.0);
+	SIM_CHECK(World.GetEggCount() == 1);
+	SIM_CHECK(World.GetEggAt(0).SecondsLeft == 0.0);
+	SIM_CHECK(World.GetCreatureCount() == 1);
+
+	// Room appears, and the egg hatches at once.
+	World.FindCreature(Only)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	Run(World, 5.0);
+	SIM_CHECK(World.GetEggCount() == 0);
+	SIM_CHECK(World.GetLivingCreatureCount() == 1);
+}
+
+SIM_TEST(Breeding_TheRecordKeepsEveryLife)
+{
+	FWorld World(37);
+	const int Room = AddRoom(World);
+	const int Starved = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+	const int Hurt = World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{5.0, 0.0});
+	FCreature Aged(SimGenome::MakeStarter(2), ESex::Female, 77, 3);
+	Aged.GetChemistry().Set(EChemical::Age, 0.95);
+	const int Old = World.AddCreature(Aged, Room, FVec2{-5.0, 0.0});
+	const int Living = World.AddCreature(Adult(3, ESex::Male, 4), Room, FVec2{0.0, 5.0});
+	Run(World, 2.0);
+
+	SIM_CHECK(World.SetName(Starved, "Pip"));
+	SIM_CHECK(World.SetName(Living, "A name that is far too long to fit in the record"));
+	SIM_CHECK(World.SetName(99, "Nobody") == false);
+
+	World.FindCreature(Starved)->Creature.GetChemistry().Set(EChemical::Energy, 0.0);
+	World.FindCreature(Starved)->Creature.GetChemistry().Set(EChemical::StoredFood, 0.0);
+	World.FindCreature(Starved)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	World.FindCreature(Hurt)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	World.FindCreature(Old)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	for (int Step = 0; Step < 3 * StepsPerSecond; ++Step)
+	{
+		World.Step();
+	}
+
+	SIM_CHECK(World.GetRecordCount() == 4);
+	SIM_CHECK(World.FindRecord(Starved)->bDead && World.FindRecord(Starved)->Cause == ECauseOfDeath::Starved);
+	SIM_CHECK(World.FindRecord(Hurt)->bDead && World.FindRecord(Hurt)->Cause == ECauseOfDeath::Hurt);
+	SIM_CHECK(World.FindRecord(Old)->bDead && World.FindRecord(Old)->Cause == ECauseOfDeath::OldAge);
+	SIM_CHECK(World.FindRecord(Living)->bDead == false && World.FindRecord(Living)->Cause == ECauseOfDeath::None);
+	SIM_CHECK(std::string(World.FindRecord(Starved)->Name.data()) == "Pip");
+	SIM_CHECK(std::string(World.FindRecord(Living)->Name.data()).size() == 23);
+	SIM_CHECK(World.FindRecord(Starved)->Sex == ESex::Female);
+	// About 24 hours old (0.3 of an 80 hour life), and about 76.
+	SIM_CHECK(std::fabs(World.FindRecord(Starved)->AgeHours - 24.0) < 3.0);
+	SIM_CHECK(std::fabs(World.FindRecord(Old)->AgeHours - 76.0) < 6.0);
+	SIM_CHECK(World.FindRecord(Starved)->DiedAtSeconds > 1.0);
+
+	// The bodies fade. The records stay.
+	Run(World, 320.0);
+	SIM_CHECK(World.GetCreatureCount() == 1);
+	SIM_CHECK(World.GetRecordCount() == 4);
+	SIM_CHECK(World.FindRecord(Hurt)->Cause == ECauseOfDeath::Hurt);
+}
+
+SIM_TEST(Breeding_AdultsInTheValleyHaveYoungWithNobodyHelping)
+{
+	// Two grown females and two grown males in the test valley, feeding
+	// themselves. Within three hours at least one mother is carrying or has laid.
+	FWorld World(38);
+	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+	for (int Index = 0; Index < 4; ++Index)
+	{
+		World.AddCreature(Adult(Index, Index % 2 == 0 ? ESex::Female : ESex::Male, static_cast<std::uint64_t>(Index) + 1),
+			Valley.Cradle, FVec2{-3.0 + 2.0 * Index, 0.0});
+	}
+	for (int Step = 0; Step < 3 * 60 * StepsPerMinute; ++Step)
+	{
+		World.Step();
+	}
+	int Mothers = 0;
+	for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+	{
+		const FWorldCreature& Body = World.GetCreatureAt(Index);
+		SIM_CHECK(Body.Creature.IsDead() == false);
+		if (Body.Creature.IsCarryingEgg() || Body.EggsLaid > 0)
+		{
+			++Mothers;
+		}
+	}
+	SIM_CHECK(Mothers >= 1);
+	SIM_CHECK(World.GetLivingCreatureCount() >= 4);
+}

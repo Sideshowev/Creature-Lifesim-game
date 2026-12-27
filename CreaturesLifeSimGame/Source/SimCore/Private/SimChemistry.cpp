@@ -144,6 +144,10 @@ void FChemistry::Step(const FBodyState& Body)
 
 	// Living and moving use energy.
 	double EnergyUsed = Genes.BasalEnergyPerSecond * Dt;
+	if (Body.bCarryingEgg)
+	{
+		EnergyUsed *= 1.0 + Genes.CarryingEnergyBoost;
+	}
 	if (Body.bMoving)
 	{
 		EnergyUsed += Genes.MovingEnergyPerSecond * Dt;
@@ -245,7 +249,7 @@ void FChemistry::Step(const FBodyState& Body)
 	// The urge to mate rises in adults that are healthy and well fed. In any
 	// other creature it fades. Fading this way is not relief, so it earns no reward.
 	double UrgeFaded = 0.0;
-	if (Body.bAdult && Health >= Genes.UrgeMinHealth && Energy >= Genes.UrgeMinEnergy)
+	if (Body.bAdult && !Body.bMotherResting && Health >= Genes.UrgeMinHealth && Energy >= Genes.UrgeMinEnergy)
 	{
 		Urge = Clamp01(Urge + Genes.UrgePerSecond * Dt);
 	}

@@ -137,6 +137,45 @@ struct FWorldObject
 	bool bRemoved = false;
 };
 
+// An egg waiting to hatch (scope doc, Step 8). The egg itself is a loose
+// object of kind Egg, so the hand can move it somewhere safe. This is what is
+// inside it.
+struct FWorldEgg
+{
+	int ObjectId = SimWorld::NoObject;
+	FGenome Genome;
+	ESex Sex = ESex::Female;
+	int MotherId = SimWorld::NoCreature;
+	int FatherId = SimWorld::NoCreature;
+	double SecondsLeft = 0.0;        // Until it hatches. At 0 it hatches as soon as there is room.
+};
+
+// How a life ended.
+enum class ECauseOfDeath : std::uint8_t
+{
+	None,      // Still alive.
+	Starved,   // Its energy ran out and its health followed.
+	Hurt,      // A hazard wore its health away.
+	OldAge
+};
+
+// The record of one creature that has lived in this world: its name, parents,
+// age and how it died (scope doc, Step 8). Records are kept for ever.
+struct FLifeRecord
+{
+	int Id = SimWorld::NoCreature;
+	int MotherId = SimWorld::NoCreature;     // NoCreature for a creature that was put into the world.
+	int FatherId = SimWorld::NoCreature;
+	ESex Sex = ESex::Female;
+	double HatchedAtSeconds = 0.0;           // World time when it hatched or was put in.
+	int Children = 0;                        // Its young that have hatched.
+	bool bDead = false;
+	double DiedAtSeconds = 0.0;
+	double AgeHours = 0.0;                   // Its age when it died, in hours of play.
+	ECauseOfDeath Cause = ECauseOfDeath::None;
+	std::array<char, 24> Name{};             // Given by the player. Empty until then.
+};
+
 // What a creature senses of one kind of object right now.
 struct FSensedKind
 {
@@ -165,6 +204,13 @@ struct FWorldCreature
 	// Counted by the world, for tests and the inspection tools.
 	int BitesEaten = 0;
 	double MetresWalked = 0.0;
+	int EggsLaid = 0;
+
+	// Breeding. A ready male and a ready female who each come to the other
+	// and stay close for a moment have mated.
+	int MatePartnerId = SimWorld::NoCreature;    // Kept on the female: who she is close to now.
+	int MateSteps = 0;                           // And for how long.
+	int EggFatherId = SimWorld::NoCreature;      // The father of the egg she carries.
 
 	// Working state.
 	double Danger = 0.0;             // 0 when no hazard is close, up to 1 when it touches one.
@@ -218,6 +264,13 @@ struct FWorldRules
 
 	// A body stays this long after death, then fades.
 	double BodyStaysSeconds = 300.0;
+
+	// Breeding.
+	double MateSeconds = 3.0;        // How long a ready pair must stay close.
+
+	// The most living creatures the world holds, or 0 for no limit. This is
+	// the player's own setting. At the limit, eggs wait to hatch until there is room.
+	int MaxCreatures = 0;
 };
 
 class FWorld
@@ -232,6 +285,11 @@ public:
 	int AddObject(int Type, int Area, FVec2 Position);                      // Returns its id.
 	int AddCreature(const FGenome& Genome, ESex Sex, int Area, FVec2 Position);   // A hatchling. Returns its id.
 	int AddCreature(const FCreature& Creature, int Area, FVec2 Position);   // Any creature. Returns its id.
+
+	// An egg. Returns the id of the egg object. SecondsToHatch below 0 uses
+	// the hatching time in the child's own genes.
+	int AddEgg(const FGenome& Genome, ESex Sex, int Area, FVec2 Position, double SecondsToHatch = -1.0,
+		int MotherId = SimWorld::NoCreature, int FatherId = SimWorld::NoCreature);
 
 	// Runs one simulation step for everything in the world.
 	void Step();
@@ -263,6 +321,15 @@ public:
 	FWorldCreature* FindCreature(int Id);
 	const FWorldCreature* FindCreature(int Id) const;
 
+	int GetEggCount() const;
+	const FWorldEgg& GetEggAt(int Index) const;
+
+	// Every creature that has lived here, in the order they arrived.
+	int GetRecordCount() const;
+	const FLifeRecord& GetRecordAt(int Index) const;
+	const FLifeRecord* FindRecord(int CreatureId) const;
+	bool SetName(int CreatureId, const char* Name);   // Cut to fit if it is too long.
+
 	// Can a creature standing at From, in FromArea, looking along Facing, see the point To in ToArea?
 	bool CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const;
 
@@ -287,6 +354,12 @@ private:
 	void RebuildRoutes();
 	void SpawnLater(int Type, int Area, FVec2 Position, int ParentId);
 	void LetGo(FWorldCreature& Body);
+	void UpdateBreeding();
+	void UpdateEggsOneSecond();
+	void NoteDeaths();
+	bool WantsToMate(const FWorldCreature& Body) const;
+	int EggType();
+	FLifeRecord* FindRecordMutable(int CreatureId);
 	FVec2 CrossingPoint(int Link, FVec2 From, FVec2 To) const;
 	bool PassesThrough(int Link, FVec2 From, FVec2 To) const;
 
@@ -313,6 +386,9 @@ private:
 	std::vector<FWorldObject> Objects;
 	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
 	std::vector<FWorldCreature> Creatures;
+	std::vector<FWorldEgg> Eggs;
+	std::vector<FLifeRecord> Records;
+	int EggTypeIndex = SimWorld::NoType;
 
 	// For every pair of areas, the first link on the shortest way from one to the other. -1 if there is no way.
 	std::vector<int> Routes;

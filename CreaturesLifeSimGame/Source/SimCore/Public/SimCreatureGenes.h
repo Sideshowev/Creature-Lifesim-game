@@ -62,6 +62,16 @@ struct FReactionGenes
 	double CompanyBoredomReliefPerSecond = 1.0 / 1200.0;   // While another creature is close.
 };
 
+// Having young (scope doc, Step 8: Breeding). Breeding is slow on purpose:
+// a mother has only a few children in her life.
+struct FBreedingGenes
+{
+	double MateUrgeNeeded = 0.5;               // The urge to mate must be at least this for a creature to be ready.
+	double CarryEggSeconds = 7200.0;           // A mother carries her egg for a couple of hours of play.
+	double RestAfterLayingSeconds = 36000.0;   // After laying she cannot conceive again for about ten hours of play.
+	double EggHatchSeconds = 3600.0;           // Read from the child's own genes: how long its egg takes to hatch.
+};
+
 // How far and how well each sense works. Distances are in metres.
 struct FSenseGenes
 {
@@ -145,6 +155,7 @@ struct FCreatureGenes
 	FSenseGenes Senses;
 	FBodyGenes Body;
 	FLifeStageGenes Stages;
+	FBreedingGenes Breeding;
 	FLooksGenes Looks;
 
 	// Empty unless a genome filled it. The creature wires these into its brain when it is made.

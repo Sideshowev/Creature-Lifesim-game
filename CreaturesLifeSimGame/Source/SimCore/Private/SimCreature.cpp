@@ -113,6 +113,16 @@ void FCreature::Step(const FCreatureSenses& Senses)
 		Maturity = Senses.Maturity;
 	}
 
+	// A mother's egg and her rest after laying, awake or asleep.
+	if (bCarryingEgg && CarrySecondsLeft > 0.0)
+	{
+		CarrySecondsLeft -= FSimClock::StepSeconds;
+	}
+	if (RestSecondsLeft > 0.0)
+	{
+		RestSecondsLeft -= FSimClock::StepSeconds;
+	}
+
 	const EAction Action = Brain.GetOutput().Action;
 	const double Tiredness = Chemistry.GetDrive(EDrive::Tiredness);
 
@@ -149,6 +159,8 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Body.bOnBed = Senses.bOnBed;
 	Body.bAdult = bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
 	Body.OldAge = OldAge;
+	Body.bCarryingEgg = bCarryingEgg;
+	Body.bMotherResting = bCarryingEgg || RestSecondsLeft > 0.0;
 	Body.HazardNearness = Senses.bInWorld ? Senses.Danger : Senses.Nearness[static_cast<std::size_t>(EObjectKind::Hazard)];
 	Body.Darkness = Senses.bInWorld ? Senses.Darkness : 0.0;
 	Chemistry.Step(Body);
@@ -240,6 +252,73 @@ double FCreature::GetOldAge() const
 bool FCreature::IsBreedingAge() const
 {
 	return bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
+}
+
+bool FCreature::IsReadyToMate() const
+{
+	if (Chemistry.IsDead() || bSleeping || !IsBreedingAge())
+	{
+		return false;
+	}
+	if (Sex == ESex::Female && (bCarryingEgg || RestSecondsLeft > 0.0))
+	{
+		return false;
+	}
+	return Chemistry.GetDrive(EDrive::UrgeToMate) >= Genes.Breeding.MateUrgeNeeded
+		&& Chemistry.Get(EChemical::Health) >= Genes.Chemistry.UrgeMinHealth
+		&& Chemistry.Get(EChemical::Energy) >= Genes.Chemistry.UrgeMinEnergy;
+}
+
+void FCreature::Mated()
+{
+	Chemistry.Set(EChemical::UrgeToMate, 0.0);
+}
+
+bool FCreature::Conceive(const FGenome& Father)
+{
+	if (!bHasGenome || Sex != ESex::Female || bCarryingEgg || RestSecondsLeft > 0.0 || Chemistry.IsDead())
+	{
+		return false;
+	}
+	EggGenome = SimGenome::MakeChild(Genome, Father, Random);
+	EggSex = Random.NextChance(0.5) ? ESex::Female : ESex::Male;
+	bCarryingEgg = true;
+	CarrySecondsLeft = Genes.Breeding.CarryEggSeconds;
+	return true;
+}
+
+bool FCreature::IsCarryingEgg() const
+{
+	return bCarryingEgg;
+}
+
+double FCreature::GetCarrySecondsLeft() const
+{
+	return bCarryingEgg && CarrySecondsLeft > 0.0 ? CarrySecondsLeft : 0.0;
+}
+
+double FCreature::GetRestSecondsLeft() const
+{
+	return RestSecondsLeft > 0.0 ? RestSecondsLeft : 0.0;
+}
+
+bool FCreature::HasEggToLay() const
+{
+	return bCarryingEgg && CarrySecondsLeft <= 0.0 && !Chemistry.IsDead();
+}
+
+bool FCreature::LayEgg(FGenome& OutChild, ESex& OutSex)
+{
+	if (!HasEggToLay())
+	{
+		return false;
+	}
+	OutChild = EggGenome;
+	OutSex = EggSex;
+	bCarryingEgg = false;
+	CarrySecondsLeft = 0.0;
+	RestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds;
+	return true;
 }
 
 FChemistry& FCreature::GetChemistry()

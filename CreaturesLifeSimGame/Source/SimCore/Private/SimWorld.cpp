@@ -205,7 +205,58 @@ int FWorld::AddCreature(const FCreature& Creature, int Area, FVec2 Position)
 	Body.Position = ClampToArea(Area, Position);
 	Body.Facing = WrapAngle(Random.NextUnit() * 2.0 * Pi);
 	Creatures.push_back(Body);
+
+	FLifeRecord Record;
+	Record.Id = Body.Id;
+	Record.Sex = Creature.GetSex();
+	Record.HatchedAtSeconds = GetSeconds();
+	Records.push_back(Record);
 	return Body.Id;
+}
+
+int FWorld::EggType()
+{
+	if (EggTypeIndex == SimWorld::NoType)
+	{
+		for (int Type = 0; Type < GetObjectTypeCount(); ++Type)
+		{
+			if (Types[Idx(Type)].Kind == EObjectKind::Egg)
+			{
+				EggTypeIndex = Type;
+				break;
+			}
+		}
+	}
+	if (EggTypeIndex == SimWorld::NoType)
+	{
+		// The world was given no egg type, so it makes a plain one.
+		FObjectType Egg;
+		Egg.Kind = EObjectKind::Egg;
+		Egg.Radius = 0.15;
+		Egg.bLoose = true;
+		EggTypeIndex = AddObjectType(Egg);
+	}
+	return EggTypeIndex;
+}
+
+int FWorld::AddEgg(const FGenome& Genome, ESex Sex, int Area, FVec2 Position, double SecondsToHatch, int MotherId, int FatherId)
+{
+	const int ObjectId = AddObject(EggType(), Area, Position);
+	if (ObjectId == SimWorld::NoObject)
+	{
+		return SimWorld::NoObject;
+	}
+	FWorldEgg Egg;
+	Egg.ObjectId = ObjectId;
+	Egg.Genome = Genome;
+	Egg.Sex = Sex;
+	Egg.MotherId = MotherId;
+	Egg.FatherId = FatherId;
+	Egg.SecondsLeft = SecondsToHatch >= 0.0
+		? SecondsToHatch
+		: SimGenome::Express(Genome, Sex, ELifeStage::Baby).Breeding.EggHatchSeconds;
+	Eggs.push_back(Egg);
+	return ObjectId;
 }
 
 // ---------------------------------------------------------------- reading
@@ -526,6 +577,54 @@ bool FWorld::CanReach(int FromArea, FVec2 From, int ToArea, FVec2 To) const
 	return false;
 }
 
+int FWorld::GetEggCount() const
+{
+	return static_cast<int>(Eggs.size());
+}
+
+const FWorldEgg& FWorld::GetEggAt(int Index) const
+{
+	static const FWorldEgg None;
+	return (Index >= 0 && Index < GetEggCount()) ? Eggs[Idx(Index)] : None;
+}
+
+int FWorld::GetRecordCount() const
+{
+	return static_cast<int>(Records.size());
+}
+
+const FLifeRecord& FWorld::GetRecordAt(int Index) const
+{
+	static const FLifeRecord None;
+	return (Index >= 0 && Index < GetRecordCount()) ? Records[Idx(Index)] : None;
+}
+
+FLifeRecord* FWorld::FindRecordMutable(int CreatureId)
+{
+	// Ids are given out in order and records are never removed, so the id is the place.
+	return (CreatureId >= 0 && CreatureId < GetRecordCount()) ? &Records[Idx(CreatureId)] : nullptr;
+}
+
+const FLifeRecord* FWorld::FindRecord(int CreatureId) const
+{
+	return (CreatureId >= 0 && CreatureId < GetRecordCount()) ? &Records[Idx(CreatureId)] : nullptr;
+}
+
+bool FWorld::SetName(int CreatureId, const char* Name)
+{
+	FLifeRecord* Record = FindRecordMutable(CreatureId);
+	if (Record == nullptr || Name == nullptr)
+	{
+		return false;
+	}
+	Record->Name.fill('\0');
+	for (std::size_t Index = 0; Index + 1 < Record->Name.size() && Name[Index] != '\0'; ++Index)
+	{
+		Record->Name[Index] = Name[Index];
+	}
+	return true;
+}
+
 bool FWorld::CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const
 {
 	const double Far = Distance(From, To);
@@ -700,6 +799,166 @@ void FWorld::UpdateObjectsOneSecond()
 			Body.DeadSeconds += 1.0;
 		}
 	}
+	NoteDeaths();
+	UpdateEggsOneSecond();
+}
+
+// ---------------------------------------------------------------- life and breeding
+
+void FWorld::NoteDeaths()
+{
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead())
+		{
+			continue;
+		}
+		FLifeRecord* Record = FindRecordMutable(Body.Id);
+		if (Record == nullptr || Record->bDead)
+		{
+			continue;
+		}
+		const FChemistry& Chemistry = Body.Creature.GetChemistry();
+		Record->bDead = true;
+		Record->DiedAtSeconds = GetSeconds();
+		Record->AgeHours = Chemistry.Get(EChemical::Age) * Body.Creature.GetGenes().Chemistry.LifespanHours;
+		// Health falls for three reasons only: energy runs out, a hazard hurts, or it is old.
+		if (Chemistry.Get(EChemical::Energy) <= 0.0)
+		{
+			Record->Cause = ECauseOfDeath::Starved;
+		}
+		else if (Body.Creature.GetOldAge() > 0.0)
+		{
+			Record->Cause = ECauseOfDeath::OldAge;
+		}
+		else
+		{
+			Record->Cause = ECauseOfDeath::Hurt;
+		}
+	}
+}
+
+void FWorld::UpdateEggsOneSecond()
+{
+	std::size_t Kept = 0;
+	for (std::size_t Index = 0; Index < Eggs.size(); ++Index)
+	{
+		FWorldEgg& Egg = Eggs[Index];
+		FWorldObject* Shell = FindObjectMutable(Egg.ObjectId);
+		bool bGone = Shell == nullptr || Shell->bRemoved;
+		if (!bGone)
+		{
+			Egg.SecondsLeft = Egg.SecondsLeft > 1.0 ? Egg.SecondsLeft - 1.0 : 0.0;
+			const bool bRoom = Rules.MaxCreatures <= 0 || GetLivingCreatureCount() < Rules.MaxCreatures;
+			if (Egg.SecondsLeft <= 0.0 && bRoom)
+			{
+				// It hatches where the egg lies, or in the arms of whoever carries it.
+				const int ChildId = AddCreature(Egg.Genome, Egg.Sex, Shell->Area, Shell->Position);
+				FLifeRecord* Record = FindRecordMutable(ChildId);
+				if (Record != nullptr)
+				{
+					Record->MotherId = Egg.MotherId;
+					Record->FatherId = Egg.FatherId;
+				}
+				FLifeRecord* Mother = FindRecordMutable(Egg.MotherId);
+				if (Mother != nullptr)
+				{
+					++Mother->Children;
+				}
+				FLifeRecord* Father = FindRecordMutable(Egg.FatherId);
+				if (Father != nullptr)
+				{
+					++Father->Children;
+				}
+				RemoveObject(*Shell);
+				bGone = true;
+			}
+		}
+		if (!bGone)
+		{
+			if (Kept != Index)
+			{
+				Eggs[Kept] = Eggs[Index];
+			}
+			++Kept;
+		}
+	}
+	Eggs.resize(Kept);
+}
+
+bool FWorld::WantsToMate(const FWorldCreature& Body) const
+{
+	// Mating needs no action of its own. A creature that is ready, and has
+	// chosen to come to another creature, is willing.
+	return Body.Creature.HasGenome()
+		&& Body.Creature.IsReadyToMate()
+		&& Body.Creature.GetAction() == EAction::Come
+		&& Body.Creature.GetFocusKind() == static_cast<int>(EObjectKind::Creature);
+}
+
+void FWorld::UpdateBreeding()
+{
+	const std::size_t Count = Creatures.size();
+	for (std::size_t Index = 0; Index < Count; ++Index)
+	{
+		FWorldCreature& Body = Creatures[Index];
+		if (Body.Creature.GetSex() != ESex::Female)
+		{
+			continue;
+		}
+
+		// A mother who has carried her egg long enough lays it where she stands.
+		if (Body.Creature.HasEggToLay())
+		{
+			FGenome Child;
+			ESex ChildSex = ESex::Female;
+			if (Body.Creature.LayEgg(Child, ChildSex))
+			{
+				AddEgg(Child, ChildSex, Body.Area, Body.Position, -1.0, Body.Id, Body.EggFatherId);
+				++Body.EggsLaid;
+				Body.EggFatherId = SimWorld::NoCreature;
+			}
+		}
+
+		// Is she close to a willing male who is close to her?
+		int Partner = SimWorld::NoCreature;
+		if (WantsToMate(Body))
+		{
+			const FSensedKind& Seen = Body.Sensed[Idx(static_cast<int>(EObjectKind::Creature))];
+			const FWorldCreature* Male = Seen.bTouching ? FindCreature(Seen.CreatureId) : nullptr;
+			if (Male != nullptr && Male->Creature.GetSex() == ESex::Male && WantsToMate(*Male))
+			{
+				const FSensedKind& SeenByHim = Male->Sensed[Idx(static_cast<int>(EObjectKind::Creature))];
+				if (SeenByHim.bTouching && SeenByHim.CreatureId == Body.Id)
+				{
+					Partner = Male->Id;
+				}
+			}
+		}
+		if (Partner == SimWorld::NoCreature)
+		{
+			Body.MatePartnerId = SimWorld::NoCreature;
+			Body.MateSteps = 0;
+			continue;
+		}
+		if (Partner != Body.MatePartnerId)
+		{
+			Body.MatePartnerId = Partner;
+			Body.MateSteps = 0;
+		}
+		if (++Body.MateSteps >= StepsFor(Rules.MateSeconds))
+		{
+			FWorldCreature* Male = FindCreature(Partner);
+			if (Male != nullptr && Body.Creature.Conceive(Male->Creature.GetGenome()))
+			{
+				Body.EggFatherId = Partner;
+				Body.Creature.Mated();
+				Male->Creature.Mated();
+			}
+			Body.MatePartnerId = SimWorld::NoCreature;
+			Body.MateSteps = 0;
+		}
+	}
 }
 
 void FWorld::RemoveObject(FWorldObject& Object)
@@ -791,6 +1050,7 @@ void FWorld::Step()
 	{
 		StepCreature(Creatures[Index]);
 	}
+	UpdateBreeding();
 
 	SweepRemoved();
 }

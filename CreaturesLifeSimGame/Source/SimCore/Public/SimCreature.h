@@ -89,6 +89,32 @@ public:
 	// An adult that is not yet old. Whether it is ready to breed also depends on its urge to mate.
 	bool IsBreedingAge() const;
 
+	// Breeding (scope doc, Step 8). The world decides when two creatures have
+	// mated: the creature only knows whether it is ready, and a mother carries
+	// her egg until it is time to lay it.
+	//
+	// Ready: awake, of breeding age, healthy, well fed, and feeling the urge.
+	// A female is not ready while she carries an egg or rests after laying one.
+	bool IsReadyToMate() const;
+
+	// Mating lowers the urge to nothing. That fall is the reward for it.
+	void Mated();
+
+	// A mother conceives a child of hers and the father's. Its genome is mixed
+	// from both with gentle mutation, and its sex is chance. Returns false, and
+	// changes nothing, if she cannot: not a female made from a genome, already
+	// carrying, or still resting.
+	bool Conceive(const FGenome& Father);
+
+	bool IsCarryingEgg() const;
+	double GetCarrySecondsLeft() const;        // Until she lays the egg she carries.
+	double GetRestSecondsLeft() const;         // Until she can conceive again.
+
+	// True once she has carried her egg long enough. The world then takes it
+	// with LayEgg() and puts it where she stands.
+	bool HasEggToLay() const;
+	bool LayEgg(FGenome& OutChild, ESex& OutSex);
+
 	FChemistry& GetChemistry();
 	const FChemistry& GetChemistry() const;
 	FBrain& GetBrain();
@@ -111,4 +137,11 @@ private:
 	bool bSleeping = false;
 	bool bDecidedThisStep = false;
 	int TiredRestSteps = 0;
+
+	// The egg a mother carries.
+	bool bCarryingEgg = false;
+	FGenome EggGenome;
+	ESex EggSex = ESex::Female;
+	double CarrySecondsLeft = 0.0;
+	double RestSecondsLeft = 0.0;
 };

@@ -81,6 +81,9 @@ struct FChemistryGenes
 	// creature learns to rest all day from the tiny relief of not being tired.
 	double RewardMinDrive = 0.2;
 
+	// A mother carrying an egg uses this much more energy just by living.
+	double CarryingEnergyBoost = 0.3;
+
 	// Pain and fear arriving are their own punishment, the mirror of relief:
 	// punishment added = this number x the rise x the level it rose to.
 	// Without this a creature can earn reward by stepping in and out of danger.
@@ -105,6 +108,12 @@ struct FBodyState
 
 	// 0 until old age starts, then rising to 1 at the end of a full life.
 	double OldAge = 0.0;
+
+	// A mother carrying an egg uses more energy, so she gets hungry faster.
+	bool bCarryingEgg = false;
+
+	// A mother who carries an egg, or rests after laying one, feels no urge to mate.
+	bool bMotherResting = false;
 
 	// 0 in full light, 1 in the dark.
 	double Darkness = 0.0;

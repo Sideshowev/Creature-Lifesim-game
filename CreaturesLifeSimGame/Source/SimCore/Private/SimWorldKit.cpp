@@ -54,6 +54,13 @@ SimWorldKit::FStandardTypes SimWorldKit::AddStandardTypes(FWorld& World)
 	Bed.Radius = 0.8;
 	Result.Bed = World.AddObjectType(Bed);
 
+	// An egg is loose, so it can be carried somewhere safe. It does nothing else.
+	FObjectType Egg;
+	Egg.Kind = EObjectKind::Egg;
+	Egg.Radius = 0.15;
+	Egg.bLoose = true;
+	Result.Egg = World.AddObjectType(Egg);
+
 	// A hazard hurts and teaches. It does not kill at a touch: a creature
 	// would have to stay on it for most of an hour.
 	FObjectType Hazard;

@@ -21,6 +21,7 @@ namespace SimWorldKit
 		int Toy = SimWorld::NoType;
 		int Bed = SimWorld::NoType;
 		int Hazard = SimWorld::NoType;
+		int Egg = SimWorld::NoType;
 	};
 
 	// Adds the standard object types to a world and says which is which.
