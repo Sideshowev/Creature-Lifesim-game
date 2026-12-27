@@ -102,6 +102,19 @@ struct FDecisionLine
 	double WordNudge = 0.0;          // How much a word it had just heard added to the favourite.
 };
 
+// One line of the genome view: a gene beside the same gene in its parents.
+struct FGeneLine
+{
+	FGene Gene;                      // Its own gene. Gene.Value is the number, or how strong the instinct is.
+	const char* Name = "";           // What a number gene sets. Empty for an instinct or an attention gene.
+	double Low = 0.0;                // The range the number may take.
+	double High = 0.0;
+	bool bHasMother = false;         // A parent's gene is known only while the parent's body is in the world.
+	bool bHasFather = false;
+	double Mother = 0.0;
+	double Father = 0.0;
+};
+
 // The area view.
 struct FAreaView
 {
@@ -120,6 +133,16 @@ namespace SimInspect
 	bool ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Out);
 	bool ReadDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
 	bool ReadArea(const FWorld& World, int Area, FAreaView& Out);
+
+	// Every gene it has, in order. Returns how many were written, at most Max. 0 for a creature made without a genome.
+	int ReadGenome(const FWorld& World, int CreatureId, FGeneLine* Out, int Max);
+
+	// Its brain's situation cells. Returns how many were written, at most Max.
+	int ReadBrain(const FWorld& World, int CreatureId, FBrainCellView* Out, int Max);
+
+	// A decision as one plain line, such as "Hunger 0.62, looking at Fruit:
+	// Eat (1.24), over Wander (0.31)". Returns its length, cut to fit Size.
+	int WriteDecision(const FDecisionLine& Line, char* Out, int Size);
 
 	// Its words, the best known first. Returns how many were written, at most Max.
 	int ReadWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);

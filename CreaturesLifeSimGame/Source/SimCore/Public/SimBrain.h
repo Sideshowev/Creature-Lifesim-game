@@ -129,6 +129,16 @@ struct FBrainOutput
 	double StrongestDriveLevel = 0.0;
 };
 
+// One situation cell, for the brain view (scope doc, Step 11).
+struct FBrainCellView
+{
+	int Drive = SimBrain::NoDrive;         // The situation it stands for: feeling this...
+	int Kind = SimBrain::AnyKind;          // ...and attending to that.
+	bool bLit = false;                     // It took part in the last decision.
+	bool bInborn = false;                  // It holds a lesson the creature was born with.
+	std::array<double, SimTypes::ActionCount> Links{};   // How strongly it speaks for or against each action.
+};
+
 class FBrain
 {
 public:
@@ -157,6 +167,9 @@ public:
 	double GetLink(int Drive, int Kind, EAction Action) const;
 	double GetAttentionLink(EDrive Drive, EObjectKind Kind) const;
 	int GetUsedCellCount() const;
+
+	// The cells in use, in the order they were made. Returns how many were written, at most Max.
+	int ReadCells(FBrainCellView* Out, int Max) const;
 
 private:
 	static constexpr int ActionCount = SimTypes::ActionCount;

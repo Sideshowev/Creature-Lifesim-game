@@ -104,6 +104,40 @@ int FBrain::FindCell(int Key) const
 	return CellOfKey[Idx(Key)];
 }
 
+int FBrain::ReadCells(FBrainCellView* Out, int Max) const
+{
+	if (Out == nullptr)
+	{
+		return 0;
+	}
+	std::int64_t LastDecision = -1;
+	for (int Cell = 0; Cell < UsedLimit; ++Cell)
+	{
+		const FCell& Here = Cells[Idx(Cell)];
+		LastDecision = Here.Key >= 0 && Here.LastUsedStep > LastDecision ? Here.LastUsedStep : LastDecision;
+	}
+	int Written = 0;
+	for (int Cell = 0; Cell < UsedLimit && Written < Max; ++Cell)
+	{
+		const FCell& Here = Cells[Idx(Cell)];
+		if (Here.Key < 0)
+		{
+			continue;
+		}
+		FBrainCellView View;
+		View.Drive = Here.Key / (KindCount + 1) - 1;
+		View.Kind = Here.Key % (KindCount + 1) - 1;
+		View.bLit = LastDecision >= 0 && Here.LastUsedStep == LastDecision;
+		View.bInborn = Here.bPinned;
+		for (int Action = 0; Action < ActionCount; ++Action)
+		{
+			View.Links[Idx(Action)] = Quick[Idx(Cell * ActionCount + Action)] + Slow[Idx(Cell * ActionCount + Action)];
+		}
+		Out[Written++] = View;
+	}
+	return Written;
+}
+
 void FBrain::FreeCell(int Cell)
 {
 	const int OldKey = Cells[Idx(Cell)].Key;

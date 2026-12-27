@@ -21,10 +21,16 @@
 //   --seed      The starting chance. Default: 1
 //   --no-files  Write nothing to disk.
 //
+// It can also watch instead of check. See SimWatch.h.
+//
+//   SimCheck --watch HOURS [--world FILE] [--creature ID] [--save FILE]
+//
 // The exit code is 0 when every check that ran passed.
 
 #include "SimClock.h"
 #include "SimInspect.h"
+#include "SimRunWriter.h"
+#include "SimWatch.h"
 #include "SimWorldKit.h"
 
 #include <algorithm>
@@ -42,8 +48,9 @@
 
 namespace
 {
-	constexpr int StepsPerSecond = FSimClock::StepsPerSecond;
-	constexpr std::int64_t StepsPerHour = 3600 * static_cast<std::int64_t>(StepsPerSecond);
+	using SimRun::StepsPerHour;
+	using SimRun::StepsPerSecond;
+	using SimRun::Text;
 
 	struct FOptions
 	{
@@ -62,16 +69,6 @@ namespace
 		std::vector<std::string> Lines;
 	};
 
-	std::string Text(const char* Format, ...)
-	{
-		char Buffer[512];
-		va_list Args;
-		va_start(Args, Format);
-		std::vsnprintf(Buffer, sizeof(Buffer), Format, Args);
-		va_end(Args);
-		return std::string(Buffer);
-	}
-
 	std::size_t Idx(int Value)
 	{
 		return static_cast<std::size_t>(Value);
@@ -87,89 +84,22 @@ namespace
 		return World.GetSeconds() / 3600.0;
 	}
 
-	// ---- Writing a run out -------------------------------------------------
-
-	// Writes a world's event log as it goes, and its world graphs at the end.
-	class FRunWriter
-	{
-	public:
-		FRunWriter(const FOptions& Options, const std::string& Name)
-		{
-			if (!Options.bFiles)
-			{
-				return;
-			}
-			std::error_code Error;
-			std::filesystem::create_directories(Options.OutDir, Error);
-			Base = Options.OutDir + "/" + Name;
-			Events.open(Base + "-events.csv");
-			if (Events.is_open())
-			{
-				Events << "serial,hour,event,notice,creature,other,object,area,x,y,value,word\n";
-			}
-		}
-
-		// Call after every step. Once an hour of play it writes what is new.
-		void Tick(const FWorld& World)
-		{
-			if (World.GetStepCount() % StepsPerHour == 0)
-			{
-				Drain(World);
-			}
-		}
-
-		void Drain(const FWorld& World)
-		{
-			if (!Events.is_open())
-			{
-				return;
-			}
-			for (int Index = World.FirstEventAfter(LastSerial); Index < World.GetEventCount(); ++Index)
-			{
-				const FWorldEvent& Event = World.GetEventAt(Index);
-				Events << Event.Serial << ',' << Text("%.4f", static_cast<double>(Event.Step) / static_cast<double>(StepsPerHour)) << ','
-					<< SimInspect::NameOf(Event.Type) << ',' << (Event.bNotice ? 1 : 0) << ',' << Event.CreatureId << ','
-					<< Event.OtherId << ',' << Event.ObjectId << ',' << Event.Area << ',' << Text("%.2f", Event.Position.X) << ','
-					<< Text("%.2f", Event.Position.Y) << ',' << Text("%.3f", Event.Value) << ',' << Event.Word.data() << '\n';
-				LastSerial = Event.Serial;
-			}
-		}
-
-		void Finish(const FWorld& World)
-		{
-			Drain(World);
-			if (Base.empty())
-			{
-				return;
-			}
-			std::ofstream Graphs(Base + "-graphs.csv");
-			if (!Graphs.is_open())
-			{
-				return;
-			}
-			Graphs << "hour,living,babies,children,adults,old,eggs,food,hatched,starved,hurt,died_old,mean_energy,mean_health\n";
-			for (int Index = 0; Index < World.GetHourSampleCount(); ++Index)
-			{
-				const FWorldHourSample& Hour = World.GetHourSampleAt(Index);
-				Graphs << Hour.Hour << ',' << Hour.Living << ',' << Hour.Babies << ',' << Hour.Children << ',' << Hour.Adults << ','
-					<< Hour.Old << ',' << Hour.Eggs << ',' << Hour.Food << ',' << Hour.Hatched << ',' << Hour.Starved << ','
-					<< Hour.Hurt << ',' << Hour.DiedOld << ',' << Text("%.3f", Hour.MeanEnergy) << ',' << Text("%.3f", Hour.MeanHealth)
-					<< '\n';
-			}
-		}
-
-	private:
-		std::string Base;
-		std::ofstream Events;
-		std::int64_t LastSerial = 0;
-	};
-
 	FWorldRules CheckRules()
 	{
 		FWorldRules Rules;
 		Rules.EventsKept = 20000;   // So an hour's events are never lost before they are written.
 		return Rules;
 	}
+
+	// The checks' writer: writes nothing when the options say so.
+	class FRunWriter : public SimRun::FRunWriter
+	{
+	public:
+		FRunWriter(const FOptions& Options, const std::string& Name)
+			: SimRun::FRunWriter(Options.bFiles, Options.OutDir, Name)
+		{
+		}
+	};
 
 	// ---- Small helpers -------------------------------------------------------
 
@@ -1878,6 +1808,7 @@ namespace
 int main(int ArgCount, char** Args)
 {
 	FOptions Options;
+	FWatchOptions Watch;
 	for (int Index = 1; Index < ArgCount; ++Index)
 	{
 		const std::string Arg = Args[Index];
@@ -1901,11 +1832,34 @@ int main(int ArgCount, char** Args)
 		{
 			Options.Seed = std::strtoull(Args[++Index], nullptr, 10);
 		}
+		else if (Arg == "--watch" && Index + 1 < ArgCount)
+		{
+			Watch.Hours = std::strtod(Args[++Index], nullptr);
+		}
+		else if (Arg == "--world" && Index + 1 < ArgCount)
+		{
+			Watch.WorldFile = Args[++Index];
+		}
+		else if (Arg == "--save" && Index + 1 < ArgCount)
+		{
+			Watch.SaveFile = Args[++Index];
+		}
+		else if (Arg == "--creature" && Index + 1 < ArgCount)
+		{
+			Watch.CreatureId = static_cast<int>(std::strtol(Args[++Index], nullptr, 10));
+		}
 		else
 		{
-			std::printf("Usage: SimCheck [--full] [--out FOLDER] [--only NAME] [--seed N] [--no-files]\n");
+			std::printf("Usage: SimCheck [--full] [--out FOLDER] [--only NAME] [--seed N] [--no-files]\n"
+				"       SimCheck --watch HOURS [--world FILE] [--creature ID] [--save FILE] [--out FOLDER] [--seed N]\n");
 			return 2;
 		}
+	}
+	if (Watch.Hours > 0.0)
+	{
+		Watch.OutDir = Options.OutDir;
+		Watch.Seed = Options.Seed;
+		return WatchWorld(Watch);
 	}
 
 	std::printf("SimCheck: %s run, seed %llu\n\n", Options.bFull ? "full" : "short", static_cast<unsigned long long>(Options.Seed));

@@ -1,6 +1,7 @@
 #include "SimInspect.h"
 
 #include <cstddef>
+#include <cstdio>
 
 namespace
 {
@@ -91,6 +92,87 @@ bool SimInspect::ReadDecision(const FWorld& World, int CreatureId, FDecisionLine
 	Line.WordNudge = Made.WordNudge;
 	Out = Line;
 	return true;
+}
+
+int SimInspect::ReadGenome(const FWorld& World, int CreatureId, FGeneLine* Out, int Max)
+{
+	const FWorldCreature* Body = World.FindCreature(CreatureId);
+	if (Body == nullptr || Out == nullptr || !Body->Creature.HasGenome())
+	{
+		return 0;
+	}
+	const FLifeRecord* Record = World.FindRecord(CreatureId);
+	const FWorldCreature* Mother = Record != nullptr ? World.FindCreature(Record->MotherId) : nullptr;
+	const FWorldCreature* Father = Record != nullptr ? World.FindCreature(Record->FatherId) : nullptr;
+	const auto Beside = [](const FWorldCreature* Parent, int Place, bool& bOutHas, double& OutValue)
+	{
+		// A child's genes keep their places, so the same place is the same gene.
+		bOutHas = Parent != nullptr && Parent->Creature.HasGenome() && Place < Parent->Creature.GetGenome().Count;
+		OutValue = bOutHas ? Parent->Creature.GetGenome().Genes[Idx(Place)].Value : 0.0;
+	};
+	const FGenome& Genome = Body->Creature.GetGenome();
+	int Written = 0;
+	for (int Place = 0; Place < Genome.Count && Written < Max; ++Place)
+	{
+		FGeneLine Line;
+		Line.Gene = Genome.Genes[Idx(Place)];
+		if (Line.Gene.Type == EGeneType::Number)
+		{
+			const FNumberGeneInfo& Info = SimGenome::InfoOf(static_cast<ENumberGene>(Line.Gene.Id));
+			Line.Name = Info.Name;
+			Line.Low = Info.Min;
+			Line.High = Info.Max;
+		}
+		else
+		{
+			Line.Low = SimGenome::MinInstinctStrength;
+			Line.High = SimGenome::MaxInstinctStrength;
+		}
+		Beside(Mother, Place, Line.bHasMother, Line.Mother);
+		Beside(Father, Place, Line.bHasFather, Line.Father);
+		Out[Written++] = Line;
+	}
+	return Written;
+}
+
+int SimInspect::ReadBrain(const FWorld& World, int CreatureId, FBrainCellView* Out, int Max)
+{
+	const FWorldCreature* Body = World.FindCreature(CreatureId);
+	return Body != nullptr ? Body->Creature.GetBrain().ReadCells(Out, Max) : 0;
+}
+
+int SimInspect::WriteDecision(const FDecisionLine& Line, char* Out, int Size)
+{
+	if (Out == nullptr || Size <= 0)
+	{
+		return 0;
+	}
+	Out[0] = '\0';
+	int Length = 0;
+	const auto Add = [Out, Size, &Length](const char* Format, auto... Values)
+	{
+		const int Room = Size - Length;
+		const int Wrote = std::snprintf(Out + Length, static_cast<std::size_t>(Room), Format, Values...);
+		Length += Wrote < 0 ? 0 : (Wrote < Room ? Wrote : Room - 1);
+	};
+	if (Line.StrongestDrive >= 0)
+	{
+		Add("%s %.2f, ", SimTypes::NameOf(static_cast<EDrive>(Line.StrongestDrive)), Line.StrongestDriveLevel);
+	}
+	Add("looking at %s: ", Line.FocusKind >= 0 ? SimTypes::NameOf(static_cast<EObjectKind>(Line.FocusKind)) : "nothing");
+	if (Line.bRandomTry)
+	{
+		Add("%s, to see what happens. It favoured %s (%.2f)", SimTypes::NameOf(Line.Action), SimTypes::NameOf(Line.Favourite), Line.FavouriteScore);
+	}
+	else
+	{
+		Add("%s (%.2f), over %s (%.2f)", SimTypes::NameOf(Line.Action), Line.FavouriteScore, SimTypes::NameOf(Line.RunnerUp), Line.RunnerUpScore);
+	}
+	if (Line.WordNudge > 0.0)
+	{
+		Add(". A word pushed it %.2f", Line.WordNudge);
+	}
+	return Length;
 }
 
 bool SimInspect::ReadArea(const FWorld& World, int Area, FAreaView& Out)
