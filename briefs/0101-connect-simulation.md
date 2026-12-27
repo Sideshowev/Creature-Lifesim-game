@@ -1,8 +1,8 @@
-# Brief 0032: build the simulation inside Unreal
+# Brief 0101: build the simulation inside Unreal
 
 - **Status:** open
-- **Branch:** `job/0032-connect-simulation`, made from `sim/0031-unreal-module`
-- **Depends on:** `sim/0031-unreal-module`
+- **Branch:** `job/0101-connect-simulation`, made from `sim/0035-unreal-jobs`
+- **Depends on:** `sim/0035-unreal-jobs`
 - **Unreal version:** 5.9
 
 ## Goal
@@ -22,7 +22,7 @@ Only these files may be created or changed.
 | `CreaturesLifeSimGame/Source/SimCore/Private/SimCoreModule.cpp` | existing | Fix only what the compiler rejects |
 | `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/CreaturesLifeSimGame.cpp` | existing | The startup check below |
 | `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/MyClass.h`, `MyClass.cpp` | existing | Delete both. Nothing uses them |
-| `build-logs/0032.txt`, `build-logs/0032-report.md` | new | Build output and your report |
+| `build-logs/0101.txt`, `build-logs/0101-report.md` | new | Build output and your report |
 
 Any other file in `SimCore` may be changed only to fix a compile error, one
 line at a time, and every such change goes in the report with the exact error.
@@ -67,12 +67,14 @@ line at a time, and every such change goes in the report with the exact error.
 5. Start the project without a window and read the log:
 
    ```powershell
-   & "<engine folder>\Binaries\Win64\UnrealEditor-Cmd.exe" "<project file>" -run=ResavePackages -help -unattended -nullrhi -stdout | Select-String "LogSimStart"
+   & "<engine folder>\Binaries\Win64\UnrealEditor-Cmd.exe" "<project file>" -ExecCmds="Quit" -unattended -nullrhi -nosplash -stdout | Select-String "LogSimStart"
    ```
 
-   Use the engine folder and project file that `AGENTS.md` names. Any way of
-   starting the editor without a window that loads the game module will do. Say
-   in the report which one you used.
+   Use the engine folder and project file that `AGENTS.md` names. It
+   starts the editor without a window, loads the game module and quits. If it
+   does not quit within ten minutes, stop it and use the log file under
+   `CreaturesLifeSimGame/Saved/Logs/`. Never use a command that saves or
+   changes packages.
 
 ## If the build fails
 
@@ -93,7 +95,7 @@ line at a time, and every such change goes in the report with the exact error.
 
 ## Done when
 
-- [ ] `run-tests.ps1` ends with `209 run, 0 failed` and `Result: Succeeded`.
+- [ ] `run-tests.ps1` ends with `0 failed`, with at least 211 run, and `Result: Succeeded`.
 - [ ] The Unreal build ends with `Result: Succeeded`.
 - [ ] The log holds one `LogSimStart` line with 4 areas and 100 steps.
 - [ ] `run-tests.ps1` still passes after your changes.

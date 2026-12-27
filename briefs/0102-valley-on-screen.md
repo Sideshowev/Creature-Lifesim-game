@@ -1,8 +1,8 @@
-# Brief 0033: the valley on screen, in plain shapes
+# Brief 0102: the valley on screen, in plain shapes
 
 - **Status:** open
-- **Branch:** `job/0033-valley-on-screen`
-- **Depends on:** brief 0032
+- **Branch:** `job/0102-valley-on-screen`
+- **Depends on:** brief 0101
 - **Unreal version:** 5.9
 
 ## Goal
@@ -19,7 +19,7 @@ All new files are in `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/`.
 |---|---|---|
 | `SimValleyActor.h`, `SimValleyActor.cpp` | new | Owns the world and draws it |
 | `SimGameMode.h`, `SimGameMode.cpp` | new | Starts a valley and a sun when play begins |
-| `build-logs/0033.txt`, `build-logs/0033-report.md`, `build-logs/0033.png` | new | Build output, report, one screenshot |
+| `build-logs/0102.txt`, `build-logs/0102-report.md`, `build-logs/0102.png` | new | Build output, report, one screenshot |
 
 ## What to build
 
@@ -136,7 +136,9 @@ No map is saved. Use the engine's empty map with this game mode:
 If the command line holds `-SimShot`, `ASimValleyActor` asks for one screenshot
 after 150 seconds, with `FScreenshotRequest::RequestScreenshot`, and quits 2
 seconds later with `FPlatformMisc::RequestExit(false)`. By then the
-first four eggs have hatched. Copy the picture to `build-logs/0033.png`.
+first four eggs have hatched. Unreal saves
+the picture under `CreaturesLifeSimGame/Saved/Screenshots/`. Copy it to
+`build-logs/0102.png`.
 
 ## Do not
 

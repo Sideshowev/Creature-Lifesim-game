@@ -1,8 +1,8 @@
-# Brief 0035: words, the wembit card and notices
+# Brief 0104: words, the wembit card and notices
 
 - **Status:** open
-- **Branch:** `job/0035-words-and-notices`
-- **Depends on:** brief 0034
+- **Branch:** `job/0104-words-and-notices`
+- **Depends on:** brief 0103
 - **Unreal version:** 5.9
 
 ## Goal
@@ -20,7 +20,7 @@ All in `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/`.
 | `SimHud.h`, `SimHud.cpp` | new | Draws the text |
 | `SimPlayerController.h`, `SimPlayerController.cpp` | existing | Typing, picking, following |
 | `SimGameMode.cpp` | existing | `HUDClass` |
-| `build-logs/0035.txt`, `build-logs/0035-report.md` | new | Build output and report |
+| `build-logs/0104.txt`, `build-logs/0104-report.md` | new | Build output and report |
 
 ## What to build
 
@@ -29,7 +29,9 @@ All in `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/`.
 - `FString TypedLine;` and `bool bTyping = false;`, both readable by the HUD.
 - Enter while not typing starts typing. While typing, letters, space, backspace
   go to `TypedLine`, at most 40 characters, and no key moves the camera or
-  pauses. Override `InputKey` for this and handle `IE_Pressed` and `IE_Repeat`.
+  pauses. Override `virtual bool InputKey(const FInputKeyEventArgs& Params)` for this
+  and handle `IE_Pressed` and `IE_Repeat`. Return the parent's answer for
+  every key that is not part of typing.
 - Enter while typing calls `Session->Type` with the line in UTF-8, empties the
   line and stops typing. Escape empties it and stops typing.
 - If the line begins with `name ` and a creature is chosen, call

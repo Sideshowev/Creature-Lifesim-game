@@ -1,8 +1,8 @@
-# Brief 0034: the camera and the hand
+# Brief 0103: the camera and the hand
 
 - **Status:** open
-- **Branch:** `job/0034-camera-and-hand`
-- **Depends on:** brief 0033
+- **Branch:** `job/0103-camera-and-hand`
+- **Depends on:** brief 0102
 - **Unreal version:** 5.9
 
 ## Goal
@@ -21,7 +21,7 @@ All in `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/`.
 | `SimCaretakerPawn.h`, `SimCaretakerPawn.cpp` | new | The camera |
 | `SimValleyActor.h`, `SimValleyActor.cpp` | existing | Two more rows: the hand |
 | `SimGameMode.cpp` | existing | Use the two new classes |
-| `build-logs/0034.txt`, `build-logs/0034-report.md` | new | Build output and report |
+| `build-logs/0103.txt`, `build-logs/0103-report.md` | new | Build output and report |
 
 ## What to build
 
@@ -38,7 +38,9 @@ All in `CreaturesLifeSimGame/Source/CreaturesLifeSimGame/`.
 ### `ASimPlayerController : public APlayerController`
 
 - `bShowMouseCursor` is true. Input mode is game and UI, not hiding the cursor
-  while a button is held.
+  while a button is held. `GetInputMouseDelta` can stay at zero while the
+  cursor shows. If it does, work out the movement from `GetMousePosition` in
+  this frame and the last one.
 - Find the one `ASimValleyActor` with `TActorIterator` the first time it is
   needed, and keep it in a `TWeakObjectPtr`.
 - Override `PlayerTick(float DeltaTime)`. After the parent's, in this order:

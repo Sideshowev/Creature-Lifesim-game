@@ -12,7 +12,9 @@ stop and ask; do not guess.
 
 ## How one job runs
 
-1. Claude adds a brief to `briefs/`, numbered in order (`briefs/0001-short-name.md`).
+1. Claude adds a brief to `briefs/`, numbered in order (`briefs/0001-short-name.md`). Jobs
+   inside Unreal count from 0101, so that they don't share a number with the
+   simulation branches.
 2. On the PC, make a branch named after the brief: `job/0001-short-name`.
 3. Point the local coding agent at the brief. It follows `AGENTS.md`.
 4. The agent builds the project and fixes its own compile errors.
