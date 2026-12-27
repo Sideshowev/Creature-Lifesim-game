@@ -1,0 +1,1466 @@
+// SimCheck: runs the simulation with nothing on screen, far faster than play,
+// and checks that creatures live and learn well (scope doc, Step 11).
+//
+// It runs the design's thirteen checks. Where a check needs teaching, a test
+// caretaker stands in for the hand and follows a fixed routine. The same seed
+// gives the same run, so a change can be compared fairly. Every world run
+// writes out its world graphs and its event log.
+//
+// This is a tool for tuning. It is never part of the game: the player has no
+// way to speed time up.
+//
+//   SimCheck [--full] [--out FOLDER] [--only NAME] [--seed N] [--no-files]
+//
+//   --full      Longer runs and more seeds. Takes a good while.
+//   --out       Where the graphs and logs go. Default: check-output
+//   --only      Run one check: alone, reward, punishment, word, forgetting,
+//               sleep, breeding, population, variety, individuals or speed.
+//               "alone" also gives "learning alone" and "a lifetime".
+//   --seed      The starting chance. Default: 1
+//   --no-files  Write nothing to disk.
+//
+// The exit code is 0 when every check that ran passed.
+
+#include "SimClock.h"
+#include "SimInspect.h"
+#include "SimWorldKit.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace
+{
+	constexpr int StepsPerSecond = FSimClock::StepsPerSecond;
+	constexpr std::int64_t StepsPerHour = 3600 * static_cast<std::int64_t>(StepsPerSecond);
+
+	struct FOptions
+	{
+		bool bFull = false;
+		bool bFiles = true;
+		std::string OutDir = "check-output";
+		std::string Only;
+		std::uint64_t Seed = 1;
+	};
+
+	struct FCheckResult
+	{
+		std::string Name;
+		std::string PassesWhen;
+		bool bPass = false;
+		std::vector<std::string> Lines;
+	};
+
+	std::string Text(const char* Format, ...)
+	{
+		char Buffer[512];
+		va_list Args;
+		va_start(Args, Format);
+		std::vsnprintf(Buffer, sizeof(Buffer), Format, Args);
+		va_end(Args);
+		return std::string(Buffer);
+	}
+
+	std::size_t Idx(int Value)
+	{
+		return static_cast<std::size_t>(Value);
+	}
+
+	int K(EObjectKind Kind)
+	{
+		return static_cast<int>(Kind);
+	}
+
+	double Hours(const FWorld& World)
+	{
+		return World.GetSeconds() / 3600.0;
+	}
+
+	// ---- Writing a run out -------------------------------------------------
+
+	// Writes a world's event log as it goes, and its world graphs at the end.
+	class FRunWriter
+	{
+	public:
+		FRunWriter(const FOptions& Options, const std::string& Name)
+		{
+			if (!Options.bFiles)
+			{
+				return;
+			}
+			std::error_code Error;
+			std::filesystem::create_directories(Options.OutDir, Error);
+			Base = Options.OutDir + "/" + Name;
+			Events.open(Base + "-events.csv");
+			if (Events.is_open())
+			{
+				Events << "serial,hour,event,notice,creature,other,object,area,x,y,value,word\n";
+			}
+		}
+
+		// Call after every step. Once an hour of play it writes what is new.
+		void Tick(const FWorld& World)
+		{
+			if (World.GetStepCount() % StepsPerHour == 0)
+			{
+				Drain(World);
+			}
+		}
+
+		void Drain(const FWorld& World)
+		{
+			if (!Events.is_open())
+			{
+				return;
+			}
+			for (int Index = World.FirstEventAfter(LastSerial); Index < World.GetEventCount(); ++Index)
+			{
+				const FWorldEvent& Event = World.GetEventAt(Index);
+				Events << Event.Serial << ',' << Text("%.4f", static_cast<double>(Event.Step) / static_cast<double>(StepsPerHour)) << ','
+					<< SimInspect::NameOf(Event.Type) << ',' << (Event.bNotice ? 1 : 0) << ',' << Event.CreatureId << ','
+					<< Event.OtherId << ',' << Event.ObjectId << ',' << Event.Area << ',' << Text("%.2f", Event.Position.X) << ','
+					<< Text("%.2f", Event.Position.Y) << ',' << Text("%.3f", Event.Value) << ',' << Event.Word.data() << '\n';
+				LastSerial = Event.Serial;
+			}
+		}
+
+		void Finish(const FWorld& World)
+		{
+			Drain(World);
+			if (Base.empty())
+			{
+				return;
+			}
+			std::ofstream Graphs(Base + "-graphs.csv");
+			if (!Graphs.is_open())
+			{
+				return;
+			}
+			Graphs << "hour,living,babies,children,adults,old,eggs,food,hatched,starved,hurt,died_old,mean_energy,mean_health\n";
+			for (int Index = 0; Index < World.GetHourSampleCount(); ++Index)
+			{
+				const FWorldHourSample& Hour = World.GetHourSampleAt(Index);
+				Graphs << Hour.Hour << ',' << Hour.Living << ',' << Hour.Babies << ',' << Hour.Children << ',' << Hour.Adults << ','
+					<< Hour.Old << ',' << Hour.Eggs << ',' << Hour.Food << ',' << Hour.Hatched << ',' << Hour.Starved << ','
+					<< Hour.Hurt << ',' << Hour.DiedOld << ',' << Text("%.3f", Hour.MeanEnergy) << ',' << Text("%.3f", Hour.MeanHealth)
+					<< '\n';
+			}
+		}
+
+	private:
+		std::string Base;
+		std::ofstream Events;
+		std::int64_t LastSerial = 0;
+	};
+
+	FWorldRules CheckRules()
+	{
+		FWorldRules Rules;
+		Rules.EventsKept = 20000;   // So an hour's events are never lost before they are written.
+		return Rules;
+	}
+
+	// ---- Small helpers -------------------------------------------------------
+
+	struct FShare
+	{
+		std::int64_t Of = 0;
+		std::int64_t Hits = 0;
+
+		void Add(bool bHit)
+		{
+			++Of;
+			Hits += bHit ? 1 : 0;
+		}
+
+		double Get() const
+		{
+			return Of > 0 ? static_cast<double>(Hits) / static_cast<double>(Of) : 0.0;
+		}
+	};
+
+	bool Chose(const FWorldCreature& Body, EAction Action, EObjectKind Kind)
+	{
+		return Body.Creature.GetAction() == Action && Body.Creature.GetFocusKind() == K(Kind);
+	}
+
+	double Distance(FVec2 A, FVec2 B)
+	{
+		return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y));
+	}
+
+	// How far the creature is from the nearest thing of a kind in its area. Very far if there is none.
+	double DistanceToNearest(const FWorld& World, const FWorldCreature& Body, EObjectKind Kind)
+	{
+		double Best = 1.0e9;
+		for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+		{
+			const FWorldObject& Object = World.GetObjectAt(Index);
+			if (Object.bRemoved || Object.Area != Body.Area || World.GetObjectType(Object.Type).Kind != Kind)
+			{
+				continue;
+			}
+			Best = std::min(Best, Distance(Object.Position, Body.Position));
+		}
+		return Best;
+	}
+
+	int FindObjectOfKind(const FWorld& World, EObjectKind Kind, int Area)
+	{
+		for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+		{
+			const FWorldObject& Object = World.GetObjectAt(Index);
+			if (!Object.bRemoved && Object.Area == Area && World.GetObjectType(Object.Type).Kind == Kind)
+			{
+				return Object.Id;
+			}
+		}
+		return SimWorld::NoObject;
+	}
+
+	// How strongly its brain ties an action to a kind of thing, over every feeling.
+	double LinkTo(const FWorldCreature& Body, EObjectKind Kind, EAction Action)
+	{
+		double Sum = 0.0;
+		for (int Drive = SimBrain::NoDrive; Drive < SimTypes::DriveCount; ++Drive)
+		{
+			Sum += std::max(0.0, Body.Creature.GetBrain().GetLink(Drive, K(Kind), Action));
+		}
+		return Sum;
+	}
+
+	FCreature MakeAdult(int Starter, ESex Sex, std::uint64_t Seed, std::uint64_t Stream, double Age = 0.3)
+	{
+		FCreature Creature(SimGenome::MakeStarter(Starter), Sex, Seed, Stream);
+		Creature.GetChemistry().Set(EChemical::Age, Age);
+		Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+		Creature.Step(FCreatureSenses());
+		return Creature;
+	}
+
+	// ---- The test caretaker ----------------------------------------------------
+	//
+	// It stands in for the hand and follows fixed routines. It does only what
+	// the hand can do: appear, scratch, slap, carry a loose thing, point, speak.
+
+	namespace Caretaker
+	{
+		// Appears beside the creature, scratches or slaps it, and goes.
+		bool Touch(FWorld& World, int Id, bool bSlap)
+		{
+			const FWorldCreature* Body = World.FindCreature(Id);
+			if (Body == nullptr || Body->Creature.IsDead())
+			{
+				return false;
+			}
+			World.MoveHand(Body->Area, FVec2{Body->Position.X + 0.5, Body->Position.Y + 0.5});
+			const bool bDone = bSlap ? World.Slap(Id) : World.Scratch(Id);
+			World.HideHand();
+			return bDone;
+		}
+
+		// True while the creature is doing this to that, close enough for a watching caretaker to see it.
+		bool SeesItDoing(const FWorld& World, int Id, EAction Action, EObjectKind Kind)
+		{
+			const FWorldCreature* Body = World.FindCreature(Id);
+			return Body != nullptr && !Body->Creature.IsDead() && !Body->Creature.IsSleeping() && Chose(*Body, Action, Kind)
+				&& DistanceToNearest(World, *Body, Kind) <= 1.5;
+		}
+
+		// Scratches (or slaps) the creature each time it is seen doing this to
+		// that, until it has been touched Count times or the time runs out.
+		// Returns how many touches it gave. OutSteps is how long it took.
+		int Teach(FWorld& World, int Id, EAction Action, EObjectKind Kind, bool bSlap, int Count, double MaxSeconds,
+			std::int64_t& OutSteps, FRunWriter* Writer = nullptr)
+		{
+			int Given = 0;
+			const std::int64_t MaxSteps = static_cast<std::int64_t>(MaxSeconds * StepsPerSecond);
+			OutSteps = 0;
+			while (OutSteps < MaxSteps && Given < Count)
+			{
+				World.Step();
+				++OutSteps;
+				if (Writer != nullptr)
+				{
+					Writer->Tick(World);
+				}
+				if (SeesItDoing(World, Id, Action, Kind) && Touch(World, Id, bSlap))
+				{
+					++Given;
+				}
+			}
+			return Given;
+		}
+
+		// One word lesson: get attention, say the word, reward.
+		// It brings the thing to the creature, points at it, waits for the
+		// creature to look, says the word and scratches. Returns false if the
+		// creature never looked.
+		bool WordLesson(FWorld& World, int Id, int ObjectId, const char* Word, FRunWriter* Writer = nullptr)
+		{
+			const FWorldCreature* Body = World.FindCreature(Id);
+			const FWorldObject* Object = World.FindObject(ObjectId);
+			if (Body == nullptr || Object == nullptr || Body->Creature.IsDead())
+			{
+				return false;
+			}
+			const EObjectKind Kind = World.GetObjectType(Object->Type).Kind;
+
+			// A sleeping creature is left to sleep: the caretaker waits, up to ten minutes.
+			for (int Step = 0; Step < 600 * StepsPerSecond && Body->Creature.IsSleeping(); ++Step)
+			{
+				World.Step();
+				if (Writer != nullptr)
+				{
+					Writer->Tick(World);
+				}
+				Body = World.FindCreature(Id);
+			}
+			Object = World.FindObject(ObjectId);
+			if (Body->Creature.IsSleeping() || Body->Creature.IsDead() || Object == nullptr
+				|| (Object->CarriedById != SimWorld::NoCreature && Object->CarriedById != Id))
+			{
+				return false;
+			}
+
+			// Carry the thing over and set it down in front of the creature.
+			// If the creature is holding it already, the hand only comes over to point.
+			// A thing that cannot be carried is pointed at where it stands, from the creature's side of it.
+			const FVec2 InFront{Body->Position.X + std::cos(Body->Facing) * 1.0, Body->Position.Y + std::sin(Body->Facing) * 1.0};
+			if (!World.GetObjectType(Object->Type).bLoose)
+			{
+				if (Object->Area != Body->Area)
+				{
+					return false;
+				}
+				const double Away = std::max(0.001, Distance(Object->Position, Body->Position));
+				const double Reach = std::min(1.0, Away * 0.5);
+				World.MoveHand(Object->Area, FVec2{Object->Position.X + (Body->Position.X - Object->Position.X) / Away * Reach,
+					Object->Position.Y + (Body->Position.Y - Object->Position.Y) / Away * Reach});
+			}
+			else if (Object->CarriedById == SimWorld::NoCreature)
+			{
+				World.MoveHand(Object->Area, Object->Position);
+				if (!World.PickUp(ObjectId))
+				{
+					World.HideHand();
+					return false;
+				}
+				World.MoveHand(Body->Area, InFront);
+				World.PutDown();
+			}
+			else
+			{
+				World.MoveHand(Body->Area, InFront);
+			}
+			World.PointAtObject(ObjectId);
+
+			// Wait for it to look.
+			bool bLooked = false;
+			for (int Step = 0; Step < 20 * StepsPerSecond && !bLooked; ++Step)
+			{
+				World.Step();
+				if (Writer != nullptr)
+				{
+					Writer->Tick(World);
+				}
+				Body = World.FindCreature(Id);
+				bLooked = !Body->Creature.IsSleeping() && Body->Creature.GetFocusKind() == K(Kind);
+			}
+			if (bLooked)
+			{
+				World.Say(Word);
+				World.Step();
+				if (Writer != nullptr)
+				{
+					Writer->Tick(World);
+				}
+				Body = World.FindCreature(Id);
+				World.MoveHand(Body->Area, FVec2{Body->Position.X + 0.5, Body->Position.Y + 0.5});
+				World.Scratch(Id);
+			}
+			World.HideHand();
+			return bLooked;
+		}
+
+		// Carries every toy in the world to a place no creature can reach.
+		void TakeToysAway(FWorld& World, int StoreArea)
+		{
+			for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+			{
+				const FWorldObject Object = World.GetObjectAt(Index);
+				if (Object.bRemoved || Object.Area == StoreArea || World.GetObjectType(Object.Type).Kind != EObjectKind::Toy
+					|| Object.CarriedById != SimWorld::NoCreature)
+				{
+					continue;
+				}
+				World.MoveHand(Object.Area, Object.Position);
+				if (World.PickUp(Object.Id))
+				{
+					World.MoveHand(StoreArea, FVec2{100.0, 100.0});
+					World.PutDown();
+				}
+			}
+			World.HideHand();
+		}
+	}
+
+	// A plain room with a toy, a bed and a fruit plant, and one adult in it.
+	struct FLessonRoom
+	{
+		int Room = SimWorld::NoArea;
+		int Toy = SimWorld::NoObject;
+		int Bed = SimWorld::NoObject;
+		int Id = SimWorld::NoCreature;
+	};
+
+	FLessonRoom BuildLessonRoom(FWorld& World, std::uint64_t Seed, bool bWithToy = true)
+	{
+		const double HalfSize = 6.0;
+		FLessonRoom Made;
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		FAreaSetup Room;
+		Room.HalfSize = FVec2{HalfSize, HalfSize};
+		Room.Lamp = 0.6;
+		Made.Room = World.AddArea(Room);
+		if (bWithToy)
+		{
+			Made.Toy = World.AddObject(Types.Toy, Made.Room, FVec2{2.0, 0.0});
+		}
+		Made.Bed = World.AddObject(Types.Bed, Made.Room, FVec2{-HalfSize + 1.5, -HalfSize + 1.5});
+		World.AddObject(Types.FruitPlant, Made.Room, FVec2{-HalfSize + 1.5, HalfSize - 1.5});
+		Made.Id = World.AddCreature(MakeAdult(static_cast<int>(Seed % 5), ESex::Female, Seed, 1), Made.Room, FVec2{0.0, 0.0});
+		return Made;
+	}
+
+	template <typename TEach>
+	void Run(FWorld& World, double Seconds, TEach Each)
+	{
+		const std::int64_t Steps = static_cast<std::int64_t>(Seconds * StepsPerSecond + 0.5);
+		for (std::int64_t Step = 0; Step < Steps; ++Step)
+		{
+			World.Step();
+			Each();
+		}
+	}
+
+	void Run(FWorld& World, double Seconds)
+	{
+		Run(World, Seconds, []() {});
+	}
+
+	// The share of its decisions, over the next while, that were this action on that kind.
+	double MeasureShare(FWorld& World, int Id, EAction Action, EObjectKind Kind, double Seconds)
+	{
+		FShare Share;
+		Run(World, Seconds, [&]()
+		{
+			const FWorldCreature* Body = World.FindCreature(Id);
+			if (Body != nullptr && Body->Creature.DecidedThisStep())
+			{
+				Share.Add(Chose(*Body, Action, Kind));
+			}
+		});
+		return Share.Get();
+	}
+
+	// ---- Alone, Learning alone, A lifetime -----------------------------------
+
+	void CheckAlone(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Alone;
+		Alone.Name = "Alone";
+		Alone.PassesWhen = "A hatchling with no caretaker finds food, sleeps and reaches adulthood in a world with enough food.";
+		FCheckResult Learning;
+		Learning.Name = "Learning alone";
+		Learning.PassesWhen = "After a few days it eats when hungry far more often than it did at hatching.";
+		Learning.Lines.push_back("Hungry here means its hunger is 0.4 or more. A day is an hour of play.");
+		FCheckResult Lifetime;
+		Lifetime.Name = "A lifetime";
+		Lifetime.PassesWhen = "An undisturbed, well-fed life lasts about 80 hours.";
+
+		const int Starters = Options.bFull ? SimGenome::StarterCount() : 2;
+		Alone.bPass = true;
+		Learning.bPass = true;
+		Lifetime.bPass = true;
+		for (int Starter = 0; Starter < Starters; ++Starter)
+		{
+			FWorld World(Options.Seed + static_cast<std::uint64_t>(Starter), CheckRules());
+			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+			const int Id = World.AddCreature(SimGenome::MakeStarter(Starter), Starter % 2 == 0 ? ESex::Female : ESex::Male,
+				Valley.Cradle, FVec2{0.0, 0.0});
+			FRunWriter Writer(Options, Text("alone-%s", SimGenome::StarterName(Starter)));
+
+			// While it is hungry: how often is what it decides to do "eat that food"?
+			// And how long does each spell of hunger last before it is fed?
+			FShare EatEarly;
+			FShare EatLate;
+			std::int64_t HungryStepsEarly = 0;
+			std::int64_t HungryStepsLate = 0;
+			std::int64_t AwakeStepsEarly = 0;
+			std::int64_t AwakeStepsLate = 0;
+			std::int64_t AsleepStepsBeforeAdult = 0;
+			std::int64_t NoEnergySteps = 0;
+			std::int64_t LivedSteps = 0;
+			int BitesBeforeAdult = 0;
+			double AdultAtHour = -1.0;
+			double LinkAtHatching = 0.0;
+			double LinkLater = 0.0;
+			const std::int64_t MaxSteps = 100 * StepsPerHour;
+			while (World.GetStepCount() < MaxSteps)
+			{
+				World.Step();
+				Writer.Tick(World);
+				const FWorldCreature* Body = World.FindCreature(Id);
+				if (Body == nullptr || Body->Creature.IsDead())
+				{
+					break;
+				}
+				++LivedSteps;
+				const double Hour = Hours(World);
+				const FChemistry& Chemistry = Body->Creature.GetChemistry();
+				const bool bHungry = Chemistry.GetDrive(EDrive::Hunger) >= 0.4;
+				const bool bEarly = Hour < 3.0;
+				const bool bLate = Hour >= 6.0 && Hour < 12.0;
+				if (World.GetStepCount() == 1)
+				{
+					LinkAtHatching = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
+				}
+				if (World.GetStepCount() == 12 * StepsPerHour)
+				{
+					LinkLater = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
+				}
+				if (!Body->Creature.IsSleeping())
+				{
+					AwakeStepsEarly += bEarly ? 1 : 0;
+					AwakeStepsLate += bLate ? 1 : 0;
+					HungryStepsEarly += (bEarly && bHungry) ? 1 : 0;
+					HungryStepsLate += (bLate && bHungry) ? 1 : 0;
+					if (bHungry && Body->Creature.DecidedThisStep())
+					{
+						const bool bEats = Chose(*Body, EAction::Eat, EObjectKind::Fruit) || Chose(*Body, EAction::Eat, EObjectKind::Food);
+						if (bEarly)
+						{
+							EatEarly.Add(bEats);
+						}
+						else if (bLate)
+						{
+							EatLate.Add(bEats);
+						}
+					}
+				}
+				NoEnergySteps += Chemistry.Get(EChemical::Energy) <= 0.0 ? 1 : 0;
+				if (AdultAtHour < 0.0)
+				{
+					AsleepStepsBeforeAdult += Body->Creature.IsSleeping() ? 1 : 0;
+					BitesBeforeAdult = Body->BitesEaten;
+					if (Body->Creature.GetStage() == ELifeStage::Adult)
+					{
+						AdultAtHour = Hour;
+					}
+				}
+			}
+			Run(World, 2.0);   // So the world has noted the death.
+			Writer.Finish(World);
+
+			const FLifeRecord* Record = World.FindRecord(Id);
+			const bool bDied = Record != nullptr && Record->bDead;
+			const double SleptHours = static_cast<double>(AsleepStepsBeforeAdult) / static_cast<double>(StepsPerHour);
+			const bool bAloneOk = AdultAtHour > 0.0 && BitesBeforeAdult > 0 && AsleepStepsBeforeAdult > 0;
+			Alone.bPass = Alone.bPass && bAloneOk;
+			Alone.Lines.push_back(Text("%-8s %s: adult at hour %.1f, after %d bites and %.1f hours asleep",
+				SimGenome::StarterName(Starter), bAloneOk ? "ok " : "NOT", AdultAtHour, BitesBeforeAdult, SleptHours));
+
+			const double HungryEarly = AwakeStepsEarly > 0 ? static_cast<double>(HungryStepsEarly) / static_cast<double>(AwakeStepsEarly) : 0.0;
+			const double HungryLate = AwakeStepsLate > 0 ? static_cast<double>(HungryStepsLate) / static_cast<double>(AwakeStepsLate) : 0.0;
+			// Either it chooses eating much more often when hungry, or it has
+			// learned to eat before hunger builds and is hungry half as often.
+			const bool bLearningOk = (EatLate.Of > 0 && EatEarly.Of > 0 && EatLate.Get() >= 1.5 * EatEarly.Get())
+				|| (HungryEarly > 0.0 && HungryLate <= 0.5 * HungryEarly);
+			Learning.bPass = Learning.bPass && bLearningOk;
+			Learning.Lines.push_back(Text(
+				"%-8s %s: when hungry it chose to eat in %.0f%% of its decisions in its first 3 days and %.0f%% in days 7 to 12. It was hungry %.1f%% and then %.1f%% of its waking time. Its ties from food to eating grew from %.2f at hatching to %.2f at day 12",
+				SimGenome::StarterName(Starter), bLearningOk ? "ok " : "NOT", 100.0 * EatEarly.Get(), 100.0 * EatLate.Get(),
+				100.0 * HungryEarly, 100.0 * HungryLate, LinkAtHatching, LinkLater));
+
+			const double NoEnergyShare = LivedSteps > 0 ? static_cast<double>(NoEnergySteps) / static_cast<double>(LivedSteps) : 0.0;
+			const bool bLifeOk = bDied && Record->Cause == ECauseOfDeath::OldAge && Record->AgeHours >= 72.0 && Record->AgeHours <= 88.0;
+			Lifetime.bPass = Lifetime.bPass && bLifeOk;
+			Lifetime.Lines.push_back(Text("%-8s %s: %s at %.1f hours, out of energy %.1f%% of its life",
+				SimGenome::StarterName(Starter), bLifeOk ? "ok " : "NOT",
+				bDied ? SimInspect::NameOf(Record->Cause) : "still alive", bDied ? Record->AgeHours : Hours(World), 100.0 * NoEnergyShare));
+		}
+		Results.push_back(Alone);
+		Results.push_back(Learning);
+		Results.push_back(Lifetime);
+	}
+
+	// ---- Reward and Punishment --------------------------------------------------
+
+	// Twins in twin rooms. One is touched each time it does the thing, the
+	// other never. Afterwards, how often does each do it?
+	struct FTwinShares
+	{
+		int Given = 0;
+		double Taught = 0.0;
+		double Control = 0.0;
+	};
+
+	FTwinShares RunTouchTwins(std::uint64_t Seed, EAction Action, bool bSlap, int Count)
+	{
+		FWorld TaughtWorld(Seed, CheckRules());
+		FWorld ControlWorld(Seed, CheckRules());
+		const FLessonRoom Taught = BuildLessonRoom(TaughtWorld, Seed);
+		const FLessonRoom Control = BuildLessonRoom(ControlWorld, Seed);
+		Run(TaughtWorld, 300.0);
+		Run(ControlWorld, 300.0);
+
+		FTwinShares Out;
+		std::int64_t Steps = 0;
+		Out.Given = Caretaker::Teach(TaughtWorld, Taught.Id, Action, EObjectKind::Toy, bSlap, Count, 3600.0, Steps);
+		Run(ControlWorld, static_cast<double>(Steps) / StepsPerSecond);
+		Out.Taught = MeasureShare(TaughtWorld, Taught.Id, Action, EObjectKind::Toy, 1800.0);
+		Out.Control = MeasureShare(ControlWorld, Control.Id, Action, EObjectKind::Toy, 1800.0);
+		return Out;
+	}
+
+	void CheckReward(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Reward";
+		Check.PassesWhen = "An action rewarded a handful of times becomes clearly more likely in the same situation.";
+		const int Seeds = Options.bFull ? 8 : 4;
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const FTwinShares Twins = RunTouchTwins(Options.Seed + 100 + static_cast<std::uint64_t>(Index), EAction::Pull, false, 6);
+			const bool bOk = Twins.Given == 6 && Twins.Taught >= 2.0 * Twins.Control && Twins.Taught - Twins.Control >= 0.05;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: scratched %d times for pulling the toy. In the next 30 minutes it pulls the toy in %.1f%% of its decisions, its unrewarded twin in %.1f%%",
+				Index + 1, bOk ? "ok " : "NOT", Twins.Given, 100.0 * Twins.Taught, 100.0 * Twins.Control));
+		}
+		Check.bPass = Passed >= Seeds - 1;
+		Check.Lines.push_back(Text("%d of %d pairs passed. The check allows one miss.", Passed, Seeds));
+		Results.push_back(Check);
+	}
+
+	void CheckPunishment(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Punishment";
+		Check.PassesWhen = "An action slapped a handful of times becomes less likely, and a creature slapped heavily comes to avoid the hand.";
+		const int Seeds = Options.bFull ? 8 : 4;
+
+		// Part one: pushing the toy, which it is born liking, slapped six times.
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const FTwinShares Twins = RunTouchTwins(Options.Seed + 200 + static_cast<std::uint64_t>(Index), EAction::Push, true, 6);
+			// It may well stop before the sixth slap. That is the lesson working.
+			const bool bOk = Twins.Given >= 1 && Twins.Control >= 0.01 && Twins.Taught <= 0.5 * Twins.Control;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: slapped %d times for pushing the toy. In the next 30 minutes it pushes the toy in %.1f%% of its decisions, its unslapped twin in %.1f%%",
+				Index + 1, bOk ? "ok " : "NOT", Twins.Given, 100.0 * Twins.Taught, 100.0 * Twins.Control));
+		}
+		const bool bActionOk = Passed >= Seeds - 1;
+		Check.Lines.push_back(Text("%d of %d pairs passed. The check allows one miss.", Passed, Seeds));
+
+		// Part two: the hand stays in one place. One twin is slapped whenever
+		// it comes within reach, twelve times in all. Then: who stays near the hand?
+		int Avoided = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 300 + static_cast<std::uint64_t>(Index);
+			FWorld SlappedWorld(Seed, CheckRules());
+			FWorld ControlWorld(Seed, CheckRules());
+			const FLessonRoom Slapped = BuildLessonRoom(SlappedWorld, Seed);
+			const FLessonRoom Control = BuildLessonRoom(ControlWorld, Seed);
+			const FVec2 HandAt{0.0, 3.0};
+			Run(SlappedWorld, 60.0);
+			Run(ControlWorld, 60.0);
+			SlappedWorld.MoveHand(Slapped.Room, HandAt);
+			ControlWorld.MoveHand(Control.Room, HandAt);
+
+			int Slaps = 0;
+			std::int64_t Steps = 0;
+			while (Steps < 1800 * StepsPerSecond && Slaps < 12)
+			{
+				SlappedWorld.Step();
+				++Steps;
+				Slaps += SlappedWorld.Slap(Slapped.Id) ? 1 : 0;
+			}
+			Run(ControlWorld, static_cast<double>(Steps) / StepsPerSecond);
+
+			FShare NearSlapped;
+			FShare NearControl;
+			Run(SlappedWorld, 600.0, [&]()
+			{
+				NearSlapped.Add(Distance(SlappedWorld.FindCreature(Slapped.Id)->Position, HandAt) <= 2.0);
+			});
+			Run(ControlWorld, 600.0, [&]()
+			{
+				NearControl.Add(Distance(ControlWorld.FindCreature(Control.Id)->Position, HandAt) <= 2.0);
+			});
+			const bool bOk = Slaps >= 6 && NearControl.Get() >= 0.05 && NearSlapped.Get() <= 0.5 * NearControl.Get();
+			Avoided += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: slapped %d times at the hand. In the next 10 minutes it is within 2 metres of the hand %.0f%% of the time, its unslapped twin %.0f%%",
+				Index + 1, bOk ? "ok " : "NOT", Slaps, 100.0 * NearSlapped.Get(), 100.0 * NearControl.Get()));
+		}
+		const bool bAvoidOk = Avoided >= Seeds - 1;
+		Check.Lines.push_back(Text("%d of %d pairs came to avoid the hand. The check allows one miss.", Avoided, Seeds));
+		Check.bPass = bActionOk && bAvoidOk;
+		Results.push_back(Check);
+	}
+
+	// ---- A word ---------------------------------------------------------------
+
+	bool KnowsWord(const FWorld& World, int Id, const char* Word, EObjectKind Kind, double* OutStrength = nullptr, int* OutSaid = nullptr)
+	{
+		FWordLine Lines[64];
+		const int Count = SimInspect::ReadWords(World, Id, Lines, 64);
+		for (int Index = 0; Index < Count; ++Index)
+		{
+			if (std::strcmp(Lines[Idx(Index)].Text.data(), Word) == 0)
+			{
+				if (OutStrength != nullptr)
+				{
+					*OutStrength = Lines[Idx(Index)].Strength;
+				}
+				if (OutSaid != nullptr)
+				{
+					*OutSaid = Lines[Idx(Index)].TimesSaid;
+				}
+				return Lines[Idx(Index)].bFirm && Lines[Idx(Index)].Meaning == EWordMeaning::Kind && Lines[Idx(Index)].Index == K(Kind);
+			}
+		}
+		if (OutStrength != nullptr)
+		{
+			*OutStrength = 0.0;
+		}
+		if (OutSaid != nullptr)
+		{
+			*OutSaid = 0;
+		}
+		return false;
+	}
+
+	void CheckWord(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "A word";
+		Check.PassesWhen = "A word taught with clear repeats is said back, and afterwards pulls the creature's attention.";
+		const int Seeds = Options.bFull ? 6 : 3;
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 400 + static_cast<std::uint64_t>(Index);
+			FWorld World(Seed, CheckRules());
+			// A room with a bed and a fruit plant and no toy. The word is for the bed, which it has no other reason to look at while it is rested.
+			const FLessonRoom Room = BuildLessonRoom(World, Seed, false);
+			FRunWriter Writer(Options, Text("word-%d", Index + 1));
+
+			// Ten lessons spread over two days of play, which is two hours.
+			int Lessons = 0;
+			int Tries = 0;
+			std::int64_t VeryHungrySteps = 0;
+			std::int64_t LessonSteps = 0;
+			for (int Lesson = 0; Lesson < 10; ++Lesson)
+			{
+				const std::int64_t Until = World.GetStepCount() + 12 * 60 * StepsPerSecond;
+				// A lesson that finds it asleep or looking away is tried again a minute later.
+				bool bTaught = false;
+				for (int Try = 0; Try < 8 && !bTaught; ++Try)
+				{
+					++Tries;
+					bTaught = Caretaker::WordLesson(World, Room.Id, Room.Bed, "bed", &Writer);
+					if (!bTaught)
+					{
+						Run(World, 60.0, [&]() { Writer.Tick(World); });
+					}
+				}
+				Lessons += bTaught ? 1 : 0;
+				while (World.GetStepCount() < Until)
+				{
+					World.Step();
+					Writer.Tick(World);
+					// How the pupil fares meanwhile: a lesson's scratch also rewards whatever it was doing.
+					const FChemistry& Chemistry = World.FindCreature(Room.Id)->Creature.GetChemistry();
+					VeryHungrySteps += Chemistry.GetDrive(EDrive::Hunger) >= 0.8 ? 1 : 0;
+					++LessonSteps;
+				}
+			}
+			const int BitesInLessons = World.FindCreature(Room.Id)->BitesEaten;
+			double Strength = 0.0;
+			int TimesSaid = 0;
+			const bool bKnows = KnowsWord(World, Room.Id, "bed", EObjectKind::Bed, &Strength, &TimesSaid);
+
+			// Afterwards: does the word turn its eye to the bed? Half the
+			// trials say the word, half say nothing, and all else is the same.
+			FShare WithWord;
+			FShare Without;
+			for (int Trial = 0; Trial < 40; ++Trial)
+			{
+				// Wait until it is awake, can sense the bed, and is looking at something else.
+				const auto Ready = [&]()
+				{
+					const FWorldCreature* Pupil = World.FindCreature(Room.Id);
+					return !Pupil->Creature.IsSleeping() && Pupil->Creature.GetFocusKind() != K(EObjectKind::Bed)
+						&& Pupil->Sensed[Idx(K(EObjectKind::Bed))].Nearness > 0.0;
+				};
+				for (int Step = 0; Step < 300 * StepsPerSecond && !Ready(); ++Step)
+				{
+					World.Step();
+					Writer.Tick(World);
+				}
+				if (!Ready())
+				{
+					continue;
+				}
+				const FWorldCreature* Body = World.FindCreature(Room.Id);
+				// The hand speaks from behind it, out of sight.
+				World.MoveHand(Body->Area, FVec2{Body->Position.X - std::cos(Body->Facing) * 2.5, Body->Position.Y - std::sin(Body->Facing) * 2.5});
+				const bool bSay = Trial % 2 == 0;
+				if (bSay)
+				{
+					World.Say("bed");
+				}
+				bool bLooked = false;
+				Run(World, 2.0, [&]()
+				{
+					Writer.Tick(World);
+					bLooked = bLooked || World.FindCreature(Room.Id)->Creature.GetFocusKind() == K(EObjectKind::Bed);
+				});
+				(bSay ? WithWord : Without).Add(bLooked);
+				World.HideHand();
+				Run(World, 20.0, [&]() { Writer.Tick(World); });
+			}
+			Writer.Finish(World);
+
+			const bool bOk = Lessons == 10 && bKnows && TimesSaid >= 1 && WithWord.Of >= 5 && WithWord.Get() - Without.Get() >= 0.3;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pupil %d      during the two hours of lessons it ate %d bites and was very hungry (0.8 or more) %.0f%% of the time",
+				Index + 1, BitesInLessons, LessonSteps > 0 ? 100.0 * static_cast<double>(VeryHungrySteps) / static_cast<double>(LessonSteps) : 0.0));
+			Check.Lines.push_back(Text("pupil %d %s: %d lessons over two hours (%d tries). The word is tied to the bed at %.2f%s, and it has said it %d time(s). Hearing it while looking elsewhere, it looks at the bed within 2 seconds in %d of %d trials, against %d of %d with nothing said",
+				Index + 1, bOk ? "ok " : "NOT", Lessons, Tries, Strength, bKnows ? "" : " (not firm)", TimesSaid, static_cast<int>(WithWord.Hits),
+				static_cast<int>(WithWord.Of), static_cast<int>(Without.Hits), static_cast<int>(Without.Of)));
+		}
+		Check.bPass = Passed >= Seeds - 1;
+		Check.Lines.push_back(Text("%d of %d pupils passed. The check allows one miss.", Passed, Seeds));
+		Results.push_back(Check);
+	}
+
+	// ---- Forgetting and Sleep ---------------------------------------------------
+
+	// The test valley, with one more place that no creature can reach, where
+	// the caretaker can put the toys away.
+	struct FLessonValley
+	{
+		SimWorldKit::FTestValley Valley;
+		int Store = SimWorld::NoArea;
+		int Id = SimWorld::NoCreature;
+	};
+
+	FLessonValley BuildLessonValley(FWorld& World, int Starter)
+	{
+		FLessonValley Made;
+		Made.Valley = SimWorldKit::BuildTestValley(World);
+		FAreaSetup Store;
+		Store.Centre = FVec2{100.0, 100.0};
+		Store.HalfSize = FVec2{2.0, 2.0};
+		Made.Store = World.AddArea(Store);
+		Made.Id = World.AddCreature(SimGenome::MakeStarter(Starter), ESex::Female, Made.Valley.Cradle, FVec2{1.0, -1.0});
+		return Made;
+	}
+
+	void CheckForgetting(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Forgetting";
+		Check.PassesWhen = "A lesson never repeated fades over days. A daily habit lasts.";
+		const int Seeds = Options.bFull ? 4 : 2;
+		const int Days = Options.bFull ? 36 : 18;   // A day is an hour of play.
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 500 + static_cast<std::uint64_t>(Index);
+			FWorld OnceWorld(Seed, CheckRules());
+			FWorld HabitWorld(Seed, CheckRules());
+			const FLessonValley Once = BuildLessonValley(OnceWorld, Index % 5);
+			const FLessonValley Habit = BuildLessonValley(HabitWorld, Index % 5);
+
+			// Both are taught the same lesson: pulling the toy earns a scratch, eight times.
+			std::int64_t Steps = 0;
+			const int Given = Caretaker::Teach(OnceWorld, Once.Id, EAction::Pull, EObjectKind::Toy, false, 8, 4.0 * 3600.0, Steps);
+			std::int64_t Same = 0;
+			Caretaker::Teach(HabitWorld, Habit.Id, EAction::Pull, EObjectKind::Toy, false, 8, 4.0 * 3600.0, Same);
+			const double LinkAtLesson = LinkTo(*OnceWorld.FindCreature(Once.Id), EObjectKind::Toy, EAction::Pull);
+
+			// For one the toys are put away and the lesson is never repeated.
+			// The other is scratched for it once a day.
+			Caretaker::TakeToysAway(OnceWorld, Once.Store);
+			int HabitRewards = 0;
+			double OnceAtHalf = 0.0;
+			double HabitAtHalf = 0.0;
+			for (int Day = 0; Day < Days; ++Day)
+			{
+				Run(OnceWorld, 3600.0);
+				bool bRewardedToday = false;
+				Run(HabitWorld, 3600.0, [&]()
+				{
+					if (!bRewardedToday && Caretaker::SeesItDoing(HabitWorld, Habit.Id, EAction::Pull, EObjectKind::Toy)
+						&& Caretaker::Touch(HabitWorld, Habit.Id, false))
+					{
+						bRewardedToday = true;
+						++HabitRewards;
+					}
+				});
+				if (Day + 1 == Days / 2)
+				{
+					OnceAtHalf = LinkTo(*OnceWorld.FindCreature(Once.Id), EObjectKind::Toy, EAction::Pull);
+					HabitAtHalf = LinkTo(*HabitWorld.FindCreature(Habit.Id), EObjectKind::Toy, EAction::Pull);
+				}
+			}
+			const FWorldCreature* OnceBody = OnceWorld.FindCreature(Once.Id);
+			const FWorldCreature* HabitBody = HabitWorld.FindCreature(Habit.Id);
+			const bool bBothAlive = OnceBody != nullptr && HabitBody != nullptr && !OnceBody->Creature.IsDead() && !HabitBody->Creature.IsDead();
+			const double OnceLink = bBothAlive ? LinkTo(*OnceBody, EObjectKind::Toy, EAction::Pull) : 0.0;
+			const double HabitLink = bBothAlive ? LinkTo(*HabitBody, EObjectKind::Toy, EAction::Pull) : 0.0;
+			// Fading: well below where it started, and still falling. Lasting: no weaker than it started.
+			const bool bOk = bBothAlive && Given == 8 && LinkAtLesson > 0.1 && OnceLink <= 0.7 * LinkAtLesson && OnceLink < OnceAtHalf
+				&& HabitLink >= LinkAtLesson;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: the tie from the toy to pulling was %.2f after the lesson. Never repeated: %.2f after %d days and %.2f after %d. Rewarded once a day (%d days of %d): %.2f and %.2f",
+				Index + 1, bOk ? "ok " : "NOT", LinkAtLesson, OnceAtHalf, Days / 2, OnceLink, Days, HabitRewards, Days, HabitAtHalf, HabitLink));
+		}
+		Check.bPass = Passed == Seeds;
+		Results.push_back(Check);
+	}
+
+	void CheckSleep(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Sleep";
+		Check.PassesWhen = "A creature kept from sleep learns worse than one that sleeps.";
+		const int Seeds = Options.bFull ? 4 : 2;
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 600 + static_cast<std::uint64_t>(Index);
+			FWorld SleeperWorld(Seed, CheckRules());
+			FWorld AwakeWorld(Seed, CheckRules());
+			const FLessonValley Sleeper = BuildLessonValley(SleeperWorld, Index % 5);
+			const FLessonValley Awake = BuildLessonValley(AwakeWorld, Index % 5);
+
+			// The same lesson for both, then the toys are put away for both.
+			std::int64_t Steps = 0;
+			const int Given = Caretaker::Teach(SleeperWorld, Sleeper.Id, EAction::Pull, EObjectKind::Toy, false, 8, 4.0 * 3600.0, Steps);
+			std::int64_t Same = 0;
+			Caretaker::Teach(AwakeWorld, Awake.Id, EAction::Pull, EObjectKind::Toy, false, 8, 4.0 * 3600.0, Same);
+			const double LinkAtLesson = LinkTo(*SleeperWorld.FindCreature(Sleeper.Id), EObjectKind::Toy, EAction::Pull);
+			Caretaker::TakeToysAway(SleeperWorld, Sleeper.Store);
+			Caretaker::TakeToysAway(AwakeWorld, Awake.Store);
+
+			// Eight hours. One sleeps as it likes. The other is kept from
+			// sleep: this check clears its tiredness once a minute, which
+			// nothing in the game can do.
+			std::int64_t SleeperAsleep = 0;
+			std::int64_t AwakeAsleep = 0;
+			Run(SleeperWorld, 8.0 * 3600.0, [&]()
+			{
+				SleeperAsleep += SleeperWorld.FindCreature(Sleeper.Id)->Creature.IsSleeping() ? 1 : 0;
+			});
+			Run(AwakeWorld, 8.0 * 3600.0, [&]()
+			{
+				FWorldCreature* Body = AwakeWorld.FindCreature(Awake.Id);
+				if (AwakeWorld.GetStepCount() % (60 * StepsPerSecond) == 0)
+				{
+					Body->Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+				}
+				AwakeAsleep += Body->Creature.IsSleeping() ? 1 : 0;
+			});
+			const double SleeperLink = LinkTo(*SleeperWorld.FindCreature(Sleeper.Id), EObjectKind::Toy, EAction::Pull);
+			const double AwakeLink = LinkTo(*AwakeWorld.FindCreature(Awake.Id), EObjectKind::Toy, EAction::Pull);
+			const double SleptHours = static_cast<double>(SleeperAsleep) / static_cast<double>(StepsPerHour);
+			const bool bOk = Given == 8 && SleptHours >= 0.25 && AwakeAsleep == 0 && SleeperLink >= 0.05 && SleeperLink >= 2.0 * AwakeLink;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: the tie from the toy to pulling was %.2f after the lesson. Eight hours later the one that slept %.1f hours keeps %.2f, and the one kept awake keeps %.3f",
+				Index + 1, bOk ? "ok " : "NOT", LinkAtLesson, SleptHours, SleeperLink, AwakeLink));
+		}
+		Check.bPass = Passed == Seeds;
+		Results.push_back(Check);
+	}
+
+	// ---- Breeding and Population -------------------------------------------------
+
+	void CheckBreeding(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Breeding";
+		Check.PassesWhen = "A well-fed pair has a few children across adulthood, not dozens.";
+		const int Seeds = Options.bFull ? 3 : 1;
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			FWorld World(Options.Seed + 700 + static_cast<std::uint64_t>(Index), CheckRules());
+			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+			const int Mother = World.AddCreature(SimGenome::MakeStarter(Index % 5), ESex::Female, Valley.Cradle, FVec2{-1.0, 0.0});
+			World.AddCreature(SimGenome::MakeStarter((Index + 1) % 5), ESex::Male, Valley.Cradle, FVec2{1.0, 0.0});
+			FRunWriter Writer(Options, Text("breeding-%d", Index + 1));
+
+			// Until the mother dies. Her children grow up beside her and breed in their turn.
+			std::int64_t NoEnergy = 0;
+			std::int64_t Lived = 0;
+			int Peak = 0;
+			while (World.GetStepCount() < 100 * StepsPerHour)
+			{
+				World.Step();
+				Writer.Tick(World);
+				const FWorldCreature* Body = World.FindCreature(Mother);
+				if (Body == nullptr || Body->Creature.IsDead())
+				{
+					break;
+				}
+				++Lived;
+				NoEnergy += Body->Creature.GetChemistry().Get(EChemical::Energy) <= 0.0 ? 1 : 0;
+				if (World.GetStepCount() % StepsPerHour == 0)
+				{
+					Peak = std::max(Peak, World.GetLivingCreatureCount());
+				}
+			}
+			Run(World, 2.0);   // So the world has noted her death.
+			Writer.Finish(World);
+			const FLifeRecord* Record = World.FindRecord(Mother);
+			const int Children = Record != nullptr ? Record->Children : 0;
+			const bool bOk = Record != nullptr && Record->bDead && Record->AgeHours >= 60.0 && Children >= 2 && Children <= 8;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("pair %d %s: the mother had %d children that hatched, and died at %.1f hours (%s). She was out of energy %.1f%% of her life. The valley held up to %d",
+				Index + 1, bOk ? "ok " : "NOT", Children, Record != nullptr ? Record->AgeHours : 0.0,
+				Record != nullptr ? SimInspect::NameOf(Record->Cause) : "?",
+				Lived > 0 ? 100.0 * static_cast<double>(NoEnergy) / static_cast<double>(Lived) : 0.0, Peak));
+		}
+		Check.bPass = Passed == Seeds;
+		Results.push_back(Check);
+	}
+
+	void CheckPopulation(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Population";
+		Check.PassesWhen = "A world left alone for several lifetimes neither dies out nor grows without end.";
+		const int Seeds = Options.bFull ? 3 : 1;
+		const int HoursToRun = Options.bFull ? 320 : 160;   // Four lifetimes, or two.
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			FWorld World(Options.Seed + 800 + static_cast<std::uint64_t>(Index), CheckRules());
+			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+			for (int Founder = 0; Founder < 4; ++Founder)
+			{
+				World.AddCreature(SimGenome::MakeStarter((Index + Founder) % 5), Founder % 2 == 0 ? ESex::Female : ESex::Male,
+					Valley.Cradle, FVec2{-3.0 + 2.0 * Founder, 0.0});
+			}
+			FRunWriter Writer(Options, Text("population-%d", Index + 1));
+			while (World.GetStepCount() < HoursToRun * StepsPerHour && World.GetLivingCreatureCount() + World.GetEggCount() > 0)
+			{
+				World.Step();
+				Writer.Tick(World);
+			}
+			Writer.Finish(World);
+
+			// From the world graphs: the peak, and the last quarter against the quarter before it.
+			int Peak = 0;
+			double LastQuarter = 0.0;
+			double QuarterBefore = 0.0;
+			int Starved = 0;
+			int DiedOld = 0;
+			int Hurt = 0;
+			int Hatched = 0;
+			const int Quarter = HoursToRun / 4;
+			for (int Hour = 0; Hour < World.GetHourSampleCount(); ++Hour)
+			{
+				const FWorldHourSample& Sample = World.GetHourSampleAt(Hour);
+				Peak = std::max(Peak, Sample.Living);
+				Starved += Sample.Starved;
+				DiedOld += Sample.DiedOld;
+				Hurt += Sample.Hurt;
+				Hatched += Sample.Hatched;
+				if (Hour >= HoursToRun - Quarter)
+				{
+					LastQuarter += static_cast<double>(Sample.Living) / Quarter;
+				}
+				else if (Hour >= HoursToRun - 2 * Quarter)
+				{
+					QuarterBefore += static_cast<double>(Sample.Living) / Quarter;
+				}
+			}
+			const int Living = World.GetLivingCreatureCount();
+			const bool bOk = Living >= 2 && Peak <= 40 && LastQuarter <= 1.5 * QuarterBefore + 3.0;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("valley %d %s: after %d hours %d are living. The most at once was %d. The mean was %.1f in the last %d hours and %.1f in the %d before. %d hatched. Deaths: %d of old age, %d of hunger, %d of hurt",
+				Index + 1, bOk ? "ok " : "NOT", static_cast<int>(Hours(World) + 0.5), Living, Peak, LastQuarter, Quarter, QuarterBefore, Quarter,
+				Hatched, DiedOld, Starved, Hurt));
+		}
+		Check.bPass = Passed == Seeds;
+		Results.push_back(Check);
+	}
+
+	// ---- Variety ---------------------------------------------------------------
+
+	void CheckVariety(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Variety";
+		Check.PassesWhen = "Children differ a little from their parents, and after many generations every hatchling is still healthy.";
+		const int Generations = Options.bFull ? 40 : 20;
+		const int PoolSize = 20;
+		const int Hatchlings = Options.bFull ? 20 : 8;
+
+		FSimRandom Random(Options.Seed + 900, 77);
+		std::vector<FGenome> Pool;
+		for (int Index = 0; Index < PoolSize; ++Index)
+		{
+			Pool.push_back(SimGenome::MakeStarter(Index % SimGenome::StarterCount()));
+		}
+
+		// Children against their parents, over every generation.
+		std::int64_t Numbers = 0;
+		std::int64_t NotMothers = 0;
+		std::int64_t NotFathers = 0;
+		std::int64_t Mutated = 0;
+		double StepSum = 0.0;
+		double StepMax = 0.0;
+		int SameAsAParent = 0;
+		int Children = 0;
+		int Repairs = 0;
+		for (int Generation = 0; Generation < Generations; ++Generation)
+		{
+			std::vector<FGenome> Next;
+			for (int Index = 0; Index < PoolSize; ++Index)
+			{
+				const FGenome& Mother = Pool[Idx(Random.NextInt(PoolSize))];
+				const FGenome& Father = Pool[Idx(Random.NextInt(PoolSize))];
+				FGenome Child = SimGenome::MakeChild(Mother, Father, Random);
+				++Children;
+				SameAsAParent += (SimGenome::AreSame(Child, Mother) || SimGenome::AreSame(Child, Father)) ? 1 : 0;
+				for (int Gene = 0; Gene < Child.Count && Gene < Mother.Count && Gene < Father.Count; ++Gene)
+				{
+					const FGene& Mine = Child.Genes[Idx(Gene)];
+					if (Mine.Type != EGeneType::Number)
+					{
+						continue;
+					}
+					const double FromMother = std::fabs(Mine.Value - Mother.Genes[Idx(Gene)].Value);
+					const double FromFather = std::fabs(Mine.Value - Father.Genes[Idx(Gene)].Value);
+					++Numbers;
+					NotMothers += FromMother > 0.0 ? 1 : 0;
+					NotFathers += FromFather > 0.0 ? 1 : 0;
+					if (FromMother > 0.0 && FromFather > 0.0)
+					{
+						const FNumberGeneInfo& Info = SimGenome::InfoOf(static_cast<ENumberGene>(Mine.Id));
+						const double Range = Info.Max - Info.Min;
+						const double Step = Range > 0.0 ? std::min(FromMother, FromFather) / Range : 0.0;
+						++Mutated;
+						StepSum += Step;
+						StepMax = std::max(StepMax, Step);
+					}
+				}
+				FGenome Checked = Child;
+				Repairs += SimGenome::Repair(Checked);
+				Next.push_back(Child);
+			}
+			Pool = Next;
+		}
+		const double PerChild = Children > 0 ? static_cast<double>(Numbers) / Children : 0.0;
+		const double MutatedShare = Numbers > 0 ? static_cast<double>(Mutated) / static_cast<double>(Numbers) : 0.0;
+		const double MeanStep = Mutated > 0 ? StepSum / static_cast<double>(Mutated) : 0.0;
+		const bool bLittle = MutatedShare > 0.0 && MutatedShare <= 0.15 && StepMax <= 0.1 && Repairs == 0;
+		Check.Lines.push_back(Text("%s: over %d generations of %d, a child has %.0f number genes. %.1f%% of them are new, moved by %.1f%% of the allowed range on average and %.1f%% at most. %d of %d children are the same as a parent. %d genes needed repair",
+			bLittle ? "ok " : "NOT", Generations, PoolSize, PerChild, 100.0 * MutatedShare, 100.0 * MeanStep, 100.0 * StepMax, SameAsAParent, Children,
+			Repairs));
+		Check.Lines.push_back(Text("     a child's number genes differ from its mother's in %.0f%% of places and from its father's in %.0f%%",
+			Numbers > 0 ? 100.0 * static_cast<double>(NotMothers) / static_cast<double>(Numbers) : 0.0,
+			Numbers > 0 ? 100.0 * static_cast<double>(NotFathers) / static_cast<double>(Numbers) : 0.0));
+
+		// The last generation's hatchlings, each alone in the valley for six hours.
+		int Healthy = 0;
+		double LowestHealth = 1.0;
+		int FewestBites = 1000000;
+		for (int Index = 0; Index < Hatchlings; ++Index)
+		{
+			FWorld World(Options.Seed + 950 + static_cast<std::uint64_t>(Index), CheckRules());
+			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+			const int Id = World.AddCreature(Pool[Idx(Index)], Index % 2 == 0 ? ESex::Female : ESex::Male, Valley.Cradle, FVec2{0.0, 0.0});
+			Run(World, 6.0 * 3600.0);
+			const FWorldCreature* Body = World.FindCreature(Id);
+			const bool bAlive = Body != nullptr && !Body->Creature.IsDead();
+			const double Health = bAlive ? Body->Creature.GetChemistry().Get(EChemical::Health) : 0.0;
+			const int Bites = bAlive ? Body->BitesEaten : 0;
+			LowestHealth = std::min(LowestHealth, Health);
+			FewestBites = std::min(FewestBites, Bites);
+			Healthy += (bAlive && Health >= 0.9 && Bites > 0) ? 1 : 0;
+		}
+		const bool bHealthy = Healthy == Hatchlings;
+		Check.Lines.push_back(Text("%s: of %d hatchlings from generation %d, each alone in the valley for six hours, %d are alive, fed and in good health. Lowest health %.2f, fewest bites %d",
+			bHealthy ? "ok " : "NOT", Hatchlings, Generations, Healthy, LowestHealth, FewestBites));
+		Check.bPass = bLittle && bHealthy;
+		Results.push_back(Check);
+	}
+
+	// ---- Individuals ---------------------------------------------------------------
+
+	struct FRaised
+	{
+		std::array<double, SimTypes::ActionCount> Actions{};
+		double PullsToy = 0.0;
+		double PushesToy = 0.0;
+		bool bKnowsWord = false;
+		int Scratches = 0;
+		int Slaps = 0;
+		bool bAlive = false;
+	};
+
+	// Raises one hatchling for six hours, alone or with the test caretaker, then watches it for two.
+	FRaised Raise(std::uint64_t Seed, int Starter, bool bWithCaretaker)
+	{
+		FWorld World(Seed, CheckRules());
+		const FLessonValley Made = BuildLessonValley(World, Starter);
+		const int Toy = FindObjectOfKind(World, EObjectKind::Toy, Made.Valley.Cradle);
+
+		int Rewards = 0;
+		int Slaps = 0;
+		int Lessons = 0;
+		const std::int64_t RaiseSteps = 6 * StepsPerHour;
+		while (World.GetStepCount() < RaiseSteps)
+		{
+			World.Step();
+			if (!bWithCaretaker)
+			{
+				continue;
+			}
+			// The caretaker likes the toy pulled and not pushed, and teaches one word.
+			if (Rewards < 12 && Caretaker::SeesItDoing(World, Made.Id, EAction::Pull, EObjectKind::Toy) && Caretaker::Touch(World, Made.Id, false))
+			{
+				++Rewards;
+			}
+			else if (Slaps < 8 && Caretaker::SeesItDoing(World, Made.Id, EAction::Push, EObjectKind::Toy) && Caretaker::Touch(World, Made.Id, true))
+			{
+				++Slaps;
+			}
+			if (Lessons < 12 && World.GetStepCount() % (20 * 60 * StepsPerSecond) == 0)
+			{
+				const FWorldObject* Thing = World.FindObject(Toy);
+				if (Thing != nullptr && Caretaker::WordLesson(World, Made.Id, Toy, "ball"))
+				{
+					++Lessons;
+				}
+			}
+		}
+		World.HideHand();
+
+		FRaised Out;
+		Out.Scratches = Rewards;
+		Out.Slaps = Slaps;
+		Out.bKnowsWord = KnowsWord(World, Made.Id, "ball", EObjectKind::Toy);
+		std::int64_t Decisions = 0;
+		std::int64_t Pulls = 0;
+		std::int64_t Pushes = 0;
+		Run(World, 2.0 * 3600.0, [&]()
+		{
+			const FWorldCreature* Body = World.FindCreature(Made.Id);
+			if (Body != nullptr && !Body->Creature.IsDead() && Body->Creature.DecidedThisStep())
+			{
+				++Decisions;
+				Out.Actions[Idx(static_cast<int>(Body->Creature.GetAction()))] += 1.0;
+				Pulls += Chose(*Body, EAction::Pull, EObjectKind::Toy) ? 1 : 0;
+				Pushes += Chose(*Body, EAction::Push, EObjectKind::Toy) ? 1 : 0;
+			}
+		});
+		if (Decisions > 0)
+		{
+			for (double& Share : Out.Actions)
+			{
+				Share /= static_cast<double>(Decisions);
+			}
+			Out.PullsToy = static_cast<double>(Pulls) / static_cast<double>(Decisions);
+			Out.PushesToy = static_cast<double>(Pushes) / static_cast<double>(Decisions);
+		}
+		const FWorldCreature* Body = World.FindCreature(Made.Id);
+		Out.bAlive = Body != nullptr && !Body->Creature.IsDead();
+		return Out;
+	}
+
+	double HowDifferent(const FRaised& A, const FRaised& B)
+	{
+		double Sum = 0.0;
+		for (int Action = 0; Action < SimTypes::ActionCount; ++Action)
+		{
+			Sum += std::fabs(A.Actions[Idx(Action)] - B.Actions[Idx(Action)]);
+		}
+		return 0.5 * Sum;   // 0 when they act the same, 1 when they never do the same thing.
+	}
+
+	void CheckIndividuals(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Individuals";
+		Check.PassesWhen = "Two creatures with the same genome, raised differently, behave differently.";
+		const int Seeds = Options.bFull ? 4 : 2;
+		int Passed = 0;
+		for (int Index = 0; Index < Seeds; ++Index)
+		{
+			const std::uint64_t Seed = Options.Seed + 1000 + static_cast<std::uint64_t>(Index);
+			const int Starter = (Index + 2) % 5;
+			const FRaised Alone = Raise(Seed, Starter, false);
+			const FRaised Taught = Raise(Seed, Starter, true);
+			const FRaised OtherLuck = Raise(Seed + 5000, Starter, false);   // Raised the same way as the first, with different chance.
+			const double Apart = HowDifferent(Alone, Taught);
+			const double Luck = HowDifferent(Alone, OtherLuck);
+			const bool bToyDiffers = Taught.PullsToy >= 2.0 * Alone.PullsToy + 0.002 || Taught.PushesToy <= 0.5 * Alone.PushesToy;
+			const bool bOk = Alone.bAlive && Taught.bAlive && Taught.bKnowsWord && !Alone.bKnowsWord && bToyDiffers && Apart >= 0.02;
+			Passed += bOk ? 1 : 0;
+			Check.Lines.push_back(Text("twins %d %s: one raised alone, one by the caretaker (%d scratches for pulling the toy, %d slaps for pushing it, one word). Afterwards the taught one pulls the toy in %.2f%% of decisions and pushes it in %.2f%%, the other %.2f%% and %.2f%%. The taught one knows the word: %s. Their choice of actions differs by %.1f%%, and by %.1f%% between two raised alone with different luck",
+				Index + 1, bOk ? "ok " : "NOT", Taught.Scratches, Taught.Slaps, 100.0 * Taught.PullsToy, 100.0 * Taught.PushesToy,
+				100.0 * Alone.PullsToy, 100.0 * Alone.PushesToy, Taught.bKnowsWord ? "yes" : "no", 100.0 * Apart, 100.0 * Luck));
+		}
+		Check.bPass = Passed == Seeds;
+		Results.push_back(Check);
+	}
+
+	// ---- Speed ---------------------------------------------------------------
+
+	void CheckSpeed(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "Speed";
+		Check.PassesWhen = "The world runs smoothly at the target number of creatures.";
+		const int Target = 30;
+		FWorld World(Options.Seed + 1100, CheckRules());
+		const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+		for (int Index = 0; Index < Target; ++Index)
+		{
+			const double Age = 0.05 + 0.02 * Index;
+			const bool bInCradle = Index % 3 == 0;
+			World.AddCreature(MakeAdult(Index % 5, Index % 2 == 0 ? ESex::Female : ESex::Male, Options.Seed, static_cast<std::uint64_t>(100 + Index), Age),
+				bInCradle ? Valley.Cradle : Valley.Terraces,
+				bInCradle ? FVec2{-4.0 + 0.8 * (Index / 3), 1.0} : FVec2{8.0 + 0.5 * Index, -2.0 + 0.2 * Index});
+		}
+		Run(World, 60.0);
+		const double SecondsOfPlay = Options.bFull ? 1800.0 : 600.0;
+		const auto Start = std::chrono::steady_clock::now();
+		Run(World, SecondsOfPlay);
+		const double Took = std::chrono::duration<double>(std::chrono::steady_clock::now() - Start).count();
+		const double TimesFaster = Took > 0.0 ? SecondsOfPlay / Took : 0.0;
+		const double MsPerStep = 1000.0 * Took / (SecondsOfPlay * StepsPerSecond);
+		// Smooth means the simulation leaves nearly all of each frame to the
+		// game: under a twentieth of one processor core at play speed.
+		Check.bPass = World.GetLivingCreatureCount() == Target && TimesFaster >= 20.0;
+		Check.Lines.push_back(Text("(timing, differs from run to run) %d creatures: %.0f seconds of play took %.2f seconds, %.0f times faster than play. One step of the world takes %.3f milliseconds, and the game takes 20 steps a second",
+			World.GetLivingCreatureCount(), SecondsOfPlay, Took, TimesFaster, MsPerStep));
+		Results.push_back(Check);
+	}
+
+	bool Wanted(const FOptions& Options, const char* Name)
+	{
+		return Options.Only.empty() || Options.Only == Name;
+	}
+}
+
+int main(int ArgCount, char** Args)
+{
+	FOptions Options;
+	for (int Index = 1; Index < ArgCount; ++Index)
+	{
+		const std::string Arg = Args[Index];
+		if (Arg == "--full")
+		{
+			Options.bFull = true;
+		}
+		else if (Arg == "--no-files")
+		{
+			Options.bFiles = false;
+		}
+		else if (Arg == "--out" && Index + 1 < ArgCount)
+		{
+			Options.OutDir = Args[++Index];
+		}
+		else if (Arg == "--only" && Index + 1 < ArgCount)
+		{
+			Options.Only = Args[++Index];
+		}
+		else if (Arg == "--seed" && Index + 1 < ArgCount)
+		{
+			Options.Seed = std::strtoull(Args[++Index], nullptr, 10);
+		}
+		else
+		{
+			std::printf("Usage: SimCheck [--full] [--out FOLDER] [--only NAME] [--seed N] [--no-files]\n");
+			return 2;
+		}
+	}
+
+	std::printf("SimCheck: %s run, seed %llu\n\n", Options.bFull ? "full" : "short", static_cast<unsigned long long>(Options.Seed));
+	std::fflush(stdout);
+
+	struct FEntry
+	{
+		const char* Name;
+		void (*Run)(const FOptions&, std::vector<FCheckResult>&);
+	};
+	const FEntry Entries[] = {
+		{"alone", CheckAlone},
+		{"reward", CheckReward},
+		{"punishment", CheckPunishment},
+		{"word", CheckWord},
+		{"forgetting", CheckForgetting},
+		{"sleep", CheckSleep},
+		{"breeding", CheckBreeding},
+		{"population", CheckPopulation},
+		{"variety", CheckVariety},
+		{"individuals", CheckIndividuals},
+		{"speed", CheckSpeed},
+	};
+
+	std::vector<FCheckResult> Results;
+	for (const FEntry& Entry : Entries)
+	{
+		if (!Wanted(Options, Entry.Name))
+		{
+			continue;
+		}
+		const std::size_t Before = Results.size();
+		Entry.Run(Options, Results);
+		for (std::size_t Index = Before; Index < Results.size(); ++Index)
+		{
+			const FCheckResult& Result = Results[Index];
+			std::printf("%s  %s\n      %s\n", Result.bPass ? "PASS" : "FAIL", Result.Name.c_str(), Result.PassesWhen.c_str());
+			for (const std::string& Line : Result.Lines)
+			{
+				std::printf("      %s\n", Line.c_str());
+			}
+			std::printf("\n");
+			std::fflush(stdout);
+		}
+	}
+
+	int Failed = 0;
+	for (const FCheckResult& Result : Results)
+	{
+		Failed += Result.bPass ? 0 : 1;
+	}
+	std::printf("SimCheck: %d checks run, %d failed\n", static_cast<int>(Results.size()), Failed);
+	if (Options.bFiles)
+	{
+		std::printf("World graphs and event logs are in %s\n", Options.OutDir.c_str());
+	}
+	std::printf("Result: %s\n", Failed == 0 && !Results.empty() ? "Succeeded" : "Failed");
+	return Failed == 0 && !Results.empty() ? 0 : 1;
+}
