@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimClock.h"
 #include "SimWorld.h"
 
@@ -25,6 +26,7 @@ struct FPlayRules
 	double RubMetres = 0.4;         // Moving this far over a creature while pressing is one scratch.
 	double PointAfterSeconds = 0.5; // The hand held still at a thing this long points at it.
 	double StillMetres = 0.1;       // Moving less than this counts as still.
+	double PickMetres = 0.6;        // How close the mouse must be to a thing to be at it.
 	int NoticesKept = 32;
 };
 
@@ -72,7 +74,7 @@ struct FPlayNotice
 	bool bSeen = false;
 };
 
-class FPlaySession
+class SIMCORE_API FPlaySession
 {
 public:
 	// The world must outlive the session. Nobody else may step it meanwhile.
@@ -85,6 +87,11 @@ public:
 	int Advance(double RealSeconds);
 	void SetPaused(bool bInPaused);
 	bool IsPaused() const;
+
+	// What is under the mouse, given where the mouse meets the ground: the
+	// nearest creature within PickMetres, or else the nearest object. A dead
+	// creature counts. What the hand carries does not.
+	FPlayPointer PickAt(FVec2 Ground) const;
 
 	// The hand. The view calls MovePointer once a frame, before Advance,
 	// since a creature can walk out from under a mouse that lies still. It
@@ -183,5 +190,5 @@ namespace SimPlay
 	// first eggs. Lays one egg for each, round Centre. They take turns,
 	// female then male, so any two are a pair, and hatch one after another
 	// from a minute in. Returns how many were laid.
-	int LayFirstEggs(FWorld& World, int Area, FVec2 Centre, const int* Starters, int Count);
+	SIMCORE_API int LayFirstEggs(FWorld& World, int Area, FVec2 Centre, const int* Starters, int Count);
 }

@@ -5,6 +5,11 @@
 	"Description": "",
 	"Modules": [
 		{
+			"Name": "SimCore",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "CreaturesLifeSimGame",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

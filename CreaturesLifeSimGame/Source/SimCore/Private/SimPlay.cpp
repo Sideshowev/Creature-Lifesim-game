@@ -131,6 +131,52 @@ void FPlaySession::PlaceHand()
 	bBlocked = !World.MoveHand(Pointer.Area, Pointer.Position);
 }
 
+FPlayPointer FPlaySession::PickAt(FVec2 Ground) const
+{
+	FPlayPointer Found;
+	for (int Area = 0; Area < World.GetAreaCount() && !Found.bOverWorld; ++Area)
+	{
+		const FAreaSetup& Setup = World.GetArea(Area).Setup;
+		if (std::fabs(Ground.X - Setup.Centre.X) <= Setup.HalfSize.X && std::fabs(Ground.Y - Setup.Centre.Y) <= Setup.HalfSize.Y)
+		{
+			Found.bOverWorld = true;
+			Found.Area = Area;
+			Found.Position = Ground;
+		}
+	}
+	if (!Found.bOverWorld)
+	{
+		return Found;
+	}
+
+	double Nearest = Rules.PickMetres;
+	for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+	{
+		const FWorldCreature& Body = World.GetCreatureAt(Index);
+		const double Away = Apart(Body.Position, Ground);
+		if (Away <= Nearest)
+		{
+			Nearest = Away;
+			Found.CreatureId = Body.Id;
+		}
+	}
+	if (Found.CreatureId != SimWorld::NoCreature)
+	{
+		return Found;
+	}
+	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+	{
+		const FWorldObject& Object = World.GetObjectAt(Index);
+		const double Away = Apart(Object.Position, Ground);
+		if (!Object.bRemoved && Object.Id != World.GetHand().CarryingId && Away <= Nearest)
+		{
+			Nearest = Away;
+			Found.ObjectId = Object.Id;
+		}
+	}
+	return Found;
+}
+
 void FPlaySession::MovePointer(const FPlayPointer& NewPointer)
 {
 	const FPlayPointer Before = Pointer;

@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "SimApi.h"
+
 #include <array>
 #include <cstdint>
 
@@ -156,7 +158,7 @@ struct FHeardResult
 
 struct FSaveFields;
 
-class FWordMemory
+class SIMCORE_API FWordMemory
 {
 public:
 	// Hears one word in one moment.
@@ -191,17 +193,17 @@ namespace SimWords
 {
 	// Turns typed text into a word: letters only, lower case, cut to length.
 	// False if nothing is left.
-	bool MakeWord(const char* Text, FWordText& Out);
+	SIMCORE_API bool MakeWord(const char* Text, FWordText& Out);
 
 	// Splits typed text into words at spaces and anything else that is not a
 	// letter. Returns how many words it found, at most Max.
-	int SplitWords(const char* Text, FWordText* Out, int Max);
+	SIMCORE_API int SplitWords(const char* Text, FWordText* Out, int Max);
 
 	// The same word, or one small typing slip apart: one letter wrong,
 	// missing or extra, or two neighbours swapped. Short words must match
 	// exactly, because one letter is too much of a short word.
-	bool SameWord(const FWordText& A, const FWordText& B);
-	bool SameExactly(const FWordText& A, const FWordText& B);
+	SIMCORE_API bool SameWord(const FWordText& A, const FWordText& B);
+	SIMCORE_API bool SameExactly(const FWordText& A, const FWordText& B);
 
-	int Length(const FWordText& Word);
+	SIMCORE_API int Length(const FWordText& Word);
 }

@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimCreatureGenes.h"
 #include "SimNumberGenes.h"
 #include "SimRandom.h"
@@ -85,7 +86,7 @@ namespace SimGenome
 	constexpr double MaxInstinctStrength = 0.75;
 }
 
-struct FGenome
+struct SIMCORE_API FGenome
 {
 	std::array<FGene, SimGenome::MaxGenes> Genes{};
 	int Count = 0;
@@ -123,44 +124,44 @@ namespace SimGenome
 {
 	// The numbers genes can set.
 	constexpr int NumberGeneCount = static_cast<int>(ENumberGene::Count);
-	const FNumberGeneInfo& InfoOf(ENumberGene Number);  // A blank info for a number that does not exist.
+	SIMCORE_API const FNumberGeneInfo& InfoOf(ENumberGene Number);  // A blank info for a number that does not exist.
 
-	FGene MakeNumberGene(ENumberGene Number, double Value, ELifeStage SwitchOn = ELifeStage::Baby, EGeneSex Sex = EGeneSex::Both);
-	FGene MakeInstinctGene(int Drive, int Kind, EAction Action, bool bGood, double Strength, ELifeStage SwitchOn = ELifeStage::Baby);
-	FGene MakeAttentionGene(EDrive Drive, EObjectKind Kind, double Strength, ELifeStage SwitchOn = ELifeStage::Baby);
+	SIMCORE_API FGene MakeNumberGene(ENumberGene Number, double Value, ELifeStage SwitchOn = ELifeStage::Baby, EGeneSex Sex = EGeneSex::Both);
+	SIMCORE_API FGene MakeInstinctGene(int Drive, int Kind, EAction Action, bool bGood, double Strength, ELifeStage SwitchOn = ELifeStage::Baby);
+	SIMCORE_API FGene MakeAttentionGene(EDrive Drive, EObjectKind Kind, double Strength, ELifeStage SwitchOn = ELifeStage::Baby);
 
 	// The starter genomes a new world offers (scope doc: several, so the first
 	// generation already varies). All have the same genes in the same order
 	// and differ only in their values, so any two can breed.
-	int StarterCount();
-	const char* StarterName(int Starter);
-	FGenome MakeStarter(int Starter);   // Starter 0 if the number is out of range.
+	SIMCORE_API int StarterCount();
+	SIMCORE_API const char* StarterName(int Starter);
+	SIMCORE_API FGenome MakeStarter(int Starter);   // Starter 0 if the number is out of range.
 
 	// Builds the creature's numbers for its sex at one stage of its life.
 	// A number with no gene keeps its default. Every value is brought inside
 	// its allowed range first, so a damaged genome still builds a healthy creature.
-	FCreatureGenes Express(const FGenome& Genome, ESex Sex, ELifeStage Stage);
+	SIMCORE_API FCreatureGenes Express(const FGenome& Genome, ESex Sex, ELifeStage Stage);
 
 	// Only the lessons that switch on exactly at this stage. Used when a
 	// creature grows into a new stage: the lessons it already has stay as it
 	// has since reshaped them.
-	FInstinctSet InstinctsSwitchingOnAt(const FGenome& Genome, ESex Sex, ELifeStage Stage);
+	SIMCORE_API FInstinctSet InstinctsSwitchingOnAt(const FGenome& Genome, ESex Sex, ELifeStage Stage);
 
 	// One number out of a built creature's genes. For tests and the inspection tools.
-	double NumberOf(const FCreatureGenes& Genes, ENumberGene Number);
+	SIMCORE_API double NumberOf(const FCreatureGenes& Genes, ENumberGene Number);
 
 	// One number as the genome sets it for this sex and stage. Returns the
 	// default if no gene sets it.
-	double ReadNumber(const FGenome& Genome, ENumberGene Number, ESex Sex, ELifeStage Stage);
+	SIMCORE_API double ReadNumber(const FGenome& Genome, ENumberGene Number, ESex Sex, ELifeStage Stage);
 
 	// A child's genome: runs of genes from the mother and then the father,
 	// each gene with a small chance of a small nudge. Random numbers come only
 	// from Random. If the parents' genomes differ in length, the child is as
 	// long as the longer one.
-	FGenome MakeChild(const FGenome& Mother, const FGenome& Father, FSimRandom& Random, const FMutationRules& Rules = FMutationRules());
+	SIMCORE_API FGenome MakeChild(const FGenome& Mother, const FGenome& Father, FSimRandom& Random, const FMutationRules& Rules = FMutationRules());
 
 	// Brings every value inside its allowed range. Returns how many it changed.
-	int Repair(FGenome& Genome);
+	SIMCORE_API int Repair(FGenome& Genome);
 
-	bool AreSame(const FGenome& A, const FGenome& B);
+	SIMCORE_API bool AreSame(const FGenome& A, const FGenome& B);
 }

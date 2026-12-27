@@ -1,9 +1,11 @@
 #pragma once
 
+#include "SimApi.h"
+
 #include <cstdint>
 
 // Turns real time into whole simulation steps of a fixed length.
-class FSimClock
+class SIMCORE_API FSimClock
 {
 public:
 	// Simulation steps in one second of play time.

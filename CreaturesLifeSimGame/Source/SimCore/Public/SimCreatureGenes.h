@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimBrain.h"
 #include "SimChemistry.h"
 #include "SimTypes.h"
@@ -167,7 +168,7 @@ struct FAttentionInstinct
 };
 
 // The lessons a creature is born knowing, or comes to know at a later stage of life.
-struct FInstinctSet
+struct SIMCORE_API FInstinctSet
 {
 	static constexpr int MaxAttentionPulls = 16;
 

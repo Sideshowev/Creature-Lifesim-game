@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimTypes.h"
 
 #include <array>
@@ -149,7 +150,7 @@ struct FBodyState
 
 struct FSaveFields;
 
-class FChemistry
+class SIMCORE_API FChemistry
 {
 public:
 	// A healthy, part-fed hatchling with default genes.

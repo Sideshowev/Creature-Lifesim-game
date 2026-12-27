@@ -48,7 +48,7 @@ New-Item -ItemType Directory -Path $outDir | Out-Null
 # /W4 /WX: every warning is an error.  /std:c++20: the standard Unreal 5.9 uses.
 $outSlash = $outDir.Replace('\', '/')
 $options = @(
-    '/nologo', '/std:c++20', '/W4', '/WX', '/EHsc', '/permissive-', '/utf-8', '/Od', '/Zi',
+    '/nologo', '/std:c++20', '/W4', '/WX', '/EHsc', '/permissive-', '/utf-8', '/O2', '/Zi',
     "/Fo`"$outSlash/`"",
     "/Fd`"$outSlash/SimCoreTests.pdb`"",
     "/Fe`"$outSlash/SimCoreTests.exe`"",

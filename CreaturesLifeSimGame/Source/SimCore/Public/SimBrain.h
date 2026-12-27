@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimRandom.h"
 #include "SimTypes.h"
 
@@ -149,7 +150,7 @@ struct FBrainCellView
 
 struct FSaveFields;
 
-class FBrain
+class SIMCORE_API FBrain
 {
 public:
 	FBrain();
@@ -258,5 +259,5 @@ namespace SimBrain
 {
 	// The nine instincts of a starter hatchling (scope doc, Step 6), and its
 	// born pull of attention toward food and fruit when hungry.
-	void AddStarterInstincts(FBrain& Brain);
+	SIMCORE_API void AddStarterInstincts(FBrain& Brain);
 }

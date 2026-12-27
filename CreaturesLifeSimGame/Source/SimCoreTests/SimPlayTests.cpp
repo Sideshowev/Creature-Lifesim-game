@@ -169,6 +169,26 @@ SIM_TEST(Play_AStillHandPoints)
 	SIM_CHECK(Room.World.GetHand().PointingAtObjectId == SimWorld::NoObject);
 }
 
+SIM_TEST(Play_FindsWhatIsUnderTheMouse)
+{
+	FPlayRoom Room;
+	FPlaySession Session(Room.World);
+	FPlayPointer Found = Session.PickAt(FVec2{0.3, 0.3});
+	SIM_CHECK(Found.bOverWorld && Found.Area == Room.Room);
+	SIM_CHECK(Found.CreatureId == Room.Wembit && Found.ObjectId == SimWorld::NoObject);
+	Found = Session.PickAt(FVec2{-5.2, 0.1});
+	SIM_CHECK(Found.ObjectId == Room.Toy && Found.CreatureId == SimWorld::NoCreature);
+	Found = Session.PickAt(FVec2{3.0, 3.0});
+	SIM_CHECK(Found.bOverWorld && Found.ObjectId == SimWorld::NoObject && Found.CreatureId == SimWorld::NoCreature);
+	SIM_CHECK(!Session.PickAt(FVec2{50.0, 0.0}).bOverWorld);
+
+	// With a toy in hand the mouse finds what is under the toy.
+	Session.MovePointer(Session.PickAt(FVec2{-5.0, 0.0}));
+	Session.Press();
+	SIM_CHECK(Room.World.GetHand().CarryingId == Room.Toy);
+	SIM_CHECK(Session.PickAt(FVec2{-5.0, 0.0}).ObjectId == SimWorld::NoObject);
+}
+
 SIM_TEST(Play_NothingCanBeDoneWhilePaused)
 {
 	FPlayRoom Room;

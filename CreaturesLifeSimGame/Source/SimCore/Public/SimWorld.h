@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimCreature.h"
 #include "SimGenome.h"
 #include "SimRandom.h"
@@ -55,7 +56,7 @@ namespace SimWorld
 	constexpr int NoType = -1;
 
 	// The smell an object of this kind gives off, or -1 if it has none.
-	int SmellOfKind(EObjectKind Kind);
+	SIMCORE_API int SmellOfKind(EObjectKind Kind);
 }
 
 // One area: a rectangle of flat ground.
@@ -497,7 +498,7 @@ struct FWorldRules
 
 struct FSaveFields;
 
-class FWorld
+class SIMCORE_API FWorld
 {
 public:
 	explicit FWorld(std::uint64_t InSeed = 0, const FWorldRules& InRules = FWorldRules());

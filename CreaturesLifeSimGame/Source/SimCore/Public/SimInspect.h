@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimWorld.h"
 
 #include <array>
@@ -130,43 +131,43 @@ struct FAreaView
 namespace SimInspect
 {
 	// Each returns false, and leaves Out alone, if there is no such creature or area.
-	bool ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Out);
-	bool ReadDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
-	bool ReadArea(const FWorld& World, int Area, FAreaView& Out);
+	SIMCORE_API bool ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Out);
+	SIMCORE_API bool ReadDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
+	SIMCORE_API bool ReadArea(const FWorld& World, int Area, FAreaView& Out);
 
 	// Every gene it has, in order. Returns how many were written, at most Max. 0 for a creature made without a genome.
-	int ReadGenome(const FWorld& World, int CreatureId, FGeneLine* Out, int Max);
+	SIMCORE_API int ReadGenome(const FWorld& World, int CreatureId, FGeneLine* Out, int Max);
 
 	// Its brain's situation cells. Returns how many were written, at most Max.
-	int ReadBrain(const FWorld& World, int CreatureId, FBrainCellView* Out, int Max);
+	SIMCORE_API int ReadBrain(const FWorld& World, int CreatureId, FBrainCellView* Out, int Max);
 
 	// A decision as one plain line, such as "Hunger 0.62, looking at Fruit:
 	// Eat (1.24), over Wander (0.31)". Returns its length, cut to fit Size.
-	int WriteDecision(const FDecisionLine& Line, char* Out, int Size);
+	SIMCORE_API int WriteDecision(const FDecisionLine& Line, char* Out, int Size);
 
 	// Its words, the best known first. Returns how many were written, at most Max.
-	int ReadWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);
+	SIMCORE_API int ReadWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);
 
 	// One chemical of one creature, for the chemistry graph. -1 if there is no such creature.
-	double ReadChemical(const FWorld& World, int CreatureId, EChemical Chemical);
+	SIMCORE_API double ReadChemical(const FWorld& World, int CreatureId, EChemical Chemical);
 
 	// The caretaker's view: what the kit found so far lets the caretaker see.
-	bool ReadCaretakerCard(const FWorld& World, int CreatureId, FCaretakerCard& Out);
+	SIMCORE_API bool ReadCaretakerCard(const FWorld& World, int CreatureId, FCaretakerCard& Out);
 
 	// The words the caretaker has heard it say, in the order it learned
 	// them. Needs no tool. Returns how many were written, at most Max.
-	int ReadWordsHeard(const FWorld& World, int CreatureId, FWordText* Out, int Max);
+	SIMCORE_API int ReadWordsHeard(const FWorld& World, int CreatureId, FWordText* Out, int Max);
 
 	// The same readings as above, for the caretaker. Each needs its tool:
 	// the word log, the brain scanner, the chem scanner. Without it they
 	// return -1, false and -1.
-	int ReadCaretakerWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);
-	bool ReadCaretakerDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
-	double ReadCaretakerChemical(const FWorld& World, int CreatureId, EChemical Chemical);
+	SIMCORE_API int ReadCaretakerWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);
+	SIMCORE_API bool ReadCaretakerDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
+	SIMCORE_API double ReadCaretakerChemical(const FWorld& World, int CreatureId, EChemical Chemical);
 
-	const char* NameOf(ETool Tool);
-	const char* NameOf(EWorldEvent Event);
-	const char* NameOf(ECauseOfDeath Cause);
-	const char* NameOf(ELifeStage Stage);
-	const char* NameOf(EWordMeaning Meaning);
+	SIMCORE_API const char* NameOf(ETool Tool);
+	SIMCORE_API const char* NameOf(EWorldEvent Event);
+	SIMCORE_API const char* NameOf(ECauseOfDeath Cause);
+	SIMCORE_API const char* NameOf(ELifeStage Stage);
+	SIMCORE_API const char* NameOf(EWordMeaning Meaning);
 }

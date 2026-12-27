@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "SimApi.h"
+
 #include <cstdint>
 
 // Everything needed to save a generator and carry on from the same place.
@@ -19,7 +21,7 @@ struct FSimRandomState
 
 struct FSaveFields;
 
-class FSimRandom
+class SIMCORE_API FSimRandom
 {
 public:
 	// Stream picks one of many independent sequences for the same seed. Give

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "SimApi.h"
+
 #include <cstdint>
 
 // What a creature can notice. It attends to a kind of object, not to one object.
@@ -108,8 +110,8 @@ namespace SimTypes
 
 	// Our own labels, for logs and the inspection tools. These are not the words
 	// a creature learns: the player can teach any word for each of them.
-	const char* NameOf(EObjectKind Kind);
-	const char* NameOf(EAction Action);
-	const char* NameOf(EDrive Drive);
-	const char* NameOf(EChemical Chemical);
+	SIMCORE_API const char* NameOf(EObjectKind Kind);
+	SIMCORE_API const char* NameOf(EAction Action);
+	SIMCORE_API const char* NameOf(EDrive Drive);
+	SIMCORE_API const char* NameOf(EChemical Chemical);
 }

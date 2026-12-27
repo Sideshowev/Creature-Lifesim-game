@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimBrain.h"
 #include "SimChemistry.h"
 #include "SimCreatureGenes.h"
@@ -51,7 +52,7 @@ struct FCreatureSenses
 
 struct FSaveFields;
 
-class FCreature
+class SIMCORE_API FCreature
 {
 public:
 	// A creature with fixed numbers and no genome. It does not grow or grow

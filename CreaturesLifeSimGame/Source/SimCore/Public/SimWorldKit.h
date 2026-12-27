@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "SimApi.h"
 #include "SimWorld.h"
 
 #include <array>
@@ -27,7 +28,7 @@ namespace SimWorldKit
 	};
 
 	// Adds the standard object types to a world and says which is which.
-	FStandardTypes AddStandardTypes(FWorld& World);
+	SIMCORE_API FStandardTypes AddStandardTypes(FWorld& World);
 
 	struct FTestValley
 	{
@@ -40,13 +41,13 @@ namespace SimWorldKit
 
 	// Builds the test valley in an empty world. Its nine plants feed about
 	// ten creatures.
-	FTestValley BuildTestValley(FWorld& World);
+	SIMCORE_API FTestValley BuildTestValley(FWorld& World);
 
 	// Makes the test valley richer: this many more fruit plants, spread over
 	// the Terraces and the Tangle, and a bed for every six. Each plant feeds
 	// about one more creature. With eighteen more, the valley feeds about
 	// thirty, the number the design aims to run.
-	void PlantMore(FWorld& World, const FTestValley& Valley, int Plants);
+	SIMCORE_API void PlantMore(FWorld& World, const FTestValley& Valley, int Plants);
 
 	// The caretaker's tools as things in the world (scope doc, Step 10).
 	struct FToolTypes
@@ -63,7 +64,7 @@ namespace SimWorldKit
 		int Gate = SimWorld::NoType;
 	};
 
-	FToolTypes AddToolTypes(FWorld& World);
+	SIMCORE_API FToolTypes AddToolTypes(FWorld& World);
 
 	struct FPlacedTools
 	{
@@ -77,7 +78,7 @@ namespace SimWorldKit
 	// the family log on the Terraces, the beacon in the Works, the chem
 	// scanner in the Tangle, and the brain scanner inside its case at the far
 	// end of the Tangle.
-	FPlacedTools PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
+	SIMCORE_API FPlacedTools PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
 
 	struct FHall
 	{
@@ -89,5 +90,5 @@ namespace SimWorldKit
 	// Adds a sealed hall to the test valley, behind an old gate in the north
 	// wall of the Terraces. It is dim and empty: what lies in it is for
 	// whoever adds it to choose.
-	FHall AddHall(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
+	SIMCORE_API FHall AddHall(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
 }
