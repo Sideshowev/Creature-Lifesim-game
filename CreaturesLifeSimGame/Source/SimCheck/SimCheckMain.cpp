@@ -1,8 +1,8 @@
 // SimCheck: runs the simulation with nothing on screen, far faster than play,
 // and checks that creatures live and learn well (scope doc, Step 11).
 //
-// It runs the design's thirteen checks, one more on requests and one on
-// gates. Where a check needs teaching, a test caretaker stands in for the
+// It runs the design's thirteen checks, one more on requests, one on gates
+// and one on a new game. Where a check needs teaching, a test caretaker stands in for the
 // hand and follows a fixed routine. The same seed gives the same run, so a
 // change can be compared fairly. Every world run writes out its world graphs
 // and its event log.
@@ -15,8 +15,8 @@
 //   --full      Longer runs and more seeds. Takes a good while.
 //   --out       Where the graphs and logs go. Default: check-output
 //   --only      Run one check: alone, reward, punishment, word, request,
-//               forgetting, sleep, breeding, gate, population, variety,
-//               individuals or speed.
+//               forgetting, sleep, breeding, gate, newgame, population,
+//               variety, individuals or speed.
 //               "alone" also gives "learning alone" and "a lifetime".
 //   --seed      The starting chance. Default: 1
 //   --no-files  Write nothing to disk.
@@ -29,6 +29,7 @@
 
 #include "SimClock.h"
 #include "SimInspect.h"
+#include "SimPlay.h"
 #include "SimRunWriter.h"
 #include "SimWatch.h"
 #include "SimWorldKit.h"
@@ -1448,6 +1449,64 @@ namespace
 		Results.push_back(Check);
 	}
 
+	// ---- A new game -----------------------------------------------------------
+	//
+	// Scope doc, Step 6: a new world starts with the player choosing starter
+	// genomes for the first eggs. A player who only watches must still get a
+	// valley that lives. This runs through the play session, as the game does.
+
+	void CheckNewGame(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "A new game";
+		Check.PassesWhen = "Six starter eggs with nobody helping all hatch, grow up and have young of their own.";
+		constexpr int Eggs = 6;
+		constexpr int Starters[Eggs] = {0, 1, 2, 3, 4, 0};
+		constexpr double YoungAtHours = 70.0;   // Dying before this is dying early. Old age comes at about eighty.
+		const int Games = Options.bFull ? 4 : 1;
+		const int HoursToRun = Options.bFull ? 100 : 40;   // A lifetime and a quarter, or half of one.
+		int Passed = 0;
+		int AllLostEarly = 0;
+		for (int Game = 0; Game < Games; ++Game)
+		{
+			FWorld World(Options.Seed + 900 + static_cast<std::uint64_t>(Game), CheckRules());
+			const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+			SimWorldKit::PlantMore(World, Valley, 9);
+			SimPlay::LayFirstEggs(World, Valley.Cradle, World.GetArea(Valley.Cradle).Setup.Centre, Starters, Eggs);
+			FPlaySession Session(World);
+			FRunWriter Writer(Options, Text("new-game-%d", Game + 1));
+			double FirstEggHours = -1.0;
+			while (World.GetStepCount() < HoursToRun * StepsPerHour && World.GetLivingCreatureCount() + World.GetEggCount() > 0)
+			{
+				Session.Advance(1.0 / StepsPerSecond);
+				Writer.Tick(World);
+				if (FirstEggHours < 0.0 && World.GetRecordCount() >= Eggs && World.GetEggCount() > 0)
+				{
+					FirstEggHours = Hours(World);
+				}
+			}
+			Writer.Finish(World);
+
+			int LostEarly = 0;
+			int Grandchildren = 0;
+			for (int At = 0; At < World.GetRecordCount(); ++At)
+			{
+				const FLifeRecord& Record = World.GetRecordAt(At);
+				LostEarly += At < Eggs && Record.bDead && Record.AgeHours < YoungAtHours ? 1 : 0;
+				Grandchildren += Record.MotherId >= Eggs || Record.FatherId >= Eggs ? 1 : 0;
+			}
+			const int Born = World.GetRecordCount() - Eggs;
+			const int Living = World.GetLivingCreatureCount();
+			const bool bOk = Born >= 1 && Living >= 4 && (!Options.bFull || Grandchildren >= 1);
+			Passed += bOk ? 1 : 0;
+			AllLostEarly += LostEarly;
+			Check.Lines.push_back(Text("game %d %s: the first egg of their own came after %.1f hours. After %d hours %d are living. %d have hatched, %d of them grandchildren. %d of the first six died before the age of 70 hours",
+				Game + 1, bOk ? "ok " : "NOT", FirstEggHours, static_cast<int>(Hours(World) + 0.5), Living, std::max(0, Born), Grandchildren, LostEarly));
+		}
+		Check.bPass = Passed == Games && AllLostEarly <= Games / 4;
+		Results.push_back(Check);
+	}
+
 	void CheckPopulation(const FOptions& Options, std::vector<FCheckResult>& Results)
 	{
 		FCheckResult Check;
@@ -1898,6 +1957,7 @@ int main(int ArgCount, char** Args)
 		{"sleep", CheckSleep},
 		{"breeding", CheckBreeding},
 		{"gate", CheckGate},
+		{"newgame", CheckNewGame},
 		{"population", CheckPopulation},
 		{"variety", CheckVariety},
 		{"individuals", CheckIndividuals},
