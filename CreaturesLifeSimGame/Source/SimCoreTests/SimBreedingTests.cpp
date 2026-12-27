@@ -156,19 +156,94 @@ SIM_TEST(Breeding_AMotherCarriesLaysAndRests)
 	SIM_CHECK(SimGenome::AreSame(Child, Mother.GetGenome()) == false);
 	SIM_CHECK(SimGenome::AreSame(Child, Father.GetGenome()) == false);
 
-	// Then she rests for about ten hours, and feels no urge.
+	// Then she rests, and feels no urge. She has ten hours of rest to get
+	// through. Kept as well fed as this, it runs down at 1.7 times the clock.
 	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - 36000.0) < 1.0);
 	Live(Mother, 3600.0);
-	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - 32400.0) < 1.0);
+	SIM_CHECK(std::fabs(Mother.GetRestSecondsLeft() - (36000.0 - 1.7 * 3600.0)) < 2.0);
 	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) == 0.0);
 	SIM_CHECK(Mother.Conceive(Father.GetGenome()) == false);
 
 	// When the rest is over the urge comes back, and she can conceive again.
-	Live(Mother, 32400.0 + 1800.0);
+	Live(Mother, (36000.0 - 1.7 * 3600.0) / 1.7 + 1800.0);
 	SIM_CHECK(Mother.GetRestSecondsLeft() == 0.0);
 	SIM_CHECK(Mother.GetChemistry().GetDrive(EDrive::UrgeToMate) > 0.5);
 	SIM_CHECK(Mother.IsReadyToMate());
 	SIM_CHECK(Mother.Conceive(Father.GetGenome()));
+}
+
+SIM_TEST(Breeding_AMotherRecoversOnlyWhileSheIsWellFed)
+{
+	// Lets her live with her energy held near a level.
+	const auto LiveAt = [](FCreature& Creature, double Seconds, double Energy)
+	{
+		const int Steps = static_cast<int>(Seconds * StepsPerSecond);
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			if (Step % StepsPerMinute == 0)
+			{
+				Creature.GetChemistry().Set(EChemical::Energy, Energy);
+				Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+			}
+			Creature.Step(FCreatureSenses());
+		}
+	};
+	const auto JustLaid = []()
+	{
+		FCreature Mother = Adult(0, ESex::Female, 1);
+		const FCreature Father = Adult(1, ESex::Male, 2);
+		Mother.Conceive(Father.GetGenome());
+		Live(Mother, 7201.0);
+		FGenome Child;
+		ESex ChildSex = ESex::Female;
+		Mother.LayEgg(Child, ChildSex);
+		return Mother;
+	};
+	const FCreature Father = Adult(1, ESex::Male, 2);
+
+	// Fed, but never well fed: after ten hours her rest has not begun to run down.
+	FCreature Hungry = JustLaid();
+	SIM_CHECK(std::fabs(Hungry.GetRestSecondsLeft() - 36000.0) < 1.0);
+	LiveAt(Hungry, 36000.0, 0.7);
+	SIM_CHECK(std::fabs(Hungry.GetRestSecondsLeft() - 36000.0) < 1.0);
+	SIM_CHECK(Hungry.Conceive(Father.GetGenome()) == false);
+
+	// However she fares, it ends after three and a half times as long.
+	LiveAt(Hungry, 2.4 * 36000.0, 0.7);
+	SIM_CHECK(Hungry.GetRestSecondsLeft() > 0.0);
+	LiveAt(Hungry, 0.1 * 36000.0 + 60.0, 0.7);
+	SIM_CHECK(Hungry.GetRestSecondsLeft() == 0.0);
+	LiveAt(Hungry, 1800.0, 0.7);
+	SIM_CHECK(Hungry.IsReadyToMate() && Hungry.Conceive(Father.GetGenome()));
+
+	// Well fed three quarters of the time, as in a valley with food to
+	// spare, her rest takes about its ten hours.
+	FCreature Usual = JustLaid();
+	for (int Hour = 0; Hour < 9; ++Hour)
+	{
+		LiveAt(Usual, 2700.0, 1.0);
+		LiveAt(Usual, 900.0, 0.7);
+	}
+	SIM_CHECK(Usual.GetRestSecondsLeft() > 1800.0 && Usual.GetRestSecondsLeft() < 5400.0);
+	LiveAt(Usual, 2700.0, 1.0);
+	LiveAt(Usual, 900.0, 0.7);
+	LiveAt(Usual, 900.0, 1.0);
+	SIM_CHECK(Usual.GetRestSecondsLeft() == 0.0);
+
+	// Well fed only half the time, it takes more than three times as long: about thirty-three hours.
+	FCreature Crowded = JustLaid();
+	for (int Hour = 0; Hour < 30; ++Hour)
+	{
+		LiveAt(Crowded, 1800.0, 1.0);
+		LiveAt(Crowded, 1800.0, 0.7);
+	}
+	SIM_CHECK(Crowded.GetRestSecondsLeft() > 1800.0 && Crowded.GetRestSecondsLeft() < 5400.0);
+	for (int Hour = 0; Hour < 4; ++Hour)
+	{
+		LiveAt(Crowded, 1800.0, 1.0);
+		LiveAt(Crowded, 1800.0, 0.7);
+	}
+	SIM_CHECK(Crowded.GetRestSecondsLeft() == 0.0);
 }
 
 SIM_TEST(Breeding_CarryingAnEggUsesMoreEnergy)

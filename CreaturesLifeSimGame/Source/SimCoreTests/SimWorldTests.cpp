@@ -568,3 +568,22 @@ SIM_TEST(World_HungerPangsBreakAHabitThatKeepsACreatureFromEating)
 	SIM_CHECK(BitesInTwentyMinutes(false) == 0);
 	SIM_CHECK(BitesInTwentyMinutes(true) >= 3);
 }
+
+SIM_TEST(World_ARicherValleyHasMorePlantsInsideItsAreas)
+{
+	FWorld World(91);
+	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+	const int PlantsBefore = World.CountObjectsOfKind(EObjectKind::Plant);
+	const int BedsBefore = World.CountObjectsOfKind(EObjectKind::Bed);
+	SimWorldKit::PlantMore(World, Valley, 18);
+	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Plant) == PlantsBefore + 18);
+	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Bed) == BedsBefore + 3);
+	// Every new thing stands inside the area it was put in, and none in the Cradle or the Works.
+	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+	{
+		const FWorldObject& Object = World.GetObjectAt(Index);
+		const FAreaSetup& Area = World.GetArea(Object.Area).Setup;
+		SIM_CHECK(std::fabs(Object.Position.X - Area.Centre.X) <= Area.HalfSize.X);
+		SIM_CHECK(std::fabs(Object.Position.Y - Area.Centre.Y) <= Area.HalfSize.Y);
+	}
+}

@@ -79,6 +79,19 @@ struct FBreedingGenes
 	double MateUrgeNeeded = 0.5;               // The urge to mate must be at least this for a creature to be ready.
 	double CarryEggSeconds = 7200.0;           // A mother carries her egg for a couple of hours of play.
 	double RestAfterLayingSeconds = 36000.0;   // After laying she cannot conceive again for about ten hours of play.
+
+	// A mother recovers only while she is well fed (scope doc, Step 9: "a
+	// crowded world breeds more slowly long before anyone starves"). While
+	// her energy is at least RecoverNeedsEnergy her rest runs down faster
+	// than the clock, and while it is not, some of it comes back. In a
+	// valley with food to spare she is that well fed three quarters of the
+	// time, and her rest takes its ten hours. However she fares, she can
+	// conceive again after RestAtMostTimes that long, so a crowded world
+	// still has a few young and does not lose a whole generation.
+	double RecoverNeedsEnergy = 0.9;
+	double RecoverWhenFed = 1.7;               // Seconds of rest that pass in each second she is that well fed.
+	double RecoverLostWhenNot = 1.1;           // Seconds of rest that come back in each second she is not.
+	double RestAtMostTimes = 3.5;
 	double EggHatchSeconds = 3600.0;           // Read from the child's own genes: how long its egg takes to hatch.
 };
 

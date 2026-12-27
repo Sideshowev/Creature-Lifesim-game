@@ -36,6 +36,13 @@ namespace SimWorldKit
 		int Tangle = SimWorld::NoArea;     // East of the Terraces. Has the one hazard.
 	};
 
-	// Builds the test valley in an empty world.
+	// Builds the test valley in an empty world. Its nine plants feed about
+	// ten creatures.
 	FTestValley BuildTestValley(FWorld& World);
+
+	// Makes the test valley richer: this many more fruit plants, spread over
+	// the Terraces and the Tangle, and a bed for every six. Each plant feeds
+	// about one more creature. With eighteen more, the valley feeds about
+	// thirty, the number the design aims to run.
+	void PlantMore(FWorld& World, const FTestValley& Valley, int Plants);
 }

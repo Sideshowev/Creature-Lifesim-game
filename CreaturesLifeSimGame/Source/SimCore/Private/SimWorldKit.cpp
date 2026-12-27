@@ -149,3 +149,23 @@ SimWorldKit::FTestValley SimWorldKit::BuildTestValley(FWorld& World)
 
 	return Valley;
 }
+
+void SimWorldKit::PlantMore(FWorld& World, const FTestValley& Valley, int Plants)
+{
+	for (int Plant = 0; Plant < Plants; ++Plant)
+	{
+		// Two in three go to the Terraces, at places that do not line up.
+		const int Area = Plant % 3 == 0 ? Valley.Tangle : Valley.Terraces;
+		const FVec2 Centre = World.GetArea(Area).Setup.Centre;
+		const FVec2 Half = World.GetArea(Area).Setup.HalfSize;
+		const double AcrossShare = static_cast<double>(Plant * 37 % 17) / 17.0;
+		const double UpShare = static_cast<double>(Plant * 53 % 13) / 13.0;
+		World.AddObject(Valley.Types.FruitPlant, Area, FVec2{
+			Centre.X - Half.X + 1.0 + AcrossShare * (2.0 * Half.X - 2.0),
+			Centre.Y - Half.Y + 1.0 + UpShare * (2.0 * Half.Y - 2.0)});
+		if (Plant % 6 == 0)
+		{
+			World.AddObject(Valley.Types.Bed, Area, FVec2{Centre.X + static_cast<double>(Plant % 5) - 2.0, Centre.Y + static_cast<double>(Plant % 3) - 1.0});
+		}
+	}
+}

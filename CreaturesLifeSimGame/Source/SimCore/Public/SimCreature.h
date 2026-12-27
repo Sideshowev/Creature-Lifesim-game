@@ -197,4 +197,5 @@ private:
 	ESex EggSex = ESex::Female;
 	double CarrySecondsLeft = 0.0;
 	double RestSecondsLeft = 0.0;
+	double RestLongestSecondsLeft = 0.0;       // However she fares, her rest ends when this runs out.
 };

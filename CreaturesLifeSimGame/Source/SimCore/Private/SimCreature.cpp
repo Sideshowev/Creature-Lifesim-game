@@ -121,7 +121,15 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	}
 	if (RestSecondsLeft > 0.0)
 	{
-		RestSecondsLeft -= FSimClock::StepSeconds;
+		const FBreedingGenes& Breeding = Genes.Breeding;
+		const bool bWellFed = Chemistry.Get(EChemical::Energy) >= Breeding.RecoverNeedsEnergy;
+		RestSecondsLeft += FSimClock::StepSeconds * (bWellFed ? -Breeding.RecoverWhenFed : Breeding.RecoverLostWhenNot);
+		RestSecondsLeft = RestSecondsLeft > Breeding.RestAfterLayingSeconds ? Breeding.RestAfterLayingSeconds : RestSecondsLeft;
+		RestLongestSecondsLeft -= FSimClock::StepSeconds;
+		if (RestLongestSecondsLeft <= 0.0)
+		{
+			RestSecondsLeft = 0.0;
+		}
 	}
 
 	const EAction Action = Brain.GetOutput().Action;
@@ -426,6 +434,7 @@ bool FCreature::LayEgg(FGenome& OutChild, ESex& OutSex)
 	bCarryingEgg = false;
 	CarrySecondsLeft = 0.0;
 	RestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds;
+	RestLongestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds * Genes.Breeding.RestAtMostTimes;
 	return true;
 }
 
