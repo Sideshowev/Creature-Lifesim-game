@@ -555,7 +555,8 @@ SIM_TEST(Chem_DarknessMakesACreatureSleepier)
 SIM_TEST(Chem_GoingVeryHungryComesInPangs)
 {
 	// Counts the pangs: each one is a sudden rise in punishment.
-	const auto CountPangs = [](double Hunger, bool bSleeping, double* OutSharpest)
+	// AfterFoodOneStepIn: 0 for never, 1 for always, 2 for every other step.
+	const auto CountPangs = [](double Hunger, bool bSleeping, double* OutSharpest, int AfterFoodOneStepIn = 0)
 	{
 		FChemistry Chemistry;
 		FBodyState Body;
@@ -564,6 +565,7 @@ SIM_TEST(Chem_GoingVeryHungryComesInPangs)
 		double Sharpest = 0.0;
 		for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
 		{
+			Body.bAfterFood = AfterFoodOneStepIn > 0 && Step % AfterFoodOneStepIn == 0;
 			// Held at one level of hunger, with no pain to add punishment of its own.
 			Chemistry.Set(EChemical::Hunger, Hunger);
 			Chemistry.Set(EChemical::Pain, 0.0);
@@ -597,4 +599,8 @@ SIM_TEST(Chem_GoingVeryHungryComesInPangs)
 	SIM_CHECK(CountPangs(0.75, false, nullptr) == 0);
 	// Asleep: none.
 	SIM_CHECK(CountPangs(1.0, true, nullptr) == 0);
+	// Going after food all the while: none. Half the while: half as many.
+	SIM_CHECK(CountPangs(1.0, false, nullptr, 1) == 0);
+	const int HalfTheTime = CountPangs(1.0, false, nullptr, 2);
+	SIM_CHECK(HalfTheTime == 5 || HalfTheTime == 6);
 }

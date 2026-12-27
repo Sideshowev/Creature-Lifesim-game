@@ -70,12 +70,17 @@ struct FChemistryGenes
 	double UrgeMinEnergy = 0.5;
 
 	// Going very hungry is unpleasant in itself. While awake and this hungry
-	// or more, a creature feels a pang every few seconds, sharper the
-	// hungrier it is. Each pang is a small punishment, so whatever it keeps
-	// doing instead of eating, it learns to do less. Without this a habit
-	// picked up by accident could outrank eating for hours, because nothing
-	// ever told the creature that the habit was the trouble. A creature in a
-	// world with enough food never gets this hungry.
+	// or more, a creature feels a pang for every few seconds it spends on
+	// anything but getting food, sharper the hungrier it is. Each pang is a
+	// small punishment, so whatever it keeps doing instead of eating, it
+	// learns to do less. Without this a habit picked up by accident could
+	// outrank eating for hours, because nothing ever told the creature that
+	// the habit was the trouble. A creature in a world with enough food
+	// never gets this hungry.
+	//
+	// Time spent after food brings no pang (FBodyState::bAfterFood). Without
+	// that, a creature in a valley short of food was punished for looking as
+	// much as for anything else, and learned that nothing was worth doing.
 	double HungerPangFrom = 0.8;
 	double HungerPangEverySeconds = 5.0;
 	double HungerPangPunishment = 0.05;           // At full hunger. The same as an act that fails. A slap is 0.6.
@@ -117,6 +122,10 @@ struct FBodyState
 	bool bMoving = false;
 	bool bOnBed = false;
 	bool bAdult = false;                          // An adult that is not yet old.
+
+	// It is going for food it can see or smell, or wandering in search with
+	// none to see or smell. Hunger pangs do not come for time spent so.
+	bool bAfterFood = false;
 
 	// 0 until old age starts, then rising to 1 at the end of a full life.
 	double OldAge = 0.0;

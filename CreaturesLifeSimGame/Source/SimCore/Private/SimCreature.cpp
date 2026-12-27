@@ -177,6 +177,15 @@ void FCreature::Step(const FCreatureSenses& Senses)
 		? Senses.bWalked
 		: (Action == EAction::Come || Action == EAction::Run || Action == EAction::Wander));
 	Body.bOnBed = Senses.bOnBed;
+	{
+		const double Fruit = Senses.Nearness[static_cast<std::size_t>(EObjectKind::Fruit)];
+		const double Food = Senses.Nearness[static_cast<std::size_t>(EObjectKind::Food)];
+		const int Focus = Brain.GetOutput().FocusKind;
+		const bool bFocusIsFood = (Focus == static_cast<int>(EObjectKind::Fruit) && Fruit > 0.0)
+			|| (Focus == static_cast<int>(EObjectKind::Food) && Food > 0.0);
+		const bool bNoFoodAbout = !(Fruit > 0.0) && !(Food > 0.0);
+		Body.bAfterFood = !bSleeping && ((Action == EAction::Eat && bFocusIsFood) || (Action == EAction::Wander && bNoFoodAbout));
+	}
 	Body.bAdult = bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
 	Body.OldAge = OldAge;
 	Body.bCarryingEgg = bCarryingEgg;

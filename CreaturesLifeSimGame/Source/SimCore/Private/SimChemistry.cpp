@@ -314,7 +314,7 @@ void FChemistry::Step(const FBodyState& Body)
 	if (!Body.bSleeping && Genes.HungerPangFrom < 1.0 && HungerNow > Genes.HungerPangFrom)
 	{
 		// In pangs, not a steady ache: the brain learns from punishment arriving.
-		SecondsSincePang += Dt;
+		SecondsSincePang += Body.bAfterFood ? 0.0 : Dt;
 		if (SecondsSincePang >= Genes.HungerPangEverySeconds)
 		{
 			SecondsSincePang = 0.0;

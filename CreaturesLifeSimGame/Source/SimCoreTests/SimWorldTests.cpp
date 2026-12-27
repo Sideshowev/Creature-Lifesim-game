@@ -647,3 +647,69 @@ SIM_TEST(World_AWeakCreatureWalksSlowlyAndStopsForBreath)
 	SIM_CHECK(Dying.Stops >= 6 && Dying.Stops <= 7);
 	SIM_CHECK(Dying.Metres > Well.Metres * 0.45 && Dying.Metres < Well.Metres * 0.50);
 }
+
+SIM_TEST(World_NoHungerPangsWhileItIsGoingAfterFood)
+{
+	// A starving creature that does one thing for eight seconds. Its pangs
+	// come every second, so that eight seconds show them. Counts the pangs.
+	const auto Pangs = [](int Kind, EAction Action, bool bFruitInTheRoom)
+	{
+		FWorld World(94);
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		if (Kind == static_cast<int>(EObjectKind::Toy))
+		{
+			World.AddObject(Types.Toy, Room, FVec2{-5.0, 0.0});   // Four metres ahead.
+		}
+		if (bFruitInTheRoom)
+		{
+			World.AddObject(Types.Fruit, Room, FVec2{2.0, 0.5});   // Eleven metres ahead, in view.
+		}
+		FCreatureGenes Genes;
+		FInstinct Instinct;
+		Instinct.Drive = static_cast<int>(EDrive::Hunger);
+		Instinct.Kind = Kind;
+		Instinct.Action = Action;
+		Instinct.Strength = 0.75;
+		Genes.Instincts.Add(Instinct);
+		Genes.Brain.ExploreBase = 0.0;
+		Genes.Brain.ExploreWhenBored = 0.0;
+		Genes.Brain.ExploreWhenYoung = 0.0;
+		Genes.Chemistry.HungerPangEverySeconds = 1.0;
+		const int Id = World.AddCreature(FCreature(Genes, 99, 1), Room, FVec2{-9.0, 0.0});
+		World.FindCreature(Id)->Facing = 0.0;
+		int Count = 0;
+		int StepsDoingIt = 0;
+		for (int Step = 0; Step < 8 * StepsPerSecond; ++Step)
+		{
+			ChemistryOf(World, Id).Set(EChemical::Hunger, 1.0);
+			ChemistryOf(World, Id).Set(EChemical::Energy, 0.5);
+			ChemistryOf(World, Id).Set(EChemical::Pain, 0.0);
+			ChemistryOf(World, Id).Set(EChemical::Fear, 0.0);
+			const double Before = ChemistryOf(World, Id).Get(EChemical::Punishment);
+			World.Step();
+			Count += ChemistryOf(World, Id).Get(EChemical::Punishment) - Before > 0.001 ? 1 : 0;
+			StepsDoingIt += World.FindCreature(Id)->Creature.GetAction() == Action ? 1 : 0;
+		}
+		SIM_CHECK(StepsDoingIt > 7 * StepsPerSecond);
+		return Count;
+	};
+	const int Toy = static_cast<int>(EObjectKind::Toy);
+	const int Fruit = static_cast<int>(EObjectKind::Fruit);
+
+	// Going up to a toy while it starves: a pang every second.
+	const int Idling = Pangs(Toy, EAction::Come, false);
+	SIM_CHECK(Idling == 7 || Idling == 8);
+
+	// Wandering in search, with no food to see or smell: none.
+	SIM_CHECK(Pangs(SimBrain::AnyKind, EAction::Wander, false) == 0);
+
+	// Wandering off while there is fruit in plain view: pangs again.
+	SIM_CHECK(Pangs(SimBrain::AnyKind, EAction::Wander, true) >= 5);
+
+	// On its way to the fruit to eat it: none.
+	SIM_CHECK(Pangs(Fruit, EAction::Eat, true) == 0);
+
+	// Trying to eat the toy is not going after food.
+	SIM_CHECK(Pangs(Toy, EAction::Eat, false) >= 7);
+}
