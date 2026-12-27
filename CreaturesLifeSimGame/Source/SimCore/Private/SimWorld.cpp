@@ -38,6 +38,7 @@ namespace
 		return std::sqrt(Dx * Dx + Dy * Dy);
 	}
 
+	// Brings an angle into the range from -Pi to Pi.
 	double WrapAngle(double Angle)
 	{
 		return std::remainder(Angle, 2.0 * Pi);
@@ -94,7 +95,7 @@ namespace
 		return Genes.Body.WalkSpeed * (1.0 - Genes.Reactions.WeakWalkSlowdown * Body.Creature.GetWeakness());
 	}
 
-	// Brings an angle into the range from -Pi to Pi.
+	// How many simulation steps this much time is.
 	int StepsFor(double Seconds)
 	{
 		const double Steps = Seconds * FSimClock::StepsPerSecond;

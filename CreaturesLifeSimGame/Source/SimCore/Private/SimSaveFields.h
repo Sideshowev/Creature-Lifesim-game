@@ -9,6 +9,10 @@
 // Never take a field out of a list, and never move one. If a field is no
 // longer used, leave a spare of the same type in its place.
 //
+// If the new field is an index, a kind or a count, also check it in the
+// Finish functions, so that an altered save cannot send the game outside a
+// list. Numbers and enums have their own limits, checked for every field.
+//
 // The sizes are only checked where they are known, on 64-bit Linux with g++
 // or clang++. The check is what catches a field that was never listed.
 
@@ -326,13 +330,94 @@ struct FSaveFields
 			V.Events, V.NextEventSerial, V.HourSamples, V.ThisHour, V.SecondsThisHour);
 	}
 
-	// Called once a structure has been read. Checks the counts that say how
-	// much of a list is in use, and works out what was left out of the save.
-	// False if the structure makes no sense.
+	// How many values each saved enum has. Reading refuses any other value.
+	// An enum that is not here does not compile.
+	static constexpr int CountOf(EObjectKind) { return SimTypes::ObjectKindCount; }
+	static constexpr int CountOf(EAction) { return SimTypes::ActionCount; }
+	static constexpr int CountOf(EDrive) { return SimTypes::DriveCount; }
+	static constexpr int CountOf(ESex) { return 2; }
+	static constexpr int CountOf(ELifeStage) { return static_cast<int>(ELifeStage::Count); }
+	static constexpr int CountOf(EGeneType) { return static_cast<int>(EGeneType::Attention) + 1; }
+	static constexpr int CountOf(EGeneSex) { return static_cast<int>(EGeneSex::MaleOnly) + 1; }
+	static constexpr int CountOf(EWordMeaning) { return static_cast<int>(EWordMeaning::OwnName) + 1; }
+	static constexpr int CountOf(ETool) { return SimWorld::ToolCount; }
+	static constexpr int CountOf(ECauseOfDeath) { return static_cast<int>(ECauseOfDeath::OldAge) + 1; }
+	static constexpr int CountOf(EWorldEvent) { return static_cast<int>(EWorldEvent::GateOpened) + 1; }
+
+	// A place in a list of Count things, or -1 for none.
+	static bool IsPlaceOrNone(int Value, int Count)
+	{
+		return Value >= -1 && Value < Count;
+	}
+
+	static bool IsPlace(int Value, int Count)
+	{
+		return Value >= 0 && Value < Count;
+	}
+
+	// Called once a structure has been read. Checks the numbers that say
+	// where in a list to look or how much of one is in use, and works out
+	// what was left out of the save. False if the structure makes no sense.
 	template <typename T>
 	static bool Finish(T&)
 	{
 		return true;
+	}
+
+	static bool Finish(FWordTie& V)
+	{
+		switch (V.Type)
+		{
+		case EWordMeaning::Kind:
+			return IsPlace(V.Index, SimTypes::ObjectKindCount);
+		case EWordMeaning::Action:
+			return IsPlace(V.Index, SimTypes::ActionCount);
+		case EWordMeaning::Drive:
+			return IsPlace(V.Index, SimTypes::DriveCount);
+		default:
+			return true;
+		}
+	}
+
+	static bool Finish(FUtterance& V)
+	{
+		return V.WordCount >= 0 && V.WordCount <= SimWords::MaxWordsSaidAtOnce;
+	}
+
+	static bool Finish(FGene& V)
+	{
+		return IsPlaceOrNone(V.Drive, SimTypes::DriveCount) && IsPlaceOrNone(V.Kind, SimTypes::ObjectKindCount);
+	}
+
+	static bool Finish(FInstinct& V)
+	{
+		return IsPlaceOrNone(V.Drive, SimTypes::DriveCount) && IsPlaceOrNone(V.Kind, SimTypes::ObjectKindCount);
+	}
+
+	static bool Finish(FInstinctSet& V)
+	{
+		return V.InstinctCount >= 0 && V.InstinctCount <= static_cast<int>(V.Instincts.size())
+			&& V.AttentionPullCount >= 0 && V.AttentionPullCount <= static_cast<int>(V.AttentionPulls.size());
+	}
+
+	static bool Finish(FBrainGenes& V)
+	{
+		return V.SituationCellCount >= 0 && V.DecisionIntervalSteps >= 1;
+	}
+
+	static bool Finish(FBrainOutput& V)
+	{
+		return IsPlaceOrNone(V.FocusKind, SimTypes::ObjectKindCount) && IsPlaceOrNone(V.StrongestDrive, SimTypes::DriveCount);
+	}
+
+	static bool Finish(FBrain::FStoredInstinct& V)
+	{
+		return IsPlaceOrNone(V.Key, FBrain::KeyCount) && IsPlace(V.Action, SimTypes::ActionCount);
+	}
+
+	static bool Finish(FWorldCreature& V)
+	{
+		return IsPlaceOrNone(V.PointedKind, SimTypes::ObjectKindCount) && IsPlaceOrNone(V.FleeKind, SimTypes::ObjectKindCount);
 	}
 
 	static bool Finish(FGenome& V)
@@ -348,7 +433,8 @@ struct FSaveFields
 	static bool Finish(FBrain& V)
 	{
 		if (V.CellCount < 0 || V.CellCount > FBrain::MaxCells || V.UsedLimit < 0 || V.UsedLimit > V.CellCount
-			|| V.InstinctCount < 0 || V.InstinctCount > SimBrain::MaxInstincts)
+			|| V.InstinctCount < 0 || V.InstinctCount > SimBrain::MaxInstincts
+			|| !IsPlaceOrNone(V.LastActionIndex, SimTypes::ActionCount) || !IsPlace(V.ExploreAction, SimTypes::ActionCount))
 		{
 			return false;
 		}
@@ -356,7 +442,7 @@ struct FSaveFields
 		for (int Cell = 0; Cell < V.UsedLimit; ++Cell)
 		{
 			const int Key = V.Cells[static_cast<std::size_t>(Cell)].Key;
-			if (Key >= FBrain::KeyCount)
+			if (!IsPlaceOrNone(Key, FBrain::KeyCount))
 			{
 				return false;
 			}
@@ -371,7 +457,53 @@ struct FSaveFields
 	static bool Finish(FWorld& V)
 	{
 		V.bRoutesStale = true;
-		return true;
+		const int AreaCount = V.GetAreaCount();
+		const int LinkCount = V.GetLinkCount();
+		const int TypeCount = V.GetObjectTypeCount();
+		const int RecordCount = V.GetRecordCount();
+
+		for (const FAreaLink& Join : V.Links)
+		{
+			if (!IsPlace(Join.AreaA, AreaCount) || !IsPlace(Join.AreaB, AreaCount))
+			{
+				return false;
+			}
+		}
+		for (const FObjectType& Type : V.Types)
+		{
+			if (!IsPlaceOrNone(Type.BearsType, TypeCount) || !IsPlaceOrNone(Type.DispensesType, TypeCount))
+			{
+				return false;
+			}
+		}
+		const auto IsGoodObject = [&](const FWorldObject& Object) {
+			return IsPlace(Object.Type, TypeCount) && IsPlace(Object.Area, AreaCount) && IsPlaceOrNone(Object.GateLink, LinkCount)
+				&& (!V.GetObjectType(Object.Type).bGate || Object.GateLink >= 0) && Object.Id >= 0 && Object.Id < V.NextObjectId;
+		};
+		for (const FWorldObject& Object : V.Objects)
+		{
+			if (!IsGoodObject(Object))
+			{
+				return false;
+			}
+		}
+		for (const FWorldObject& Object : V.NewObjects)
+		{
+			if (!IsGoodObject(Object))
+			{
+				return false;
+			}
+		}
+		for (const FWorldCreature& Body : V.Creatures)
+		{
+			if (!IsPlace(Body.Id, RecordCount) || !IsPlace(Body.Area, AreaCount) || !IsPlaceOrNone(Body.WanderArea, AreaCount))
+			{
+				return false;
+			}
+		}
+		// A creature's id is its place in the records.
+		return V.NextCreatureId == RecordCount && IsPlaceOrNone(V.EggTypeIndex, TypeCount)
+			&& (!V.Hand.bPresent || IsPlace(V.Hand.Area, AreaCount));
 	}
 
 	// The size of every structure above when its list was last brought up to

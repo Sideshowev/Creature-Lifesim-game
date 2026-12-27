@@ -95,9 +95,6 @@ struct FAreaLink
 	bool bShut = false;      // A gate stands shut in it. Nothing is seen, smelled, reached or walked to through it.
 };
 
-// Everything that objects of one type share. Each object sets its own effects
-// (scope doc, Step 3): these are the dials. A type uses only the parts that
-// fit it and leaves the rest at zero.
 // The caretaker's tools (scope doc, Step 10). Each is something the Sennow
 // left behind, lying somewhere in the world. Picking one up puts it in the
 // caretaker's kit for good. A tool lets the caretaker see more or care
@@ -123,6 +120,9 @@ namespace SimWorld
 	constexpr const char* BeaconWord = "beacon";
 }
 
+// Everything that objects of one type share. Each object sets its own effects
+// (scope doc, Step 3): these are the dials. A type uses only the parts that
+// fit it and leaves the rest at zero.
 struct FObjectType
 {
 	EObjectKind Kind = EObjectKind::Something;
@@ -304,8 +304,6 @@ struct FWorldCreature
 	double MetresWalked = 0.0;
 	int EggsLaid = 0;
 
-	// Breeding. A ready male and a ready female who each come to the other
-	// and stay close for a moment have mated.
 	// The hand.
 	int TimesScratched = 0;
 	int TimesSlapped = 0;
@@ -328,6 +326,8 @@ struct FWorldCreature
 	std::int64_t BeaconUntilStep = -1;              // It heard the beacon, knows what it is, and knows where the hand is until then.
 	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
 
+	// Breeding. A ready male and a ready female who each come to the other
+	// and stay close for a moment have mated.
 	int MatePartnerId = SimWorld::NoCreature;    // Kept on the female: who she is close to now.
 	int MateSteps = 0;                           // And for how long.
 	int EggFatherId = SimWorld::NoCreature;      // The father of the egg she carries.
@@ -454,9 +454,9 @@ struct FWorldRules
 	double WanderLeaveChance = 0.3;  // Chance that the next wander goal is in a neighbouring area.
 	double TurnPerSecond = 1.5;      // How fast it turns to look round for something it only smells.
 
-	// A body stays this long after death, then fades.
 	double FleeSeconds = 8.0;        // A creature running from a thing keeps going this long after it last saw it.
 
+	// A body stays this long after death, then fades.
 	double BodyStaysSeconds = 300.0;
 
 	// Breeding.

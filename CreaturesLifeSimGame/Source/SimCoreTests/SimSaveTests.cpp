@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <limits>
 #include <vector>
 
 namespace
@@ -323,31 +324,61 @@ SIM_TEST(Save_AnOlderSaveStillLoads)
 	SIM_CHECK(Copy.Load(Later.data(), Later.size()) == ELoadResult::WrongBuild);
 }
 
-SIM_TEST(Save_NoDamagedLengthReadsPastTheEnd)
+SIM_TEST(Save_AnAlteredSaveIsRefusedOrRuns)
 {
-	// A save whose sum is right but whose insides are nonsense. Loading it
-	// may succeed or fail. It must not read or write outside its memory,
-	// which the sanitizers watch for.
+	// Saves whose sum is right but whose insides were changed, as a player
+	// might change one, or a stranger's save might be. Loading one may
+	// succeed or fail. If it loads, the world must run. It must never read or
+	// write outside its memory, which the sanitizers watch for.
 	FWorld World(77);
 	BuildBusyValley(World);
 	Run(World, 1);
 	std::vector<std::uint8_t> Bytes;
 	World.Save(Bytes);
+	const int Size = static_cast<int>(Bytes.size());
+	const int Wholes[] = {-1, 0, 1, 17, 255, 100000, -1000000000, 1000000000, 2147483647};
+	const double Numbers[] = {-1.0, 0.0, 0.5, 65536.0, 1.0e8, 1.0e300, std::numeric_limits<double>::quiet_NaN(),
+		std::numeric_limits<double>::infinity()};
 	FSimRandom Random(6);
 	int Refused = 0;
-	for (int Try = 0; Try < 60; ++Try)
+	int Ran = 0;
+	for (int Try = 0; Try < 300; ++Try)
 	{
 		std::vector<std::uint8_t> Bent = Bytes;
-		for (int Change = 0; Change < 40; ++Change)
+		const int Changes = 1 + Random.NextInt(3);
+		for (int Change = 0; Change < Changes; ++Change)
 		{
-			const int Place = 32 + Random.NextInt(static_cast<int>(Bent.size()) - 32);
-			Bent[static_cast<std::size_t>(Place)] = static_cast<std::uint8_t>(Random.NextInt(256));
+			// Half of them near the start, where the hand, the areas, the types and the objects are.
+			const int Place = 32 + Random.NextInt((Random.NextInt(2) == 0 ? 12000 : Size) - 40);
+			std::uint8_t* At = Bent.data() + Place;
+			switch (Random.NextInt(3))
+			{
+			case 0:
+				std::memcpy(At, &Wholes[Random.NextInt(9)], sizeof(int));
+				break;
+			case 1:
+				std::memcpy(At, &Numbers[Random.NextInt(8)], sizeof(double));
+				break;
+			default:
+				*At = static_cast<std::uint8_t>(Random.NextInt(256));
+				break;
+			}
 		}
 		Reseal(Bent);
 		FWorld Copy;
-		Refused += Copy.Load(Bent.data(), Bent.size()) != ELoadResult::Ok ? 1 : 0;
+		if (Copy.Load(Bent.data(), Bent.size()) != ELoadResult::Ok)
+		{
+			++Refused;
+			continue;
+		}
+		for (int Step = 0; Step < 25; ++Step)
+		{
+			Copy.Step();
+		}
+		++Ran;
 	}
-	SIM_CHECK(Refused > 0);
+	SIM_CHECK(Refused > 30);
+	SIM_CHECK(Ran > 30);
 }
 
 SIM_TEST(Save_AnEmptyWorldSavesToo)

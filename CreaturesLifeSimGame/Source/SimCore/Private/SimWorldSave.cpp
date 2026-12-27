@@ -1,13 +1,15 @@
 // Saving a world to bytes and reading it back.
 //
 // Every field is written by itself, in the order SimSaveFields.h lists it,
-// and each structure has its length in front. That gives a save three things:
+// and each structure has its length in front. That gives a save four things:
 //
 //   It is exact. A loaded world carries on step for step as the saved one
 //   would have.
 //   It outlives changes to the game. A structure that was saved before a
 //   field was added is simply shorter, and the new field keeps its starting
 //   value. So a player's creatures survive an update.
+//   It is checked. An altered save is refused, or it runs: it never sends
+//   the game outside a list. Players may hand saves to each other.
 //   It holds nothing else. The same world always gives the same bytes.
 //
 // A save made by a later build, with fields this one does not know, is
@@ -70,6 +72,37 @@ namespace
 	// Numbers and enums: written as they stand. A bool is one byte, 0 or 1.
 	template <typename T>
 	constexpr bool IsPlain = std::is_arithmetic_v<T> || std::is_enum_v<T>;
+
+	// No number in a world comes near these. A save with a larger one was
+	// altered, and larger ones do not fit where the simulation counts steps.
+	constexpr double LargestNumber = 1.0e8;
+	constexpr std::int64_t LargestCount32 = 1000000000;
+	constexpr std::int64_t LargestCount64 = 1000000000000000;
+
+	template <typename T>
+	bool IsSensible(T Value)
+	{
+		if constexpr (std::is_enum_v<T>)
+		{
+			return static_cast<int>(Value) < FSaveFields::CountOf(Value);
+		}
+		else if constexpr (std::is_floating_point_v<T>)
+		{
+			return Value >= -LargestNumber && Value <= LargestNumber;   // Not true of what is not a number.
+		}
+		else if constexpr (std::is_same_v<T, std::int32_t>)
+		{
+			return Value >= -LargestCount32 && Value <= LargestCount32;
+		}
+		else if constexpr (std::is_same_v<T, std::int64_t>)
+		{
+			return Value >= -LargestCount64 && Value <= LargestCount64;
+		}
+		else
+		{
+			return true;
+		}
+	}
 
 	class FWriter
 	{
@@ -204,11 +237,22 @@ namespace
 			}
 			else if constexpr (IsPlain<T>)
 			{
-				Bytes(&Value, sizeof(T));
+				T Read = Value;
+				Bytes(&Read, sizeof(T));
+				if (!IsSensible(Read))
+				{
+					bDamaged = true;
+					return;
+				}
+				Value = Read;
 			}
 			else if constexpr (TIsArray<T>::value)
 			{
 				ReadArray(Value);
+				if constexpr (std::is_same_v<typename T::value_type, char>)
+				{
+					Value.back() = '\0';   // Text always ends.
+				}
 			}
 			else if constexpr (TIsList<T>::value)
 			{
