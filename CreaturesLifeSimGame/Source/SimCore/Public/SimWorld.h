@@ -25,6 +25,7 @@
 #include "SimTypes.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -270,6 +271,16 @@ struct FWorldCreature
 	FWorldCreature(int InId, const FCreature& InCreature);
 };
 
+// What came of reading a saved world.
+enum class ELoadResult : std::uint8_t
+{
+	Ok,
+	NotASave,       // These bytes are not a saved world.
+	WrongVersion,   // Saved in a format this build does not read.
+	WrongBuild,     // Saved by a build whose creatures and objects are laid out differently.
+	Damaged         // Cut short, or changed since it was saved.
+};
+
 // The world's own numbers.
 struct FWorldRules
 {
@@ -409,6 +420,15 @@ public:
 	const FLifeRecord& GetRecordAt(int Index) const;
 	const FLifeRecord* FindRecord(int CreatureId) const;
 	bool SetName(int CreatureId, const char* Name);   // Cut to fit if it is too long.
+
+	// Saving (scope doc, Step 1: one save per world, and no going back).
+	// Save writes everything the world is into Out. A world read back with
+	// Load carries on exactly as the saved one would have: every creature,
+	// what it has learned, every egg, every record, the same chance to come.
+	// Load changes nothing unless it returns Ok. Writing the bytes to a file,
+	// and keeping only one save per world, is the game's part.
+	void Save(std::vector<std::uint8_t>& Out) const;
+	ELoadResult Load(const std::uint8_t* Data, std::size_t Size);
 
 	// Can a creature standing at From, in FromArea, looking along Facing, see the point To in ToArea?
 	bool CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const;

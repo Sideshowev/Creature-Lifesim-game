@@ -1,0 +1,230 @@
+// Saving a world and reading it back (scope doc, Step 1: one save per world).
+
+#include "SimTest.h"
+#include "SimClock.h"
+#include "SimWorldKit.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace
+{
+	constexpr int StepsPerMinute = 60 * FSimClock::StepsPerSecond;
+
+	void Run(FWorld& World, int Minutes)
+	{
+		for (int Step = 0; Step < Minutes * StepsPerMinute; ++Step)
+		{
+			World.Step();
+		}
+	}
+
+	// A valley with a bit of everything in it: hatchlings, a grown pair, an
+	// egg, the hand holding a toy, a named creature, and words in the air.
+	void BuildBusyValley(FWorld& World)
+	{
+		const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+		for (int Index = 0; Index < 3; ++Index)
+		{
+			World.AddCreature(SimGenome::MakeStarter(Index), Index == 1 ? ESex::Male : ESex::Female, Valley.Cradle,
+				FVec2{-2.0 + 2.0 * Index, 0.0});
+		}
+		for (int Index = 0; Index < 2; ++Index)
+		{
+			FCreature Grown(SimGenome::MakeStarter(3 + Index), Index == 0 ? ESex::Female : ESex::Male, World.GetSeed(), 50 + static_cast<std::uint64_t>(Index));
+			Grown.GetChemistry().Set(EChemical::Age, 0.3);
+			Grown.GetChemistry().Set(EChemical::UrgeToMate, 1.0);
+			World.AddCreature(Grown, Valley.Cradle, FVec2{-1.0 + 2.0 * Index, 3.0});
+		}
+		World.AddEgg(SimGenome::MakeStarter(2), ESex::Female, Valley.Cradle, FVec2{4.0, 4.0}, 900.0);
+		World.SetName(0, "Pip");
+		World.MoveHand(Valley.Cradle, FVec2{0.0, 1.0});
+	}
+
+	// Everything about a world that a difference would show up in.
+	std::string Fingerprint(const FWorld& World)
+	{
+		std::string Print = std::to_string(World.GetStepCount()) + "/" + std::to_string(World.GetObjectCount())
+			+ "/" + std::to_string(World.GetEggCount()) + "/" + std::to_string(World.GetRecordCount())
+			+ "/" + std::to_string(World.GetDaylight()) + "/" + std::to_string(World.GetHand().Position.X);
+		for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+		{
+			const FWorldCreature& Body = World.GetCreatureAt(Index);
+			const FChemistry& Chemistry = Body.Creature.GetChemistry();
+			Print += "|" + std::to_string(Body.Id) + ":" + std::to_string(Body.Position.X) + "," + std::to_string(Body.Position.Y)
+				+ "," + std::to_string(Body.Area) + "," + std::to_string(Body.BitesEaten)
+				+ "," + std::to_string(Chemistry.Get(EChemical::Energy)) + "," + std::to_string(Chemistry.Get(EChemical::Tiredness))
+				+ "," + std::to_string(Chemistry.Get(EChemical::Boredom))
+				+ "," + std::to_string(static_cast<int>(Body.Creature.GetAction())) + "," + std::to_string(Body.Creature.GetFocusKind())
+				+ "," + std::to_string(Body.Creature.GetBrain().GetLink(static_cast<int>(EDrive::Hunger), static_cast<int>(EObjectKind::Fruit), EAction::Eat))
+				+ "," + std::to_string(Body.Creature.GetWords().GetWordCount())
+				+ "," + std::to_string(Body.Creature.IsCarryingEgg() ? 1 : 0);
+		}
+		for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+		{
+			const FWorldObject& Object = World.GetObjectAt(Index);
+			Print += "#" + std::to_string(Object.Id) + ":" + std::to_string(Object.Position.X) + "," + std::to_string(Object.BitesLeft);
+		}
+		return Print;
+	}
+}
+
+SIM_TEST(Save_ALoadedWorldCarriesOnExactly)
+{
+	FWorld World(71);
+	BuildBusyValley(World);
+	Run(World, 10);
+	World.Say("pip fruit");
+	Run(World, 1);
+
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	SIM_CHECK(Bytes.size() > 100000);
+
+	// Read it into a world that starts out empty.
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Fingerprint(Copy) == Fingerprint(World));
+	SIM_CHECK(Copy.GetSeed() == 71);
+	SIM_CHECK(Copy.GetAreaCount() == World.GetAreaCount());
+	SIM_CHECK(Copy.GetLinkCount() == World.GetLinkCount());
+	SIM_CHECK(Copy.GetCreatureCount() == 5);
+
+	// Both go on for twenty minutes: long enough for the egg to hatch, for
+	// fruit to grow and be eaten, and for every creature to choose hundreds
+	// of times. They stay the same to the last digit.
+	Run(World, 20);
+	Run(Copy, 20);
+	SIM_CHECK(World.GetCreatureCount() >= 6);
+	SIM_CHECK(Fingerprint(Copy) == Fingerprint(World));
+
+	// And saving the copy now gives a world that again matches.
+	std::vector<std::uint8_t> Later;
+	Copy.Save(Later);
+	FWorld Third;
+	SIM_CHECK(Third.Load(Later.data(), Later.size()) == ELoadResult::Ok);
+	Run(World, 5);
+	Run(Third, 5);
+	SIM_CHECK(Fingerprint(Third) == Fingerprint(World));
+}
+
+SIM_TEST(Save_KeepsNamesWordsRecordsEggsAndTheHand)
+{
+	FWorld World(72);
+	BuildBusyValley(World);
+	Run(World, 1);
+	// Creature 0 learns a word. The hand picks a toy up.
+	for (int Lesson = 0; Lesson < 12; ++Lesson)
+	{
+		FHearingContext Context;
+		Context.FocusKind = static_cast<int>(EObjectKind::Toy);
+		Context.Action = 1 + Lesson % 4;
+		World.FindCreature(0)->Creature.GetWords().Hear("toy", Context, FWordRules());
+	}
+	int Toy = SimWorld::NoObject;
+	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+	{
+		if (World.GetObjectType(World.GetObjectAt(Index).Type).Kind == EObjectKind::Toy)
+		{
+			Toy = World.GetObjectAt(Index).Id;
+		}
+	}
+	const FWorldObject* Found = World.FindObject(Toy);
+	SIM_CHECK(Found != nullptr);
+	World.MoveHand(Found->Area, Found->Position);
+	SIM_CHECK(World.PickUp(Toy));
+	World.FindCreature(4)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	Run(World, 1);
+
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	FWorld Copy(999);
+	// The world being loaded into had things of its own. They are all replaced.
+	SimWorldKit::BuildTestValley(Copy);
+	Copy.AddCreature(SimGenome::MakeStarter(0), ESex::Male, 0, FVec2{0.0, 0.0});
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+
+	SIM_CHECK(Copy.GetSeed() == 72);
+	SIM_CHECK(std::string(Copy.FindRecord(0)->Name.data()) == "Pip");
+	SIM_CHECK(Copy.GetRecordCount() == 5);
+	SIM_CHECK(Copy.FindRecord(4)->bDead && Copy.FindRecord(4)->Cause == ECauseOfDeath::Hurt);
+	SIM_CHECK(Copy.GetEggCount() == 1);
+	SIM_CHECK(Copy.GetEggAt(0).Sex == ESex::Female);
+	SIM_CHECK(SimGenome::AreSame(Copy.GetEggAt(0).Genome, SimGenome::MakeStarter(2)));
+	SIM_CHECK(Copy.GetHand().bPresent && Copy.GetHand().CarryingId == Toy);
+	SIM_CHECK(Copy.FindObject(Toy)->bInHand);
+	SIM_CHECK(Copy.FindCreature(0)->Creature.GetWords().FindWord("toy") == 0);
+	SIM_CHECK(Copy.FindCreature(0)->Creature.GetStage() == ELifeStage::Baby);
+	SIM_CHECK(Copy.FindCreature(3)->Creature.GetStage() == ELifeStage::Adult);
+	SIM_CHECK(SimGenome::AreSame(Copy.FindCreature(1)->Creature.GetGenome(), SimGenome::MakeStarter(1)));
+	// A new creature in the loaded world gets the next number, not an old one.
+	SIM_CHECK(Copy.AddCreature(SimGenome::MakeStarter(0), ESex::Male, 0, FVec2{0.0, 0.0}) == 5);
+}
+
+SIM_TEST(Save_RefusesWhatIsNotAGoodSaveAndChangesNothing)
+{
+	FWorld World(73);
+	BuildBusyValley(World);
+	Run(World, 1);
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+
+	FWorld Target(5);
+	BuildBusyValley(Target);
+	Run(Target, 2);
+	const std::string Before = Fingerprint(Target);
+
+	// Not a save at all.
+	const std::uint8_t Junk[64] = {1, 2, 3, 4, 5};
+	SIM_CHECK(Target.Load(Junk, sizeof(Junk)) == ELoadResult::NotASave);
+	SIM_CHECK(Target.Load(nullptr, 0) == ELoadResult::NotASave);
+	SIM_CHECK(Target.Load(Bytes.data(), 4) == ELoadResult::NotASave);
+
+	// Cut short.
+	SIM_CHECK(Target.Load(Bytes.data(), Bytes.size() - 1) == ELoadResult::Damaged);
+	SIM_CHECK(Target.Load(Bytes.data(), Bytes.size() / 2) == ELoadResult::Damaged);
+	SIM_CHECK(Target.Load(Bytes.data(), 20) == ELoadResult::Damaged);
+
+	// One byte changed in the middle.
+	std::vector<std::uint8_t> Changed = Bytes;
+	Changed[Changed.size() / 2] = static_cast<std::uint8_t>(Changed[Changed.size() / 2] ^ 0x40);
+	SIM_CHECK(Target.Load(Changed.data(), Changed.size()) == ELoadResult::Damaged);
+
+	// Something added on the end.
+	std::vector<std::uint8_t> Longer = Bytes;
+	Longer.push_back(0);
+	SIM_CHECK(Target.Load(Longer.data(), Longer.size()) == ELoadResult::Damaged);
+
+	// From another version of the format: the number after the eight letters at the front.
+	std::vector<std::uint8_t> Newer = Bytes;
+	Newer[8] = static_cast<std::uint8_t>(Newer[8] + 1);
+	SIM_CHECK(Target.Load(Newer.data(), Newer.size()) == ELoadResult::WrongVersion);
+
+	// From a build that lays things out differently: the mark after the version.
+	std::vector<std::uint8_t> Other = Bytes;
+	Other[16] = static_cast<std::uint8_t>(Other[16] ^ 0xFF);
+	SIM_CHECK(Target.Load(Other.data(), Other.size()) == ELoadResult::WrongBuild);
+
+	// Through all of that the world stayed as it was, and still runs.
+	SIM_CHECK(Fingerprint(Target) == Before);
+	Run(Target, 1);
+	SIM_CHECK(Target.GetLivingCreatureCount() == 5);
+
+	// The good save still loads.
+	SIM_CHECK(Target.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Fingerprint(Target) == Fingerprint(World));
+}
+
+SIM_TEST(Save_AnEmptyWorldSavesToo)
+{
+	FWorld Empty(74);
+	std::vector<std::uint8_t> Bytes;
+	Empty.Save(Bytes);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.GetSeed() == 74);
+	SIM_CHECK(Copy.GetAreaCount() == 0 && Copy.GetCreatureCount() == 0);
+	Copy.Step();
+}
