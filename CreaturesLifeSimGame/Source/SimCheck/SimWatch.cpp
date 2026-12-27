@@ -2,6 +2,7 @@
 
 #include "SimInspect.h"
 #include "SimRunWriter.h"
+#include "SimWatchPage.h"
 #include "SimWorldKit.h"
 
 #include <array>
@@ -201,6 +202,7 @@ int WatchWorld(const FWatchOptions& Options)
 	Genomes << "creature,place,gene,value,mother,father,low,high\n";
 	WriteGenome(Genomes, World, Id);
 
+	FWatchPage Page(World, Id, Options.Hours);
 	const std::int64_t Start = World.GetStepCount();
 	const std::int64_t Steps = static_cast<std::int64_t>(Options.Hours * static_cast<double>(StepsPerHour) + 0.5);
 	std::int64_t LastSerial = World.GetLastEventSerial();
@@ -213,6 +215,7 @@ int WatchWorld(const FWatchOptions& Options)
 	{
 		World.Step();
 		Writer.Tick(World);
+		Page.Tick(World);
 		for (int Index = World.FirstEventAfter(LastSerial); Index < World.GetEventCount(); ++Index)
 		{
 			const FWorldEvent& Event = World.GetEventAt(Index);
@@ -233,6 +236,7 @@ int WatchWorld(const FWatchOptions& Options)
 			// Written now, while its body is still in the world.
 			WriteWords(Words, World, Id);
 			WriteBrain(Brain, World, Id);
+			Page.ReadMind(World);
 			Decisions << Text("%.5f h  It has died.\n", HourOf(World));
 			bFollowing = false;
 			continue;
@@ -265,6 +269,12 @@ int WatchWorld(const FWatchOptions& Options)
 	{
 		WriteWords(Words, World, Id);
 		WriteBrain(Brain, World, Id);
+	}
+
+	if (!Page.Finish(World, Base + "page.html"))
+	{
+		std::printf("Cannot write %spage.html\n", Base.c_str());
+		return 1;
 	}
 
 	std::printf("Watched creature %d for %.2f hours of play: %d decisions written, %s at the end. %d creatures living.\n", Id,

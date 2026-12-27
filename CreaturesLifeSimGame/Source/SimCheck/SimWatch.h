@@ -11,6 +11,8 @@
 //
 // It writes, in the output folder:
 //
+//   watch-page.html      All of the below on one page, with a map of the valley
+//                        that plays the run back. Open it in a browser.
 //   watch-events.csv     The event log.
 //   watch-graphs.csv     The world graphs, one line for each hour.
 //   watch-chemistry.csv  The creature's twelve chemicals, every ten seconds.
