@@ -853,7 +853,7 @@ SIM_TEST(Words_ItSaysWhatItIsAboutToDo)
 		const FUtterance* Said = LastSaidBy(World, Id);
 		if (Said != nullptr && Said->WordCount >= 1)
 		{
-			Needs += Str(Said->Words[Said->WordCount - 1]) == "bored" ? 1 : 0;
+			Needs += Str(Said->Words[static_cast<std::size_t>(Said->WordCount - 1)]) == "bored" ? 1 : 0;
 			Plans += Str(Said->Words[0]) == "push" ? 1 : 0;
 		}
 	}
