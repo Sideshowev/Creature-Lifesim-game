@@ -56,7 +56,7 @@ struct FBrainGenes
 	double ExploreBase = 0.02;             // Chance that a decision is a random action.
 	double ExploreWhenBored = 0.2;         // Added at full boredom.
 	double ExploreWhenYoung = 0.1;         // Added for a hatchling, falling to nothing in an adult.
-	double ScoreNoise = 0.01;              // Breaks ties between equal actions.
+	double ScoreNoise = 0.02;              // Breaks ties between equal actions.
 
 	double DriveThreshold = 0.2;           // A drive below this does not light any cell.
 	double BaselineActivity = 0.5;         // Activity of the cell for the focus alone.

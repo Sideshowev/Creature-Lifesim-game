@@ -273,8 +273,9 @@ SIM_TEST(Chem_SelfRewardWhenDriveFalls)
 	// Play lowers boredom, and that fall is rewarded with nobody there.
 	Chemistry.Add(EChemical::Boredom, -0.3);
 	Chemistry.Step(FBodyState());
-	SIM_CHECK(Chemistry.Get(EChemical::Reward) > 0.29);
-	SIM_CHECK(Chemistry.Get(EChemical::Reward) < 0.31);
+	// Reward = 2 x the fall (0.3) x the level before it (0.6).
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) > 0.35);
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) < 0.37);
 }
 
 SIM_TEST(Chem_HealsOnlyWhenResting)

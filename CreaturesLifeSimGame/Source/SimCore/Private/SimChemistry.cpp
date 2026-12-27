@@ -236,10 +236,12 @@ void FChemistry::Step(const FBodyState& Body)
 	double DriveFall = 0.0;
 	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
 	{
-		const double Fall = DrivesAtLastStep[static_cast<std::size_t>(Drive)] - GetDrive(static_cast<EDrive>(Drive));
-		if (Fall > 0.0)
+		const double Before = DrivesAtLastStep[static_cast<std::size_t>(Drive)];
+		const double Fall = Before - GetDrive(static_cast<EDrive>(Drive));
+		if (Fall > 0.0 && Before >= Genes.RewardMinDrive)
 		{
-			DriveFall += Fall;
+			// Relief from a strong drive counts for more than relief from a faint one.
+			DriveFall += Fall * Before;
 		}
 	}
 	Reward = Clamp01(Reward + Genes.RewardPerDriveFall * DriveFall);

@@ -65,8 +65,13 @@ struct FChemistryGenes
 	double PunishmentHalfLifeSeconds = 2.0;
 
 	// A creature rewards itself a little whenever one of its drives falls,
-	// so it can learn with nobody there. Reward added for each unit a drive falls.
-	double RewardPerDriveFall = 1.0;
+	// so it can learn with nobody there. Relief counts for more the stronger the
+	// drive was: reward added = this number x the fall x the drive's level before it.
+	double RewardPerDriveFall = 2.0;
+
+	// A drive fainter than this gives no relief when it falls. Without this, a
+	// creature learns to rest all day from the tiny relief of not being tired.
+	double RewardMinDrive = 0.2;
 };
 
 // What the body is doing during one step. The chemistry does not decide any of this.
