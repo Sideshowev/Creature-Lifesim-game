@@ -3,6 +3,7 @@
 
 #include "SimTest.h"
 #include "SimClock.h"
+#include "SimInspect.h"
 #include "SimWorldKit.h"
 
 #include <cmath>
@@ -747,4 +748,201 @@ SIM_TEST(Words_AWordCanStillComeToMeanRest)
 	}
 	SIM_CHECK(Rest.Meaning == EWordMeaning::Action && Rest.Index == A(EAction::Rest));
 	SIM_CHECK(Needed > 15 && Needed < 30);
+}
+
+SIM_TEST(Words_WhatAlreadyHasANameTakesANewWordSlowly)
+{
+	const FWordRules Rules;
+	const auto TieOf = [](const FWordMemory& Memory, const char* Text, EWordMeaning Type, int Index)
+	{
+		const FWord& Found = Memory.GetWord(Memory.FindWord(Text));
+		for (const FWordTie& Tie : Found.Ties)
+		{
+			if (Tie.Type == Type && Tie.Index == Index)
+			{
+				return Tie.Strength;
+			}
+		}
+		return 0.0;
+	};
+	const FHearingContext PullingAToy = Moment(K(EObjectKind::Toy), A(EAction::Pull), -1);
+
+	// With no word for the toy, "pull" said while it pulls a toy could mean either.
+	FWordMemory Plain;
+	HearMany(Plain, "pull", 10, [PullingAToy](int) { return PullingAToy; });
+	SIM_CHECK(TieOf(Plain, "pull", EWordMeaning::Kind, K(EObjectKind::Toy)) == TieOf(Plain, "pull", EWordMeaning::Action, A(EAction::Pull)));
+
+	// A creature that knows "toy" takes the same ten hearings to mean pulling.
+	FWordMemory Knowing;
+	HearMany(Knowing, "toy", 12, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+	const FHeardResult Pull = HearMany(Knowing, "pull", 10, [PullingAToy](int) { return PullingAToy; });
+	SIM_CHECK(Pull.Meaning == EWordMeaning::Action && Pull.Index == A(EAction::Pull) && Pull.Strength >= Rules.FirmStrength);
+	SIM_CHECK(TieOf(Knowing, "pull", EWordMeaning::Kind, K(EObjectKind::Toy)) < 0.4);
+
+	// It works the other way round too: knowing "pull", a new word said
+	// while it pulls a toy comes to mean the toy.
+	FWordMemory Doer;
+	HearMany(Doer, "pull", 12, [](int Time) { return Doing(EAction::Pull, Time); });
+	const FHeardResult Ball = HearMany(Doer, "ball", 10, [PullingAToy](int) { return PullingAToy; });
+	SIM_CHECK(Ball.Meaning == EWordMeaning::Kind && Ball.Index == K(EObjectKind::Toy) && Ball.Strength >= Rules.FirmStrength);
+
+	// A second word for the toy can still be learned. It takes about twice as long.
+	FWordMemory Twice;
+	HearMany(Twice, "toy", 12, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+	int Lessons = 0;
+	FHeardResult Second;
+	while (Lessons < 40 && Second.Strength < Rules.FirmStrength)
+	{
+		Second = Twice.Hear("ball", LookingAt(EObjectKind::Toy, Lessons), Rules);
+		++Lessons;
+	}
+	SIM_CHECK(Second.Meaning == EWordMeaning::Kind && Second.Index == K(EObjectKind::Toy));
+	SIM_CHECK(Lessons >= 14 && Lessons <= 20);
+}
+
+SIM_TEST(Words_ItSaysWhatItIsAboutToDo)
+{
+	// Born knowing two things about a toy: speak, and failing that, push it.
+	FCreatureGenes Genes = BornKnowing(EObjectKind::Toy, EAction::Speak);
+	FInstinct Push;
+	Push.Drive = SimBrain::NoDrive;
+	Push.Kind = K(EObjectKind::Toy);
+	Push.Action = EAction::Push;
+	Push.Strength = 0.5;
+	Genes.Instincts.Add(Push);
+
+	FWorld World(81);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	World.AddObject(Types.Toy, Room, FVec2{0.7, 0.0});
+	const int Id = AddCreatureFacing(World, Genes, Room, FVec2{0.0, 0.0}, 0.0);
+
+	// With no words it has nothing to say.
+	Run(World, 5.0);
+	Settle(World, Id);
+	SIM_CHECK(LastSaidBy(World, Id) == nullptr);
+
+	// Knowing the word for the thing, it names the thing.
+	FWordMemory& Memory = World.FindCreature(Id)->Creature.GetWords();
+	HearMany(Memory, "toy", 14, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+	Run(World, 4.0);
+	Settle(World, Id);
+	const FUtterance* Thing = LastSaidBy(World, Id);
+	SIM_CHECK(Thing != nullptr && Thing->WordCount == 1 && Str(Thing->Words[0]) == "toy");
+
+	// Knowing the word for the act as well, it says what it is about to do to what.
+	HearMany(Memory, "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
+	Run(World, 4.0);
+	Settle(World, Id);
+	const FUtterance* Plan = LastSaidBy(World, Id);
+	SIM_CHECK(Plan != nullptr && Plan->WordCount == 2 && Str(Plan->Words[0]) == "push" && Str(Plan->Words[1]) == "toy");
+
+	// With a need as well, it takes turns: the need, then the plan.
+	HearMany(Memory, "bored", 14, [](int Time) { return Feeling(EDrive::Boredom, Time); });
+	int Needs = 0;
+	int Plans = 0;
+	for (int Turn = 0; Turn < 6; ++Turn)
+	{
+		World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Boredom, 0.9);
+		const int Before = World.FindCreature(Id)->TimesSpoken;
+		for (int Step = 0; Step < 8 * StepsPerSecond && World.FindCreature(Id)->TimesSpoken == Before; ++Step)
+		{
+			World.Step();
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Boredom, 0.9);
+		}
+		const FUtterance* Said = LastSaidBy(World, Id);
+		if (Said != nullptr && Said->WordCount >= 1)
+		{
+			Needs += Str(Said->Words[Said->WordCount - 1]) == "bored" ? 1 : 0;
+			Plans += Str(Said->Words[0]) == "push" ? 1 : 0;
+		}
+	}
+	SIM_CHECK(Needs == 3 && Plans == 3);
+}
+
+SIM_TEST(Words_ARewardAfterFollowingARequestMakesItReadierToFollow)
+{
+	const auto Build = [](FWorld& World, int& OutId)
+	{
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		World.AddObject(Types.Toy, Room, FVec2{0.7, 0.0});
+		OutId = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+		HearMany(World.FindCreature(OutId)->Creature.GetWords(), "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
+		World.MoveHand(Room, FVec2{0.0, 1.0});
+		Run(World, 2.0);
+	};
+	// How hard the word nudges: the most its favourite act owes to a word in the next second.
+	const auto NudgeOf = [](FWorld& World, int Id)
+	{
+		double Most = 0.0;
+		for (int Step = 0; Step < StepsPerSecond; ++Step)
+		{
+			World.Step();
+			const double Nudge = World.FindCreature(Id)->Creature.GetBrain().GetOutput().WordNudge;
+			Most = Nudge > Most ? Nudge : Most;
+		}
+		return Most;
+	};
+
+	FWorld World(82);
+	int Id = 0;
+	Build(World, Id);
+	const FCreature& Creature = World.FindCreature(Id)->Creature;
+	SIM_CHECK(Creature.GetHeeding() == 0.0);
+
+	// A scratch with nothing asked teaches it nothing about requests.
+	SIM_CHECK(World.Scratch(Id));
+	Run(World, 3.0);
+	SIM_CHECK(Creature.GetHeeding() == 0.0);
+
+	// Asked to push, it pushes. That alone changes nothing either.
+	SIM_CHECK(World.Say("push") == 1);
+	const double First = NudgeOf(World, Id);
+	SIM_CHECK(First > 0.2 && First < 0.4);
+	SIM_CHECK(Creature.GetAction() == EAction::Push && Creature.IsFollowingRequest());
+	SIM_CHECK(Creature.GetHeeding() == 0.0);
+
+	// Scratched for it, it is readier, and the next request nudges harder.
+	SIM_CHECK(World.Scratch(Id));
+	Run(World, 4.0);
+	const double Once = Creature.GetHeeding();
+	SIM_CHECK(Once > 0.2 && Once < 0.3);
+	SIM_CHECK(!Creature.IsFollowingRequest() || Creature.GetAction() == EAction::Push);
+	Run(World, 10.0);
+	World.Say("push");
+	const double Second = NudgeOf(World, Id);
+	SIM_CHECK(Second > First * 1.4);
+
+	// Ten rewarded requests make it very ready, and never more than fully.
+	// The toy moves when pushed and the creature goes after it, so the hand keeps up.
+	const auto HandToCreature = [&World, Id]()
+	{
+		const FWorldCreature& Body = *World.FindCreature(Id);
+		World.MoveHand(Body.Area, FVec2{Body.Position.X, Body.Position.Y + 1.0});
+	};
+	int Scratches = 0;
+	for (int Time = 0; Time < 10; ++Time)
+	{
+		World.Say("push");
+		Run(World, 1.0);
+		HandToCreature();
+		Scratches += World.Scratch(Id) ? 1 : 0;
+		Run(World, 6.0);
+	}
+	SIM_CHECK(Scratches == 10);
+	SIM_CHECK(Creature.GetHeeding() > 0.85 && Creature.GetHeeding() <= 1.0);
+
+	// A slap for doing as asked takes some of that away.
+	const double Ready = Creature.GetHeeding();
+	World.Say("push");
+	Run(World, 1.0);
+	HandToCreature();
+	SIM_CHECK(World.Slap(Id));
+	Run(World, 3.0);
+	SIM_CHECK(Creature.GetHeeding() < Ready * 0.85 && Creature.GetHeeding() > Ready * 0.6);
+
+	// It shows on the creature's card.
+	FCreatureCard Card;
+	SIM_CHECK(SimInspect::ReadCard(World, Id, Card) && Card.Heeding == Creature.GetHeeding());
 }

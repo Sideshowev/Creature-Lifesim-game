@@ -436,7 +436,23 @@ FHeardResult FWordMemory::Hear(const char* Text, const FHearingContext& Context,
 	for (int Offer = 0; Offer < Offered; ++Offer)
 	{
 		const bool bResting = Types[Idx(Offer)] == EWordMeaning::Action && Indexes[Idx(Offer)] == static_cast<int>(EAction::Rest);
-		Strengthen(Word, Types[Idx(Offer)], Indexes[Idx(Offer)], bResting ? Step * Rules.RestTieShare : Step);
+		double Share = bResting ? Rules.RestTieShare : 1.0;
+		// What already has a firm name of its own takes a new one slowly.
+		const EWordMeaning Type = Types[Idx(Offer)];
+		if (Type == EWordMeaning::Kind || Type == EWordMeaning::Action || Type == EWordMeaning::Drive)
+		{
+			for (int Other = 0; Other < Count; ++Other)
+			{
+				int OtherTie = -1;
+				if (Other != Index && Strongest(Words[Idx(Other)], &OtherTie) >= Rules.FirmStrength && OtherTie >= 0
+					&& Fits(Words[Idx(Other)].Ties[Idx(OtherTie)], Type, Indexes[Idx(Offer)]))
+				{
+					Share *= Rules.NamedAlreadyShare;
+					break;
+				}
+			}
+		}
+		Strengthen(Word, Type, Indexes[Idx(Offer)], Step * Share);
 	}
 
 	Result.WordIndex = Index;

@@ -116,10 +116,6 @@ public:
 	bool HasEggToLay() const;
 	bool LayEgg(FGenome& OutChild, ESex& OutSex);
 
-	// Words (scope doc, Step 7). The creature hears one word in the moment it
-	// is in: what it attends to, what it is doing, what it feels most. The
-	// word is tied a little to each, and a word it already knows nudges it.
-	// A dead or sleeping creature hears nothing.
 	// Wariness (see FReactionGenes). The world tells the creature what hurt
 	// it and what was kind to it. Kinds of thing, not single things: a
 	// creature cannot tell one hand, or one hazard, from another.
@@ -128,12 +124,25 @@ public:
 	double GetWariness(EObjectKind Kind) const;
 	double GetDread() const;               // How frightening its surroundings were to it on the last step, 0 to 1.
 
+	// Words (scope doc, Step 7). The creature hears one word in the moment it
+	// is in: what it attends to, what it is doing, what it feels most. The
+	// word is tied a little to each, and a word it already knows nudges it.
+	// A dead or sleeping creature hears nothing.
 	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false, bool bShown = false);
+
+	// How readily it follows requests, 0 to 1. It grows when a reward comes
+	// just after it did, or looked at, what a word it knows asked for, and
+	// shrinks when a punishment does. It makes every known word nudge harder.
+	// No word ever becomes a command.
+	double GetHeeding() const;
+	bool IsFollowingRequest() const;       // It is doing or looking at what a word it has just heard asked for.
 
 	// What it says when it chooses to speak. With a strong need: its name, if
 	// it knows it, and its word for the need, or a babble if it has no word.
-	// Otherwise its word for what it is looking at. Returns how many words,
-	// and counts them as said.
+	// Otherwise what it is about to do: its word for the act and its word
+	// for the thing, whichever of the two it has. A creature with a need
+	// takes turns between the two. Returns how many words, and counts them
+	// as said.
 	int ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble);
 
 	FWordMemory& GetWords();
@@ -171,6 +180,13 @@ private:
 	double Dread = 0.0;
 	std::array<double, SimTypes::ActionCount> HeardActionNudge{};
 	int StepsSinceWordFade = 0;
+
+	// Following requests.
+	double Heeding = 0.0;
+	double RequestMark = 0.0;              // 1 while it follows a request, fading afterwards.
+	double RewardSeen = 0.0;               // The reward and punishment levels on the last step, to see them rise.
+	double PunishmentSeen = 0.0;
+	bool bSpokeOfNeedLast = false;
 
 	// The egg a mother carries.
 	bool bCarryingEgg = false;

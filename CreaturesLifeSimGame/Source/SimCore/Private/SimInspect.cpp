@@ -62,6 +62,7 @@ bool SimInspect::ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Ou
 			++Card.WordsKnown;
 		}
 	}
+	Card.Heeding = Creature.GetHeeding();
 
 	Out = Card;
 	return true;

@@ -237,7 +237,62 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Inputs.Maturity = Maturity;
 	Inputs.bSleeping = bSleeping;
 
+	// Following requests. A reward that comes while it does what a word
+	// asked, or just after, makes it readier to follow words. A punishment
+	// makes it less ready. Like the brain, it goes by rises, so a level
+	// that only lingers teaches nothing.
+	const double RewardRise = Inputs.Reward - RewardSeen;
+	const double PunishmentRise = Inputs.Punishment - PunishmentSeen;
+	RewardSeen = Inputs.Reward;
+	PunishmentSeen = Inputs.Punishment;
+	if (RequestMark > 0.0 && WordRules.StandardTouch > 0.0)
+	{
+		if (RewardRise > 0.0)
+		{
+			const double Share = WordRules.HeedPerReward * RewardRise / WordRules.StandardTouch * RequestMark;
+			Heeding += (Share < 1.0 ? Share : 1.0) * (1.0 - Heeding);
+		}
+		if (PunishmentRise > 0.0)
+		{
+			const double Share = WordRules.HeedLostPerPunishment * PunishmentRise / WordRules.StandardTouch * RequestMark;
+			Heeding -= (Share < 1.0 ? Share : 1.0) * Heeding;
+		}
+	}
+	Heeding *= std::pow(WordRules.HeedKeepPerHour, FSimClock::StepSeconds / 3600.0);
+
 	bDecidedThisStep = Brain.Step(Inputs, Random).bNewDecision;
+
+	if (IsFollowingRequest())
+	{
+		RequestMark = 1.0;
+	}
+	else
+	{
+		RequestMark = WordRules.RequestMarkHalfLifeSeconds > 0.0 && RequestMark > 0.001
+			? RequestMark * std::pow(0.5, FSimClock::StepSeconds / WordRules.RequestMarkHalfLifeSeconds)
+			: 0.0;
+	}
+}
+
+double FCreature::GetHeeding() const
+{
+	return Heeding;
+}
+
+bool FCreature::IsFollowingRequest() const
+{
+	if (bSleeping || Chemistry.IsDead())
+	{
+		return false;
+	}
+	const FBrainOutput& Now = Brain.GetOutput();
+	const std::size_t Act = static_cast<std::size_t>(Now.Action);
+	if (Act < HeardActionNudge.size() && HeardActionNudge[Act] >= WordRules.RequestNeedsNudge)
+	{
+		return true;
+	}
+	return Now.FocusKind >= 0 && static_cast<std::size_t>(Now.FocusKind) < HeardKindPull.size()
+		&& HeardKindPull[static_cast<std::size_t>(Now.FocusKind)] >= WordRules.RequestNeedsNudge;
 }
 
 EAction FCreature::GetAction() const
@@ -443,13 +498,13 @@ FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded,
 		if (Meaning == EWordMeaning::Kind && Index >= 0 && Index < SimTypes::ObjectKindCount)
 		{
 			double& Pull = HeardKindPull[static_cast<std::size_t>(Index)];
-			const double New = WordRules.KindPull * Strength;
+			const double New = WordRules.KindPull * Strength * (1.0 + WordRules.KindHeedGain * Heeding);
 			Pull = New > Pull ? New : Pull;
 		}
 		else if (Meaning == EWordMeaning::Action && Index >= 0 && Index < SimTypes::ActionCount)
 		{
 			double& Nudge = HeardActionNudge[static_cast<std::size_t>(Index)];
-			const double New = WordRules.ActionNudge * Strength;
+			const double New = WordRules.ActionNudge * Strength * (1.0 + WordRules.ActionHeedGain * Heeding);
 			Nudge = New > Nudge ? New : Nudge;
 		}
 		else if (Meaning == EWordMeaning::Praise && !bPraised)
@@ -496,8 +551,22 @@ int FCreature::ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble)
 		}
 	}
 
-	if (Need >= 0)
+	// What it is about to do: what it would be doing if it were not speaking.
+	// Saying so tells the caretaker what there is to reward or punish.
+	const FBrainOutput& Now = Brain.GetOutput();
+	const EAction Intended = Now.Favourite != EAction::Speak ? Now.Favourite : Now.RunnerUp;
+	const int ActWord = Intended != EAction::Speak
+		? Words.WordFor(EWordMeaning::Action, static_cast<int>(Intended), WordRules) : -1;
+	// Only an act done to a thing is said with the thing.
+	const bool bActsOnThing = Intended == EAction::Come || Intended == EAction::Run || Intended == EAction::Push
+		|| Intended == EAction::Pull || Intended == EAction::Eat || Intended == EAction::Get || Intended == EAction::Hit;
+	const int ThingWord = Now.FocusKind >= 0 && (bActsOnThing || ActWord < 0)
+		? Words.WordFor(EWordMeaning::Kind, Now.FocusKind, WordRules) : -1;
+	const bool bHasPlan = ActWord >= 0 || ThingWord >= 0;
+
+	if (Need >= 0 && !(bSpokeOfNeedLast && bHasPlan))
 	{
+		bSpokeOfNeedLast = true;
 		const int NeedWord = Words.WordFor(EWordMeaning::Drive, Need, WordRules);
 		if (NeedWord >= 0)
 		{
@@ -522,12 +591,9 @@ int FCreature::ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble)
 		return Said;
 	}
 
-	// Nothing pressing: it names what it is looking at, if it has the word.
-	const int Focus = Brain.GetOutput().FocusKind;
-	if (Focus >= 0)
-	{
-		Say(Words.WordFor(EWordMeaning::Kind, Focus, WordRules));
-	}
+	bSpokeOfNeedLast = false;
+	Say(ActWord);
+	Say(ThingWord);
 	return Said;
 }
 

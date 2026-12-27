@@ -94,10 +94,30 @@ struct FWordRules
 	// A tie weaker than this is dropped, and a word with no ties is forgotten.
 	double ForgetBelow = 0.02;
 
+	// A thing, an act or a feeling that it already has a firm word for takes
+	// a new word only this share as fast: it has a name already. So "pull",
+	// said while a creature that knows "toy" pulls a toy, comes to mean
+	// pulling and not the toy. A second word for one thing can still be
+	// learned. It takes about twice the lessons.
+	double NamedAlreadyShare = 0.5;
+
 	// How hard a known word pulls, at full strength.
 	double KindPull = 1.0;                 // Added to the pull of that kind of thing, like nearness.
 	double ActionNudge = 0.4;              // Added to that action's score.
 	double NudgeHalfLifeSeconds = 2.0;     // How long a heard word goes on nudging.
+
+	// Following requests (see FCreature::GetHeeding). A creature that has
+	// been rewarded after doing what a word asked follows words more
+	// readily. Its readiness runs from 0 to 1 and multiplies the nudges
+	// above by up to these amounts more.
+	double ActionHeedGain = 2.0;           // At full readiness an action word nudges three times as hard.
+	double KindHeedGain = 0.5;
+	double RequestMarkHalfLifeSeconds = 3.0;   // How long after following a request a reward still counts for it.
+	double HeedPerReward = 0.25;           // Of the way to full readiness, for a reward as big as one scratch.
+	double HeedLostPerPunishment = 0.25;   // Of its readiness, for a punishment as big as one slap.
+	double StandardTouch = 0.6;            // The size of one scratch or one slap.
+	double HeedKeepPerHour = 0.998;        // It fades very slowly when nothing is asked of it.
+	double RequestNeedsNudge = 0.05;       // A nudge weaker than this is no longer a request.
 
 	// A feeling is tied to a word only when it is at least this strong.
 	double DriveNeeded = 0.4;

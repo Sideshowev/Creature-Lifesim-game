@@ -34,6 +34,7 @@ struct FCreatureCard
 	int FatherId = SimWorld::NoCreature;
 	int Children = 0;
 	int WordsKnown = 0;              // Words it has pinned down.
+	double Heeding = 0.0;            // How readily it follows requests, 0 to 1.
 	int Area = SimWorld::NoArea;
 	FVec2 Position;
 	EAction Action = EAction::Rest;
