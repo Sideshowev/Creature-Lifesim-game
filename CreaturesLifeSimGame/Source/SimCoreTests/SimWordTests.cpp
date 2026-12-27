@@ -1,0 +1,678 @@
+// Words: hearing, tying, slips, fading, speaking, and learning from the hand
+// and from each other (scope doc, Step 7: Language).
+
+#include "SimTest.h"
+#include "SimClock.h"
+#include "SimWorldKit.h"
+
+#include <cmath>
+#include <cstddef>
+#include <string>
+
+namespace
+{
+	constexpr int StepsPerSecond = FSimClock::StepsPerSecond;
+	constexpr double Pi = 3.14159265358979323846;
+
+	int K(EObjectKind Kind)
+	{
+		return static_cast<int>(Kind);
+	}
+
+	int A(EAction Action)
+	{
+		return static_cast<int>(Action);
+	}
+
+	int D(EDrive Drive)
+	{
+		return static_cast<int>(Drive);
+	}
+
+	FWordText Word(const char* Text)
+	{
+		FWordText Out{};
+		SimWords::MakeWord(Text, Out);
+		return Out;
+	}
+
+	std::string Str(const FWordText& Text)
+	{
+		return std::string(Text.data());
+	}
+
+	FHearingContext Moment(int Kind, int Action, int Drive)
+	{
+		FHearingContext Context;
+		Context.FocusKind = Kind;
+		Context.Action = Action;
+		Context.Drive = Drive;
+		return Context;
+	}
+
+	// Hears a word many times, each time in a different moment made by Vary.
+	template <typename FVary>
+	FHeardResult HearMany(FWordMemory& Memory, const char* Text, int Times, FVary Vary)
+	{
+		const FWordRules Rules;
+		FHeardResult Last;
+		for (int Time = 0; Time < Times; ++Time)
+		{
+			Last = Memory.Hear(Text, Vary(Time), Rules);
+		}
+		return Last;
+	}
+
+	// The same thing looked at, while doing and feeling different things.
+	FHearingContext LookingAt(EObjectKind Kind, int Time)
+	{
+		const int Actions[4] = {A(EAction::Rest), A(EAction::Come), A(EAction::Wander), A(EAction::Push)};
+		const int Drives[3] = {-1, D(EDrive::Boredom), D(EDrive::Tiredness)};
+		return Moment(K(Kind), Actions[Time % 4], Drives[Time % 3]);
+	}
+
+	FHearingContext Doing(EAction Action, int Time)
+	{
+		const int Kinds[3] = {K(EObjectKind::Toy), K(EObjectKind::Machine), K(EObjectKind::Bed)};
+		const int Drives[3] = {-1, D(EDrive::Boredom), D(EDrive::Tiredness)};
+		return Moment(Kinds[Time % 3], A(Action), Drives[(Time / 3) % 3]);
+	}
+
+	FHearingContext Feeling(EDrive Drive, int Time)
+	{
+		const int Kinds[3] = {K(EObjectKind::Toy), K(EObjectKind::Hand), K(EObjectKind::Bed)};
+		const int Actions[4] = {A(EAction::Rest), A(EAction::Come), A(EAction::Wander), A(EAction::Speak)};
+		return Moment(Kinds[Time % 3], Actions[Time % 4], D(Drive));
+	}
+
+	void Run(FWorld& World, double Seconds)
+	{
+		const int Steps = static_cast<int>(Seconds * StepsPerSecond);
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			World.Step();
+		}
+	}
+
+	int AddRoom(FWorld& World)
+	{
+		FAreaSetup Room;
+		Room.HalfSize = FVec2{12.0, 12.0};
+		return World.AddArea(Room);
+	}
+
+	// A creature that knows nothing and never tries anything, so it rests
+	// unless something it knows or hears moves it.
+	FCreatureGenes QuietGenes()
+	{
+		FCreatureGenes Genes;
+		Genes.Brain.ExploreBase = 0.0;
+		Genes.Brain.ExploreWhenBored = 0.0;
+		Genes.Brain.ExploreWhenYoung = 0.0;
+		Genes.Brain.ScoreNoise = 0.0;
+		return Genes;
+	}
+
+	FCreatureGenes BornKnowing(EObjectKind Kind, EAction Action)
+	{
+		FCreatureGenes Genes = QuietGenes();
+		FInstinct Instinct;
+		Instinct.Drive = SimBrain::NoDrive;
+		Instinct.Kind = static_cast<int>(Kind);
+		Instinct.Action = Action;
+		Instinct.Strength = 0.75;
+		Genes.Instincts.Add(Instinct);
+		return Genes;
+	}
+
+	int AddCreatureFacing(FWorld& World, const FCreatureGenes& Genes, int Room, FVec2 Where, double Facing, std::uint64_t Stream = 1)
+	{
+		const int Id = World.AddCreature(FCreature(Genes, 99, Stream), Room, Where);
+		World.FindCreature(Id)->Facing = Facing;
+		return Id;
+	}
+
+	// Keeps a creature awake and content, so a lesson is the only thing going on.
+	void Settle(FWorld& World, int Id)
+	{
+		FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+		Chemistry.Set(EChemical::Tiredness, 0.0);
+		Chemistry.Set(EChemical::Boredom, 0.0);
+		Chemistry.Set(EChemical::Energy, 1.0);
+	}
+
+	const FWordMemory& WordsOf(const FWorld& World, int Id)
+	{
+		return World.FindCreature(Id)->Creature.GetWords();
+	}
+
+	// What a word means to a creature, as "kind 7", "action 4", "praise", and how firmly.
+	bool Means(const FWorld& World, int Id, const char* Text, EWordMeaning Type, int Index, double AtLeast)
+	{
+		const FWordMemory& Memory = WordsOf(World, Id);
+		EWordMeaning GotType = EWordMeaning::None;
+		int GotIndex = -1;
+		double Strength = 0.0;
+		return Memory.BestMeaning(Memory.FindWord(Text), GotType, GotIndex, Strength)
+			&& GotType == Type && GotIndex == Index && Strength >= AtLeast;
+	}
+
+	// The newest thing a creature said, or nullptr.
+	const FUtterance* LastSaidBy(const FWorld& World, int Id)
+	{
+		const FUtterance* Found = nullptr;
+		for (int Index = 0; Index < World.GetUtteranceCount(); ++Index)
+		{
+			if (World.GetUtteranceAt(Index).SpeakerId == Id)
+			{
+				Found = &World.GetUtteranceAt(Index);
+			}
+		}
+		return Found;
+	}
+}
+
+SIM_TEST(Words_TypedTextIsCleanedAndSplit)
+{
+	FWordText Out{};
+	SIM_CHECK(SimWords::MakeWord("Fr-uit!", Out) && Str(Out) == "fruit");
+	SIM_CHECK(SimWords::MakeWord("ABCDEFGHIJKLMNOPQRSTUVWXYZ", Out) && Str(Out) == "abcdefghijklmno");
+	SIM_CHECK(SimWords::MakeWord("123 !?", Out) == false);
+	SIM_CHECK(SimWords::MakeWord(nullptr, Out) == false);
+
+	FWordText Words[3];
+	SIM_CHECK(SimWords::SplitWords("  Come  toy, now please", Words, 3) == 3);
+	SIM_CHECK(Str(Words[0]) == "come" && Str(Words[1]) == "toy" && Str(Words[2]) == "now");
+	SIM_CHECK(SimWords::SplitWords("", Words, 3) == 0);
+	SIM_CHECK(SimWords::SplitWords("...", Words, 3) == 0);
+	SIM_CHECK(SimWords::SplitWords("pip", Words, 3) == 1);
+}
+
+SIM_TEST(Words_ASmallSlipIsStillTheWord)
+{
+	SIM_CHECK(SimWords::SameWord(Word("fruit"), Word("fruit")));
+	SIM_CHECK(SimWords::SameWord(Word("fruit"), Word("friut")));    // Two letters swapped.
+	SIM_CHECK(SimWords::SameWord(Word("fruit"), Word("fruits")));   // One extra.
+	SIM_CHECK(SimWords::SameWord(Word("fruit"), Word("fuit")) == false);   // The slip is four letters long: too short to trust.
+	SIM_CHECK(SimWords::SameWord(Word("machine"), Word("machne")));        // One missing.
+	SIM_CHECK(SimWords::SameWord(Word("machine"), Word("mashine")));       // One wrong.
+	SIM_CHECK(SimWords::SameWord(Word("fruit"), Word("froot")) == false);  // Two slips.
+	// Short words must match exactly: one letter is too much of a short word.
+	SIM_CHECK(SimWords::SameWord(Word("food"), Word("good")) == false);
+	SIM_CHECK(SimWords::SameWord(Word("toy"), Word("boy")) == false);
+	SIM_CHECK(SimWords::SameWord(Word("toy"), Word("toy")));
+}
+
+SIM_TEST(Words_OneHearingIsNeverEnoughAndTenAre)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	const auto Vary = [](int Time) { return LookingAt(EObjectKind::Fruit, Time); };
+
+	const FHeardResult First = HearMany(Memory, "fruit", 1, Vary);
+	SIM_CHECK(First.WordIndex == 0);
+	SIM_CHECK(First.Strength < Rules.AnswerStrength);
+	SIM_CHECK(First.bBecameFirm == false);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules) == -1);
+
+	const FHeardResult Ninth = HearMany(Memory, "fruit", 8, [](int Time) { return LookingAt(EObjectKind::Fruit, Time + 1); });
+	SIM_CHECK(Ninth.Strength < Rules.FirmStrength);
+	const FHeardResult Tenth = Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 9), Rules);
+	SIM_CHECK(Tenth.bBecameFirm);
+	SIM_CHECK(Tenth.Meaning == EWordMeaning::Kind && Tenth.Index == K(EObjectKind::Fruit));
+	SIM_CHECK(Tenth.Strength >= Rules.FirmStrength);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules) == 0);
+	SIM_CHECK(Memory.GetWord(0).TimesHeard == 10);
+
+	// It becomes firm once. Hearing it again does not make it say it back again.
+	SIM_CHECK(Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 10), Rules).bBecameFirm == false);
+
+	// What it was doing and feeling at the time came and went, so those ties stayed weak.
+	for (const FWordTie& Tie : Memory.GetWord(0).Ties)
+	{
+		SIM_CHECK(Tie.Type == EWordMeaning::Kind || Tie.Strength < 0.2);
+	}
+}
+
+SIM_TEST(Words_WhatKeepsTurningUpWins)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	const FHeardResult Push = HearMany(Memory, "push", 12, [](int Time) { return Doing(EAction::Push, Time); });
+	SIM_CHECK(Push.Meaning == EWordMeaning::Action && Push.Index == A(EAction::Push) && Push.Strength >= Rules.FirmStrength);
+
+	const FHeardResult Hungry = HearMany(Memory, "hungry", 12, [](int Time) { return Feeling(EDrive::Hunger, Time); });
+	SIM_CHECK(Hungry.Meaning == EWordMeaning::Drive && Hungry.Index == D(EDrive::Hunger) && Hungry.Strength >= Rules.FirmStrength);
+
+	SIM_CHECK(Memory.GetWordCount() == 2);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Action, A(EAction::Push), Rules) == 0);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Drive, D(EDrive::Hunger), Rules) == 1);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Drive, D(EDrive::Fear), Rules) == -1);
+}
+
+SIM_TEST(Words_PraiseScoldingAndANameStandAlone)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	FHearingContext Scratched = Moment(K(EObjectKind::Hand), A(EAction::Rest), D(EDrive::Boredom));
+	Scratched.bPraised = true;
+	FHeardResult Good;
+	for (int Time = 0; Time < 10; ++Time)
+	{
+		Good = Memory.Hear("good", Scratched, Rules);
+	}
+	// Tied to the scratch and to nothing else, though the hand was in view every time.
+	SIM_CHECK(Good.Meaning == EWordMeaning::Praise && Good.Strength >= Rules.FirmStrength);
+	int Ties = 0;
+	for (const FWordTie& Tie : Memory.GetWord(Good.WordIndex).Ties)
+	{
+		Ties += Tie.Type != EWordMeaning::None ? 1 : 0;
+	}
+	SIM_CHECK(Ties == 1);
+
+	FHearingContext Named = Moment(K(EObjectKind::Hand), A(EAction::Come), -1);
+	Named.bOwnName = true;
+	FHeardResult Name;
+	for (int Time = 0; Time < 10; ++Time)
+	{
+		Name = Memory.Hear("pip", Named, Rules);
+	}
+	SIM_CHECK(Name.Meaning == EWordMeaning::OwnName && Name.Strength >= Rules.FirmStrength);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::OwnName, 0, Rules) == Name.WordIndex);
+}
+
+SIM_TEST(Words_ASlipIsHeardAsTheSameWordAndBabiesLearnFaster)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	for (int Time = 0; Time < 10; ++Time)
+	{
+		Memory.Hear(Time % 2 == 0 ? "fruit" : "friut", LookingAt(EObjectKind::Fruit, Time), Rules);
+	}
+	SIM_CHECK(Memory.GetWordCount() == 1);
+	SIM_CHECK(Str(Memory.GetWord(0).Text) == "fruit");   // The word as it first heard it.
+	SIM_CHECK(Memory.FindWord("Fruits") == 0);
+	SIM_CHECK(Memory.FindWord("toy") == -1);
+	SIM_CHECK(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules) == 0);
+
+	// A baby, whose every lesson goes in faster, needs fewer repeats.
+	FWordMemory Baby;
+	int Needed = 0;
+	bool bFirm = false;
+	while (!bFirm && Needed < 20)
+	{
+		FHearingContext Context = LookingAt(EObjectKind::Toy, Needed);
+		Context.LearnScale = 1.6;
+		bFirm = Baby.Hear("toy", Context, Rules).bBecameFirm;
+		++Needed;
+	}
+	SIM_CHECK(Needed >= 5 && Needed <= 7);
+}
+
+SIM_TEST(Words_OfTwoWordsForOneThingItSaysTheOneHeardMost)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	HearMany(Memory, "fruit", 12, [](int Time) { return LookingAt(EObjectKind::Fruit, Time); });
+	HearMany(Memory, "apple", 20, [](int Time) { return LookingAt(EObjectKind::Fruit, Time); });
+	SIM_CHECK(Memory.GetWordCount() == 2);
+	SIM_CHECK(Str(Memory.GetWord(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules)).Text) == "apple");
+}
+
+SIM_TEST(Words_UnusedWordsFadeAndFirmOnesLast)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	HearMany(Memory, "fruit", 12, [](int Time) { return LookingAt(EObjectKind::Fruit, Time); });
+	HearMany(Memory, "toy", 5, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+	SIM_CHECK(Memory.GetWordCount() == 2);
+
+	// A word heard a few times and never again is gone within a day of play.
+	Memory.Fade(20.0, Rules);
+	SIM_CHECK(Memory.GetWordCount() == 1);
+	SIM_CHECK(Memory.FindWord("toy") == -1);
+
+	// A word that was pinned down is still understood forty hours later,
+	// though it has to be heard or said again before the creature will say it.
+	Memory.Fade(20.0, Rules);
+	EWordMeaning Type = EWordMeaning::None;
+	int Index = -1;
+	double Strength = 0.0;
+	SIM_CHECK(Memory.BestMeaning(Memory.FindWord("fruit"), Type, Index, Strength));
+	SIM_CHECK(Type == EWordMeaning::Kind && Strength >= Rules.AnswerStrength);
+
+	// Saying a word is using it: it grows a little firmer each time.
+	const double Before = Strength;
+	Memory.NoteSaid(Memory.FindWord("fruit"));
+	Memory.BestMeaning(Memory.FindWord("fruit"), Type, Index, Strength);
+	SIM_CHECK(Strength > Before);
+	SIM_CHECK(Memory.GetWord(Memory.FindWord("fruit")).TimesSaid == 1);
+}
+
+SIM_TEST(Words_WhenThereIsNoRoomTheLeastKnownMakesWay)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	const char Letters[] = "abcdefghijklmnopqrstuvwxyz";
+	for (int Index = 0; Index < SimWords::MaxWords; ++Index)
+	{
+		const char Text[4] = {Letters[Index % 26], Letters[(Index / 26) % 26], 'x', '\0'};
+		// The first word is heard twice, the rest once.
+		Memory.Hear(Text, LookingAt(EObjectKind::Toy, Index), Rules);
+		if (Index == 0)
+		{
+			Memory.Hear(Text, LookingAt(EObjectKind::Toy, Index), Rules);
+		}
+	}
+	SIM_CHECK(Memory.GetWordCount() == SimWords::MaxWords);
+	SIM_CHECK(Memory.Hear("newword", LookingAt(EObjectKind::Bed, 0), Rules).WordIndex >= 0);
+	SIM_CHECK(Memory.GetWordCount() == SimWords::MaxWords);
+	SIM_CHECK(Memory.FindWord("newword") >= 0);
+	SIM_CHECK(Memory.FindWord("aax") == 0);   // The better known word stayed.
+}
+
+SIM_TEST(Words_OnlyCreaturesNearTheHandHear)
+{
+	FWorld World(61);
+	const int Room = AddRoom(World);
+	const int Near = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0, 1);
+	const int Far = AddCreatureFacing(World, QuietGenes(), Room, FVec2{11.0, 0.0}, 0.0, 2);
+	Run(World, 1.0);
+
+	SIM_CHECK(World.Say("fruit") == -1);            // No hand in the world.
+	World.MoveHand(Room, FVec2{-1.0, 0.0});
+	SIM_CHECK(World.Say("123") == -1);              // Nothing typed was a word.
+	SIM_CHECK(World.Say("fruit") == 1);
+	SIM_CHECK(WordsOf(World, Near).GetWordCount() == 1);
+	SIM_CHECK(WordsOf(World, Far).GetWordCount() == 0);
+
+	// The world remembers what was said for a few seconds, for the game to show.
+	SIM_CHECK(World.GetUtteranceCount() == 1);
+	SIM_CHECK(World.GetUtteranceAt(0).SpeakerId == SimWorld::NoCreature);
+	SIM_CHECK(Str(World.GetUtteranceAt(0).Words[0]) == "fruit");
+	SIM_CHECK(World.GetUtteranceAt(0).Heard == 1);
+	Run(World, 6.0);
+	SIM_CHECK(World.GetUtteranceCount() == 0);
+}
+
+SIM_TEST(Words_PointingAndNamingTeachesAWordThatThenPullsTheEye)
+{
+	FWorld World(62);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	World.AddObject(Types.Bed, Room, FVec2{3.0, 1.5});
+	const int Toy = World.AddObject(Types.Toy, Room, FVec2{4.5, -1.5});
+	const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+	Run(World, 1.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Bed));
+
+	// Ten times: point at the toy so that it looks, and say the word.
+	World.MoveHand(Room, FVec2{4.5, -1.0});
+	SIM_CHECK(World.PointAtObject(Toy));
+	int SaidBack = 0;
+	for (int Lesson = 0; Lesson < 10; ++Lesson)
+	{
+		Run(World, 3.0);
+		Settle(World, Id);
+		SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Toy));
+		SIM_CHECK(World.Say("toy") == 1);
+		World.Step();
+		const FUtterance* Said = LastSaidBy(World, Id);
+		if (Said != nullptr && Said->bSaidBack && Said->Step >= World.GetStepCount() - 1)
+		{
+			++SaidBack;
+			SIM_CHECK(Str(Said->Words[0]) == "toy");
+			SIM_CHECK(Lesson == 9);   // On the tenth, and not before.
+		}
+	}
+	// It says the word back the first time it ties firmly, so the caretaker knows it landed.
+	SIM_CHECK(SaidBack == 1);
+	SIM_CHECK(Means(World, Id, "toy", EWordMeaning::Kind, K(EObjectKind::Toy), 0.5));
+
+	// With the hand gone it looks at the bed again, which is nearer.
+	World.HideHand();
+	Run(World, 15.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Bed));
+
+	// The word alone, from a hand that points at nothing, turns its eye to the toy for a moment.
+	World.MoveHand(Room, FVec2{-2.0, 3.0});
+	SIM_CHECK(World.Say("toy") == 1);
+	Run(World, 1.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Toy));
+	Run(World, 20.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Bed));
+
+	// A word it does not know does nothing, except start a new tie.
+	SIM_CHECK(World.Say("zebra") == 1);
+	Run(World, 1.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetFocusKind() == K(EObjectKind::Bed));
+	SIM_CHECK(WordsOf(World, Id).GetWordCount() == 2);
+}
+
+SIM_TEST(Words_AnActionWordNudgesAndNeverForces)
+{
+	FWorld World(63);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	const int Toy = World.AddObject(Types.Toy, Room, FVec2{0.7, 0.0});
+	const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+	// It already knows the word "push".
+	HearMany(World.FindCreature(Id)->Creature.GetWords(), "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
+	World.MoveHand(Room, FVec2{0.0, 3.0});
+
+	// Left alone it rests beside the toy.
+	Run(World, 5.0);
+	SIM_CHECK(World.FindObject(Toy)->Position.X == 0.7);
+
+	// Asked, it pushes: nothing else it could do pulls harder.
+	SIM_CHECK(World.Say("push") == 1);
+	Run(World, 2.0);
+	SIM_CHECK(World.FindObject(Toy)->Position.X > 0.9);
+
+	// A creature with something it would much rather do carries on with that.
+	FWorld Second(64);
+	const SimWorldKit::FStandardTypes Things = SimWorldKit::AddStandardTypes(Second);
+	const int Yard = AddRoom(Second);
+	const int Ball = Second.AddObject(Things.Toy, Yard, FVec2{0.7, 0.0});
+	const int Stubborn = AddCreatureFacing(Second, BornKnowing(EObjectKind::Toy, EAction::Rest), Yard, FVec2{0.0, 0.0}, 0.0);
+	HearMany(Second.FindCreature(Stubborn)->Creature.GetWords(), "push", 14, [](int Time) { return Doing(EAction::Push, Time); });
+	Second.MoveHand(Yard, FVec2{0.0, 3.0});
+	Run(Second, 2.0);
+	SIM_CHECK(Second.Say("push") == 1);
+	Run(Second, 2.0);
+	SIM_CHECK(Second.FindObject(Ball)->Position.X == 0.7);
+}
+
+SIM_TEST(Words_AWordOfPraiseBecomesAMildReward)
+{
+	FWorld World(65);
+	const int Room = AddRoom(World);
+	const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+	World.MoveHand(Room, FVec2{0.5, 0.5});
+	Run(World, 1.0);
+
+	// The word alone means nothing yet.
+	World.Say("good");
+	World.Step();
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetChemistry().Get(EChemical::Reward) == 0.0);
+
+	// Said ten times with a scratch.
+	for (int Lesson = 0; Lesson < 10; ++Lesson)
+	{
+		Run(World, 2.5);
+		Settle(World, Id);
+		SIM_CHECK(World.Scratch(Id));
+		World.Say("good");
+	}
+	SIM_CHECK(Means(World, Id, "good", EWordMeaning::Praise, 0, 0.5));
+
+	// Now the word works like a trainer's clicker.
+	Run(World, 20.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetChemistry().Get(EChemical::Reward) < 0.01);
+	World.Say("good");
+	World.Step();
+	const double Reward = World.FindCreature(Id)->Creature.GetChemistry().Get(EChemical::Reward);
+	SIM_CHECK(Reward > 0.08);
+	SIM_CHECK(Reward < 0.25);   // Mild: a scratch gives 0.6.
+	SIM_CHECK(World.FindCreature(Id)->TimesScratched == 10);
+
+	// The same with a slap and a word of scolding.
+	const int Other = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 1.0}, 0.0, 2);
+	World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Health, 0.0);   // Out of earshot for good.
+	for (int Lesson = 0; Lesson < 10; ++Lesson)
+	{
+		Run(World, 2.5);
+		Settle(World, Other);
+		// A slapped creature does not stay put, so the hand goes to it.
+		const FVec2 Where = World.FindCreature(Other)->Position;
+		World.MoveHand(Room, FVec2{Where.X + 0.5, Where.Y});
+		SIM_CHECK(World.Slap(Other));
+		World.Say("no");
+	}
+	SIM_CHECK(Means(World, Other, "no", EWordMeaning::Scold, 0, 0.5));
+	Run(World, 30.0);
+	const double Before = World.FindCreature(Other)->Creature.GetChemistry().Get(EChemical::Punishment);
+	World.Say("no");
+	World.Step();
+	SIM_CHECK(World.FindCreature(Other)->Creature.GetChemistry().Get(EChemical::Punishment) > Before + 0.08);
+	SIM_CHECK(World.FindCreature(Other)->TimesSlapped == 10);
+}
+
+SIM_TEST(Words_ACreatureLearnsItsNameAndTurnsToIt)
+{
+	FWorld World(66);
+	const int Room = AddRoom(World);
+	const int Pip = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, Pi, 1);
+	const int Bo = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 2.0}, Pi, 2);
+	World.SetName(Pip, "Pip");
+	World.SetName(Bo, "Bo");
+	// The hand is behind them both.
+	World.MoveHand(Room, FVec2{4.0, 1.0});
+	Run(World, 1.0);
+	const std::size_t Hand = static_cast<std::size_t>(EObjectKind::Hand);
+
+	// Before it knows its name, the name does nothing.
+	World.Say("pip");
+	Run(World, 0.5);
+	SIM_CHECK(World.FindCreature(Pip)->Sensed[Hand].Nearness == 0.0);
+
+	for (int Lesson = 0; Lesson < 10; ++Lesson)
+	{
+		Run(World, 6.0);
+		Settle(World, Pip);
+		Settle(World, Bo);
+		World.Say("pip");
+	}
+	SIM_CHECK(Means(World, Pip, "pip", EWordMeaning::OwnName, 0, 0.5));
+	// To the other one it is just a word, heard while resting.
+	SIM_CHECK(Means(World, Bo, "pip", EWordMeaning::OwnName, 0, 0.0) == false);
+
+	// Now its name tells it where the hand is, though the hand is behind it.
+	Run(World, 10.0);
+	SIM_CHECK(World.FindCreature(Pip)->Sensed[Hand].Nearness == 0.0);
+	World.Say("pip");
+	Run(World, 0.5);
+	SIM_CHECK(World.FindCreature(Pip)->Sensed[Hand].Nearness > 0.0);
+	SIM_CHECK(World.FindCreature(Pip)->Creature.GetFocusKind() == K(EObjectKind::Hand));
+	SIM_CHECK(World.FindCreature(Bo)->Sensed[Hand].Nearness == 0.0);
+}
+
+SIM_TEST(Words_ANeedWithNoWordIsBabbledAndWithAWordIsSpoken)
+{
+	// Born knowing one thing: speak to the hand.
+	FWorld World(67);
+	const int Room = AddRoom(World);
+	const int Id = AddCreatureFacing(World, BornKnowing(EObjectKind::Hand, EAction::Speak), Room, FVec2{0.0, 0.0}, 0.0);
+	World.SetName(Id, "Pip");
+	World.MoveHand(Room, FVec2{2.0, 0.0});
+
+	// Content and wordless, it has nothing to say.
+	Run(World, 5.0);
+	SIM_CHECK(LastSaidBy(World, Id) == nullptr);
+	SIM_CHECK(World.FindCreature(Id)->TimesSpoken == 0);
+
+	// Hungry and wordless, it babbles.
+	FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+	Chemistry.Set(EChemical::Energy, 0.1);
+	Chemistry.Set(EChemical::StoredFood, 0.0);
+	Chemistry.Set(EChemical::Hunger, 0.9);
+	Run(World, 4.0);
+	const FUtterance* Babble = LastSaidBy(World, Id);
+	SIM_CHECK(Babble != nullptr && Babble->bBabble && Babble->WordCount == 1);
+	SIM_CHECK(Babble != nullptr && SimWords::Length(Babble->Words[0]) == 4);
+	// A babble is not a word: it learns nothing from itself.
+	SIM_CHECK(WordsOf(World, Id).GetWordCount() == 0);
+
+	// Once it has a word for hunger it says that.
+	HearMany(World.FindCreature(Id)->Creature.GetWords(), "hungry", 14, [](int Time) { return Feeling(EDrive::Hunger, Time); });
+	Run(World, 6.0);
+	const FUtterance* Plain = LastSaidBy(World, Id);
+	SIM_CHECK(Plain != nullptr && !Plain->bBabble && Plain->WordCount == 1 && Str(Plain->Words[0]) == "hungry");
+
+	// And once it knows its name it says its name first.
+	FHearingContext Named;
+	Named.bOwnName = true;
+	for (int Time = 0; Time < 12; ++Time)
+	{
+		World.FindCreature(Id)->Creature.GetWords().Hear("pip", Named, FWordRules());
+	}
+	Run(World, 6.0);
+	const FUtterance* Full = LastSaidBy(World, Id);
+	SIM_CHECK(Full != nullptr && Full->WordCount == 2 && Str(Full->Words[0]) == "pip" && Str(Full->Words[1]) == "hungry");
+	// It speaks no faster than once every three seconds.
+	SIM_CHECK(World.FindCreature(Id)->TimesSpoken >= 4 && World.FindCreature(Id)->TimesSpoken <= 6);
+}
+
+SIM_TEST(Words_CreaturesPickUpWordsFromEachOther)
+{
+	// One knows the word for fruit and says it whenever it looks at fruit.
+	// The other knows nothing, and is looking at fruit too.
+	FWorld World(68);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	World.AddObject(Types.Fruit, Room, FVec2{1.0, 0.0});
+	World.AddObject(Types.Fruit, Room, FVec2{1.0, 6.0});
+	const int Teacher = AddCreatureFacing(World, BornKnowing(EObjectKind::Fruit, EAction::Speak), Room, FVec2{0.0, 0.0}, 0.0, 1);
+	const int Pupil = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 6.0}, 0.0, 2);
+	// The teacher learned the word with a slip in it.
+	HearMany(World.FindCreature(Teacher)->Creature.GetWords(), "froot", 14, [](int Time) { return LookingAt(EObjectKind::Fruit, Time); });
+
+	bool bPupilSaidItBack = false;
+	for (int Second = 0; Second < 60; ++Second)
+	{
+		Run(World, 1.0);
+		Settle(World, Teacher);
+		Settle(World, Pupil);
+		const FUtterance* Said = LastSaidBy(World, Pupil);
+		bPupilSaidItBack = bPupilSaidItBack || (Said != nullptr && Said->bSaidBack && Str(Said->Words[0]) == "froot");
+	}
+	SIM_CHECK(World.FindCreature(Teacher)->TimesSpoken >= 15);
+	// The pupil has the word, mistake included, for the same thing.
+	SIM_CHECK(Means(World, Pupil, "froot", EWordMeaning::Kind, K(EObjectKind::Fruit), 0.5));
+	SIM_CHECK(bPupilSaidItBack);
+	SIM_CHECK(World.FindCreature(Pupil)->Creature.GetWords().GetWord(0).TimesHeard >= 10);
+}
+
+SIM_TEST(Words_AWordCanStillComeToMeanRest)
+{
+	// A creature shown a toy while it stands still learns "toy", not "rest".
+	FWordMemory Memory;
+	const FWordRules Rules;
+	FHeardResult Toy;
+	for (int Time = 0; Time < 10; ++Time)
+	{
+		Toy = Memory.Hear("toy", Moment(K(EObjectKind::Toy), A(EAction::Rest), -1), Rules);
+	}
+	SIM_CHECK(Toy.Meaning == EWordMeaning::Kind && Toy.Index == K(EObjectKind::Toy) && Toy.Strength >= Rules.FirmStrength);
+
+	// A word said whenever it rests, whatever it is looking at, comes to mean rest. It takes longer.
+	int Needed = 0;
+	FHeardResult Rest;
+	while (Needed < 60 && !(Rest.Meaning == EWordMeaning::Action && Rest.Strength >= Rules.FirmStrength))
+	{
+		Rest = Memory.Hear("still", Doing(EAction::Rest, Needed), Rules);
+		++Needed;
+	}
+	SIM_CHECK(Rest.Meaning == EWordMeaning::Action && Rest.Index == A(EAction::Rest));
+	SIM_CHECK(Needed > 15 && Needed < 30);
+}

@@ -2,6 +2,7 @@
 
 #include "SimClock.h"
 
+#include <cmath>
 #include <cstddef>
 
 FCreature::FCreature(const FCreatureGenes& InGenes, std::uint64_t Seed, std::uint64_t Stream)
@@ -181,6 +182,28 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Inputs.ExtraPull = Senses.ExtraPull;
 	Inputs.AttentionNudge = Senses.AttentionNudge;
 	Inputs.ActionNudge = Senses.ActionNudge;
+
+	// Words it has just heard go on nudging for a moment, and then let go.
+	const double NudgeKeep = WordRules.NudgeHalfLifeSeconds > 0.0
+		? std::pow(0.5, FSimClock::StepSeconds / WordRules.NudgeHalfLifeSeconds)
+		: 0.0;
+	for (std::size_t Kind = 0; Kind < HeardKindPull.size(); ++Kind)
+	{
+		Inputs.AttentionNudge[Kind] += HeardKindPull[Kind];
+		HeardKindPull[Kind] = HeardKindPull[Kind] > 0.001 ? HeardKindPull[Kind] * NudgeKeep : 0.0;
+	}
+	for (std::size_t Nudged = 0; Nudged < HeardActionNudge.size(); ++Nudged)
+	{
+		Inputs.ActionNudge[Nudged] += HeardActionNudge[Nudged];
+		HeardActionNudge[Nudged] = HeardActionNudge[Nudged] > 0.001 ? HeardActionNudge[Nudged] * NudgeKeep : 0.0;
+	}
+
+	// Words it neither hears nor says fade, a minute at a time.
+	if (++StepsSinceWordFade >= 60 * FSimClock::StepsPerSecond)
+	{
+		StepsSinceWordFade = 0;
+		Words.Fade(1.0 / 60.0, WordRules);
+	}
 	Inputs.Reward = Chemistry.Get(EChemical::Reward);
 	Inputs.Punishment = Chemistry.Get(EChemical::Punishment);
 	Inputs.Maturity = Maturity;
@@ -319,6 +342,146 @@ bool FCreature::LayEgg(FGenome& OutChild, ESex& OutSex)
 	CarrySecondsLeft = 0.0;
 	RestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds;
 	return true;
+}
+
+FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded, bool bOwnName)
+{
+	if (Chemistry.IsDead() || bSleeping)
+	{
+		return FHeardResult();
+	}
+
+	FHearingContext Context;
+	Context.FocusKind = Brain.GetOutput().FocusKind >= 0 ? Brain.GetOutput().FocusKind : -1;
+	Context.Action = static_cast<int>(Brain.GetOutput().Action);
+	double Strongest = WordRules.DriveNeeded;
+	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
+	{
+		const double Level = Chemistry.GetDrive(static_cast<EDrive>(Drive));
+		if (Level >= Strongest)
+		{
+			Strongest = Level;
+			Context.Drive = Drive;
+		}
+	}
+	Context.bPraised = bPraised;
+	Context.bScolded = bScolded;
+	Context.bOwnName = bOwnName;
+	// Babies learn fastest: the same number that speeds every other lesson.
+	const double StandardLearnRate = FBrainGenes().LearnRate;
+	Context.LearnScale = StandardLearnRate > 0.0 ? Genes.Brain.LearnRate / StandardLearnRate : 1.0;
+
+	// What the word meant to it before this hearing is what it answers to.
+	const int Known = Words.FindWord(Text);
+	EWordMeaning Meaning = EWordMeaning::None;
+	int Index = -1;
+	double Strength = 0.0;
+	if (Words.BestMeaning(Known, Meaning, Index, Strength) && Strength >= WordRules.AnswerStrength)
+	{
+		if (Meaning == EWordMeaning::Kind && Index >= 0 && Index < SimTypes::ObjectKindCount)
+		{
+			double& Pull = HeardKindPull[static_cast<std::size_t>(Index)];
+			const double New = WordRules.KindPull * Strength;
+			Pull = New > Pull ? New : Pull;
+		}
+		else if (Meaning == EWordMeaning::Action && Index >= 0 && Index < SimTypes::ActionCount)
+		{
+			double& Nudge = HeardActionNudge[static_cast<std::size_t>(Index)];
+			const double New = WordRules.ActionNudge * Strength;
+			Nudge = New > Nudge ? New : Nudge;
+		}
+		else if (Meaning == EWordMeaning::Praise && !bPraised)
+		{
+			// Like a trainer's clicker: the word alone is a mild reward.
+			Chemistry.Add(EChemical::Reward, Genes.Reactions.PraiseReward * Strength);
+		}
+		else if (Meaning == EWordMeaning::Scold && !bScolded)
+		{
+			Chemistry.Add(EChemical::Punishment, Genes.Reactions.ScoldPunishment * Strength);
+		}
+	}
+
+	return Words.Hear(Text, Context, WordRules);
+}
+
+int FCreature::ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble)
+{
+	bOutBabble = false;
+	if (Out == nullptr || Max <= 0 || Chemistry.IsDead() || bSleeping)
+	{
+		return 0;
+	}
+	int Said = 0;
+	const auto Say = [this, Out, Max, &Said](int WordIndex)
+	{
+		if (WordIndex >= 0 && Said < Max)
+		{
+			Out[Said++] = Words.GetWord(WordIndex).Text;
+			Words.NoteSaid(WordIndex);
+		}
+	};
+
+	// Its strongest need, if it is strong enough to speak of.
+	int Need = -1;
+	double Strongest = WordRules.SpeakDriveNeeded;
+	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
+	{
+		const double Level = Chemistry.GetDrive(static_cast<EDrive>(Drive));
+		if (Level >= Strongest)
+		{
+			Strongest = Level;
+			Need = Drive;
+		}
+	}
+
+	if (Need >= 0)
+	{
+		const int NeedWord = Words.WordFor(EWordMeaning::Drive, Need, WordRules);
+		if (NeedWord >= 0)
+		{
+			Say(Words.WordFor(EWordMeaning::OwnName, 0, WordRules));
+			Say(NeedWord);
+		}
+		else
+		{
+			// A strong need and no word for it: it babbles, so the caretaker
+			// can see that it wants to say something.
+			static const char* const Sounds[6] = {"ba", "da", "ma", "gu", "na", "bo"};
+			FWordText Babble{};
+			const char* First = Sounds[Random.NextInt(6)];
+			const char* Second = Sounds[Random.NextInt(6)];
+			Babble[0] = First[0];
+			Babble[1] = First[1];
+			Babble[2] = Second[0];
+			Babble[3] = Second[1];
+			Out[Said++] = Babble;
+			bOutBabble = true;
+		}
+		return Said;
+	}
+
+	// Nothing pressing: it names what it is looking at, if it has the word.
+	const int Focus = Brain.GetOutput().FocusKind;
+	if (Focus >= 0)
+	{
+		Say(Words.WordFor(EWordMeaning::Kind, Focus, WordRules));
+	}
+	return Said;
+}
+
+FWordMemory& FCreature::GetWords()
+{
+	return Words;
+}
+
+const FWordMemory& FCreature::GetWords() const
+{
+	return Words;
+}
+
+const FWordRules& FCreature::GetWordRules() const
+{
+	return WordRules;
 }
 
 FChemistry& FCreature::GetChemistry()

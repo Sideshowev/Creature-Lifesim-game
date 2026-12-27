@@ -177,6 +177,21 @@ struct FLifeRecord
 	std::array<char, 24> Name{};             // Given by the player. Empty until then.
 };
 
+// Something said aloud: by a creature, or typed by the caretaker. The game
+// shows the words above the speaker for a moment (scope doc, Step 7).
+struct FUtterance
+{
+	int SpeakerId = SimWorld::NoCreature;    // NoCreature for the hand.
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	std::array<FWordText, SimWords::MaxWordsSaidAtOnce> Words{};
+	int WordCount = 0;
+	bool bBabble = false;                    // A creature with a need and no word for it.
+	bool bSaidBack = false;                  // A creature saying a word back, the first time it ties firmly.
+	std::int64_t Step = 0;
+	int Heard = 0;                           // How many creatures heard it.
+};
+
 // What a creature senses of one kind of object right now.
 struct FSensedKind
 {
@@ -229,6 +244,9 @@ struct FWorldCreature
 	int TimesScratched = 0;
 	int TimesSlapped = 0;
 	std::int64_t HandTouchedAtStep = -1000000000;   // The last scratch or slap that counted.
+	bool bLastTouchWasSlap = false;
+	int SpeakWaitSteps = 0;                         // Steps until it can speak again.
+	int TimesSpoken = 0;
 	std::int64_t CalledUntilStep = -1;              // It was called by name and knows where the hand is until then.
 	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
 
@@ -299,6 +317,12 @@ struct FWorldRules
 	double CallPull = 1.0;           // Extra pull of the hand for a creature called by name.
 	double CallLastsSeconds = 4.0;
 
+	// Words.
+	double HandVoiceRange = 8.0;     // Typed words reach only the creatures this near the hand.
+	double PraiseWindowSeconds = 2.0;   // A word heard this soon after a scratch or a slap is tied to it.
+	double SpeakSeconds = 3.0;       // The least time between two things one creature says.
+	double UtteranceStaysSeconds = 5.0;   // How long the world remembers what was said, for the game to show it.
+
 	// The most living creatures the world holds, or 0 for no limit. This is
 	// the player's own setting. At the limit, eggs wait to hatch until there is room.
 	int MaxCreatures = 0;
@@ -367,6 +391,16 @@ public:
 	void StopPointing();
 	bool Call(int CreatureId);                   // A creature that hears its name knows where the hand is for a moment.
 
+	// The caretaker types a word or two. Only the creatures near the hand
+	// hear. A word that is a creature's name calls that creature, as far as
+	// it has learned its name. Returns how many creatures heard, or -1 if
+	// the hand is not in the world or nothing typed was a word.
+	int Say(const char* Text);
+
+	// What has been said in the last few seconds, oldest first.
+	int GetUtteranceCount() const;
+	const FUtterance& GetUtteranceAt(int Index) const;
+
 	int GetEggCount() const;
 	const FWorldEgg& GetEggAt(int Index) const;
 
@@ -401,6 +435,9 @@ private:
 	void SpawnLater(int Type, int Area, FVec2 Position, int ParentId);
 	void LetGo(FWorldCreature& Body);
 	void UpdateHand();
+	void CreatureSpeaks(FWorldCreature& Body);
+	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand);
+	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateEggsOneSecond();
@@ -435,6 +472,8 @@ private:
 	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
 	std::vector<FWorldCreature> Creatures;
 	FWorldHand Hand;
+	std::vector<FUtterance> Utterances;
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
 	std::vector<FWorldEgg> Eggs;
 	std::vector<FLifeRecord> Records;
 	int EggTypeIndex = SimWorld::NoType;

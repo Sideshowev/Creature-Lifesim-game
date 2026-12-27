@@ -866,6 +866,7 @@ bool FWorld::Scratch(int CreatureId)
 	Body->Creature.GetChemistry().Add(EChemical::Reward, Reactions.ScratchReward);
 	Body->Creature.GetChemistry().Add(EChemical::Boredom, -Reactions.ScratchBoredomRelief);
 	Body->HandTouchedAtStep = StepCount;
+	Body->bLastTouchWasSlap = false;
 	++Body->TimesScratched;
 	return true;
 }
@@ -887,6 +888,7 @@ bool FWorld::Slap(int CreatureId)
 	Body->Creature.GetChemistry().Add(EChemical::Pain, Reactions.SlapPain);
 	Hurt(*Body, EObjectKind::Hand);
 	Body->HandTouchedAtStep = StepCount;
+	Body->bLastTouchWasSlap = true;
 	++Body->TimesSlapped;
 	return true;
 }
@@ -965,6 +967,156 @@ bool FWorld::Call(int CreatureId)
 	}
 	Body->CalledUntilStep = StepCount + StepsFor(Rules.CallLastsSeconds);
 	return true;
+}
+
+// ---------------------------------------------------------------- words
+
+int FWorld::GetUtteranceCount() const
+{
+	return static_cast<int>(Utterances.size());
+}
+
+const FUtterance& FWorld::GetUtteranceAt(int Index) const
+{
+	static const FUtterance None;
+	return (Index >= 0 && Index < GetUtteranceCount()) ? Utterances[Idx(Index)] : None;
+}
+
+void FWorld::ForgetOldUtterances()
+{
+	for (const FUtterance& Said : SaidBack)
+	{
+		Utterances.push_back(Said);
+	}
+	SaidBack.clear();
+	const std::int64_t Oldest = StepCount - StepsFor(Rules.UtteranceStaysSeconds);
+	std::size_t Kept = 0;
+	for (std::size_t Index = 0; Index < Utterances.size(); ++Index)
+	{
+		if (Utterances[Index].Step >= Oldest)
+		{
+			if (Kept != Index)
+			{
+				Utterances[Kept] = Utterances[Index];
+			}
+			++Kept;
+		}
+	}
+	Utterances.resize(Kept);
+}
+
+void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand)
+{
+	bool bPraised = false;
+	bool bScolded = false;
+	bool bOwnName = false;
+	if (bFromHand)
+	{
+		// A word typed while the hand scratches or slaps is tied to that.
+		const bool bJustTouched = StepCount - Listener.HandTouchedAtStep <= StepsFor(Rules.PraiseWindowSeconds);
+		bPraised = bJustTouched && !Listener.bLastTouchWasSlap;
+		bScolded = bJustTouched && Listener.bLastTouchWasSlap;
+
+		// Its name is the name the caretaker gave it.
+		const FLifeRecord* Record = FindRecord(Listener.Id);
+		FWordText Name{};
+		bOwnName = Record != nullptr && SimWords::MakeWord(Record->Name.data(), Name) && SimWords::SameWord(Name, Word);
+	}
+
+	// What it already makes of the word decides how it answers.
+	const FWordMemory& Known = Listener.Creature.GetWords();
+	EWordMeaning Meaning = EWordMeaning::None;
+	int Index = -1;
+	double Strength = 0.0;
+	Known.BestMeaning(Known.FindWord(Word.data()), Meaning, Index, Strength);
+	if (bFromHand && Meaning == EWordMeaning::OwnName && Strength >= Listener.Creature.GetWordRules().AnswerStrength)
+	{
+		// Its name pulls its attention to the hand, more surely the better it knows the name.
+		const double Seconds = Rules.CallLastsSeconds * Strength;
+		const std::int64_t Until = StepCount + StepsFor(Seconds);
+		Listener.CalledUntilStep = Until > Listener.CalledUntilStep ? Until : Listener.CalledUntilStep;
+	}
+
+	const FHeardResult Result = Listener.Creature.HearWord(Word.data(), bPraised, bScolded, bOwnName);
+	if (Result.bBecameFirm)
+	{
+		// The first time a word ties firmly, the creature says it back.
+		FUtterance Back;
+		Back.SpeakerId = Listener.Id;
+		Back.Area = Listener.Area;
+		Back.Position = Listener.Position;
+		Back.Words[0] = Listener.Creature.GetWords().GetWord(Result.WordIndex).Text;
+		Back.WordCount = 1;
+		Back.bSaidBack = true;
+		Back.Step = StepCount;
+		SaidBack.push_back(Back);
+		Listener.Creature.GetWords().NoteSaid(Result.WordIndex);
+	}
+}
+
+int FWorld::Say(const char* Text)
+{
+	FUtterance Said;
+	Said.WordCount = SimWords::SplitWords(Text, Said.Words.data(), SimWords::MaxWordsSaidAtOnce);
+	if (!Hand.bPresent || Said.WordCount <= 0)
+	{
+		return -1;
+	}
+	Said.Area = Hand.Area;
+	Said.Position = Hand.Position;
+	Said.Step = StepCount;
+	for (FWorldCreature& Listener : Creatures)
+	{
+		if (Listener.Creature.IsDead() || Listener.Creature.IsSleeping()
+			|| Distance(Hand.Position, Listener.Position) > Rules.HandVoiceRange)
+		{
+			continue;
+		}
+		++Said.Heard;
+		for (int Word = 0; Word < Said.WordCount; ++Word)
+		{
+			CreatureHears(Listener, Said.Words[Idx(Word)], true);
+		}
+	}
+	Utterances.push_back(Said);
+	return Said.Heard;
+}
+
+void FWorld::CreatureSpeaks(FWorldCreature& Body)
+{
+	FUtterance Said;
+	Said.WordCount = Body.Creature.ComposeSpeech(Said.Words.data(), SimWords::MaxWordsSaidAtOnce, Said.bBabble);
+	if (Said.WordCount <= 0)
+	{
+		// It has nothing to say. That is not an act that failed.
+		return;
+	}
+	Said.SpeakerId = Body.Id;
+	Said.Area = Body.Area;
+	Said.Position = Body.Position;
+	Said.Step = StepCount;
+	Body.SpeakWaitSteps = StepsFor(Rules.SpeakSeconds);
+	++Body.TimesSpoken;
+
+	// Creatures pick up words from hearing each other, mistakes included.
+	// A babble is not a word, so nothing is learned from it.
+	if (!Said.bBabble)
+	{
+		for (FWorldCreature& Listener : Creatures)
+		{
+			if (Listener.Id == Body.Id || Listener.Creature.IsDead() || Listener.Creature.IsSleeping()
+				|| Distance(Body.Position, Listener.Position) > Listener.Creature.GetGenes().Senses.HearingRange)
+			{
+				continue;
+			}
+			++Said.Heard;
+			for (int Word = 0; Word < Said.WordCount; ++Word)
+			{
+				CreatureHears(Listener, Said.Words[Idx(Word)], false);
+			}
+		}
+	}
+	Utterances.push_back(Said);
 }
 
 void FWorld::UpdateHand()
@@ -1245,6 +1397,7 @@ void FWorld::Step()
 	}
 	UpdateHand();
 	UpdateBreeding();
+	ForgetOldUtterances();
 
 	SweepRemoved();
 }
@@ -1596,6 +1749,10 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	if (Body.ActWaitSteps > 0)
 	{
 		--Body.ActWaitSteps;
+	}
+	if (Body.SpeakWaitSteps > 0)
+	{
+		--Body.SpeakWaitSteps;
 	}
 	if (!Creature.IsSleeping())
 	{
@@ -2013,8 +2170,16 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 		}
 		break;
 
+	case EAction::Speak:
+		// It stays where it is and says what it has to say.
+		if (Body.SpeakWaitSteps <= 0)
+		{
+			CreatureSpeaks(Body);
+		}
+		break;
+
 	default:
-		// Rest and Speak: it stays where it is.
+		// Rest: it stays where it is.
 		break;
 	}
 }

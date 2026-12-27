@@ -1,0 +1,167 @@
+// Words (scope doc, Step 7: Language).
+//
+// A creature comes with no dictionary. When it hears a word, the word is tied
+// a little to three things at once: the kind of object it is attending to,
+// the action it is doing, and its strongest drive. Whichever of the three
+// keeps turning up with the word wins, and the other ties fade. So a word
+// takes several repeats in different moments to pin down.
+//
+// A word heard while the hand scratches becomes a word of praise, and one
+// heard while it slaps a word of scolding. The creature's own name is a word
+// too.
+//
+// No word is a command. A word the creature knows nudges it: toward looking
+// at a kind of thing, or toward an action.
+//
+// The numbers are starting values for tuning.
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace SimWords
+{
+	constexpr int MaxWordLength = 15;      // Letters. Longer words are cut.
+	constexpr int MaxWords = 48;           // A creature's whole vocabulary.
+	constexpr int MaxTies = 6;             // Meanings one word can be trying out at once.
+	constexpr int MaxWordsSaidAtOnce = 3;
+}
+
+// One word: lower-case letters, ending in a zero.
+using FWordText = std::array<char, SimWords::MaxWordLength + 1>;
+
+enum class EWordMeaning : std::uint8_t
+{
+	None,
+	Kind,      // A kind of object. Index is an EObjectKind.
+	Action,    // An action. Index is an EAction.
+	Drive,     // A feeling. Index is an EDrive.
+	Praise,
+	Scold,
+	OwnName
+};
+
+struct FWordTie
+{
+	EWordMeaning Type = EWordMeaning::None;
+	std::int8_t Index = -1;
+	double Strength = 0.0;                 // 0 to 1.
+};
+
+struct FWord
+{
+	FWordText Text{};
+	std::array<FWordTie, SimWords::MaxTies> Ties{};
+	std::int32_t TimesHeard = 0;
+	std::int32_t TimesSaid = 0;
+	bool bWasFirm = false;                 // It has tied firmly at some time, so the creature has said it back.
+};
+
+struct FWordRules
+{
+	// Each hearing moves a tie that fits the moment this share of the way to
+	// full strength. About ten clear repeats make a word firm.
+	double TieStep = 0.07;
+
+	// Resting is the least of the things a creature does, and it is what a
+	// creature is usually doing while it is shown something. So a word is
+	// tied to resting only this share as fast as to anything else. Otherwise
+	// every word taught to a creature standing still would half mean "rest".
+	double RestTieShare = 0.5;
+
+	// Each hearing leaves this share of every tie that does not fit the moment.
+	double OtherTiesKeep = 0.8;
+
+	// A word is firm, and its meaning settled, at this strength.
+	double FirmStrength = 0.5;
+
+	// A creature answers to a word, a little, from this strength up.
+	double AnswerStrength = 0.25;
+
+	// Ties fade when a word is neither heard nor said. A firm word lasts far longer.
+	double LooseKeepPerHour = 0.8;
+	double FirmKeepPerHour = 0.995;
+
+	// A tie weaker than this is dropped, and a word with no ties is forgotten.
+	double ForgetBelow = 0.02;
+
+	// How hard a known word pulls, at full strength.
+	double KindPull = 0.6;                 // Added to the pull of that kind of thing, like nearness.
+	double ActionNudge = 0.4;              // Added to that action's score.
+	double NudgeHalfLifeSeconds = 2.0;     // How long a heard word goes on nudging.
+
+	// A feeling is tied to a word only when it is at least this strong.
+	double DriveNeeded = 0.4;
+
+	// A creature says its word for a need, or babbles, when the need is this strong.
+	double SpeakDriveNeeded = 0.5;
+};
+
+// What the creature was attending to, doing and feeling when it heard a word.
+struct FHearingContext
+{
+	int FocusKind = -1;                    // An EObjectKind, or -1.
+	int Action = -1;                       // An EAction, or -1.
+	int Drive = -1;                        // Its strongest drive, if strong enough, or -1.
+	bool bPraised = false;                 // The hand has just scratched it.
+	bool bScolded = false;                 // The hand has just slapped it.
+	bool bOwnName = false;                 // The word is the name it was given.
+	double LearnScale = 1.0;               // Babies learn fastest.
+};
+
+struct FHeardResult
+{
+	int WordIndex = -1;                    // -1 if it was not a word, or there was no room.
+	bool bBecameFirm = false;              // It tied firmly for the first time: the creature says it back.
+	EWordMeaning Meaning = EWordMeaning::None;   // What the word means to it now, if anything yet.
+	int Index = -1;
+	double Strength = 0.0;
+};
+
+class FWordMemory
+{
+public:
+	// Hears one word in one moment.
+	FHeardResult Hear(const char* Text, const FHearingContext& Context, const FWordRules& Rules);
+
+	// The fading of an hour, or part of one.
+	void Fade(double Hours, const FWordRules& Rules);
+
+	int GetWordCount() const;
+	const FWord& GetWord(int Index) const;
+
+	// The word it knows that this is, allowing one small slip. -1 if none.
+	int FindWord(const char* Text) const;
+
+	// What a word means to it: its strongest tie. False if it has none.
+	bool BestMeaning(int WordIndex, EWordMeaning& OutType, int& OutIndex, double& OutStrength) const;
+
+	// Its firm word for a meaning: the one it has heard most. -1 if it has none.
+	int WordFor(EWordMeaning Type, int Index, const FWordRules& Rules) const;
+
+	void NoteSaid(int WordIndex);
+
+private:
+	std::array<FWord, SimWords::MaxWords> Words{};
+	int Count = 0;
+};
+
+namespace SimWords
+{
+	// Turns typed text into a word: letters only, lower case, cut to length.
+	// False if nothing is left.
+	bool MakeWord(const char* Text, FWordText& Out);
+
+	// Splits typed text into words at spaces and anything else that is not a
+	// letter. Returns how many words it found, at most Max.
+	int SplitWords(const char* Text, FWordText* Out, int Max);
+
+	// The same word, or one small typing slip apart: one letter wrong,
+	// missing or extra, or two neighbours swapped. Short words must match
+	// exactly, because one letter is too much of a short word.
+	bool SameWord(const FWordText& A, const FWordText& B);
+	bool SameExactly(const FWordText& A, const FWordText& B);
+
+	int Length(const FWordText& Word);
+}

@@ -17,6 +17,7 @@
 #include "SimGenome.h"
 #include "SimRandom.h"
 #include "SimTypes.h"
+#include "SimWords.h"
 
 #include <array>
 #include <cstdint>
@@ -115,6 +116,22 @@ public:
 	bool HasEggToLay() const;
 	bool LayEgg(FGenome& OutChild, ESex& OutSex);
 
+	// Words (scope doc, Step 7). The creature hears one word in the moment it
+	// is in: what it attends to, what it is doing, what it feels most. The
+	// word is tied a little to each, and a word it already knows nudges it.
+	// A dead or sleeping creature hears nothing.
+	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false);
+
+	// What it says when it chooses to speak. With a strong need: its name, if
+	// it knows it, and its word for the need, or a babble if it has no word.
+	// Otherwise its word for what it is looking at. Returns how many words,
+	// and counts them as said.
+	int ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble);
+
+	FWordMemory& GetWords();
+	const FWordMemory& GetWords() const;
+	const FWordRules& GetWordRules() const;
+
 	FChemistry& GetChemistry();
 	const FChemistry& GetChemistry() const;
 	FBrain& GetBrain();
@@ -137,6 +154,13 @@ private:
 	bool bSleeping = false;
 	bool bDecidedThisStep = false;
 	int TiredRestSteps = 0;
+
+	// Words: what it knows, and the nudges of words it has just heard.
+	FWordMemory Words;
+	FWordRules WordRules;
+	std::array<double, SimTypes::ObjectKindCount> HeardKindPull{};
+	std::array<double, SimTypes::ActionCount> HeardActionNudge{};
+	int StepsSinceWordFade = 0;
 
 	// The egg a mother carries.
 	bool bCarryingEgg = false;
