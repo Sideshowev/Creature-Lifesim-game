@@ -1,0 +1,147 @@
+// Everything a creature's genome sets (scope doc, Step 6: Kinds of gene).
+//
+// FCreatureGenes is one creature's numbers at one moment of its life: the
+// genome read for its sex and its stage of life. SimGenome.h turns a genome
+// into this. Nothing here is scripted behaviour: these are sizes, speeds and
+// amounts, and the lessons a creature is born knowing.
+//
+// The numbers are starting values for tuning.
+
+#pragma once
+
+#include "SimBrain.h"
+#include "SimChemistry.h"
+#include "SimTypes.h"
+
+#include <array>
+#include <cstdint>
+
+// A hatchling's sex is random. It is not in the genome.
+enum class ESex : std::uint8_t
+{
+	Female,
+	Male
+};
+
+// The stages of a life after hatching (scope doc, Step 8). An egg is an object
+// in the world, not a stage of a creature. Never reorder: genes store these numbers.
+enum class ELifeStage : std::uint8_t
+{
+	Baby,   // Small and slow. Learns fastest and tries new things most.
+	Child,  // Full speed. Still learns quickly.
+	Adult,  // Can breed. Learning settles to its normal speed.
+	Old,    // Walks slower, tires sooner, heals more slowly, can no longer breed.
+
+	Count = 4
+};
+
+// What an event does to the creature's chemistry. Amounts are 0 to 1.
+struct FReactionGenes
+{
+	// The hand. It is the strongest source of reward and punishment.
+	double ScratchReward = 0.6;
+	double ScratchBoredomRelief = 0.05;    // A scratch is also attention.
+	double SlapPunishment = 0.6;
+	double SlapPain = 0.15;                // Fear follows from the pain.
+
+	// Words. They are the weakest source.
+	double PraiseReward = 0.2;
+	double ScoldPunishment = 0.2;
+
+	// Being hit by another creature. It never lowers health.
+	double HitPain = 0.2;
+
+	// Play, exploring and company lower boredom.
+	double PlayBoredomRelief = 0.15;                       // For each push or pull of a toy.
+	double WanderBoredomReliefPerSecond = 1.0 / 300.0;
+	double CompanyBoredomReliefPerSecond = 1.0 / 1200.0;   // While another creature is close.
+};
+
+// How far and how well each sense works. Distances are in metres.
+struct FSenseGenes
+{
+	double SightRange = 12.0;
+	double SightHalfAngleDegrees = 70.0;   // Sees this far to each side of where it faces.
+	double HearingRange = 15.0;
+	double SmellThreshold = 0.05;          // The faintest smell it notices, 0 to 1.
+};
+
+struct FBodyGenes
+{
+	double Size = 1.0;                     // Height, where 1 is a standard adult.
+	double WalkSpeed = 1.2;                // Metres per second.
+	double Reach = 0.6;                    // How close it must be to work, eat or pick up a thing. Metres.
+};
+
+// When each stage of life starts, as a level of the age chemical (0 at
+// hatching, 1 at the end of a full life). Of about 80 hours a creature spends
+// roughly 5 as a baby, 12 as a child, 45 as an adult and 18 in old age.
+struct FLifeStageGenes
+{
+	double ChildAtAge = 5.0 / 80.0;
+	double AdultAtAge = 17.0 / 80.0;
+	double OldAtAge = 62.0 / 80.0;
+};
+
+// How a creature looks. The picture is drawn later, with the art: these are
+// the dials it will read. Every value is 0 to 1 unless noted.
+struct FLooksGenes
+{
+	double CoatHue = 0.11;                 // Round the colour wheel. Cream sits near 0.11.
+	double CoatRichness = 0.25;            // 0 is grey, 1 is the full colour.
+	double CoatLightness = 0.85;
+	double MarkingHue = 0.30;              // The colour of its dapples.
+	double MarkingRichness = 0.35;
+	double MarkingAmount = 0.3;            // The share of the coat that is dappled.
+	double EyeHue = 0.08;
+	double EarSize = 1.0;                  // 1 is standard.
+	double TailFluff = 1.0;                // 1 is standard.
+	double FurLength = 1.0;                // 1 is standard.
+	double AntennaLength = 1.0;            // 1 is standard.
+	double Build = 0.5;                    // 0 is slim, 1 is stocky.
+};
+
+// A born pull of attention: when it feels this drive, this kind of object draws its eye.
+struct FAttentionInstinct
+{
+	EDrive Drive = EDrive::Hunger;
+	EObjectKind Kind = EObjectKind::Food;
+	double Strength = 0.5;
+};
+
+// The lessons a creature is born knowing, or comes to know at a later stage of life.
+struct FInstinctSet
+{
+	static constexpr int MaxAttentionPulls = 16;
+
+	std::array<FInstinct, SimBrain::MaxInstincts> Instincts{};
+	int InstinctCount = 0;
+
+	std::array<FAttentionInstinct, MaxAttentionPulls> AttentionPulls{};
+	int AttentionPullCount = 0;
+
+	// Each returns false when there is no room left.
+	bool Add(const FInstinct& Instinct);
+	bool Add(const FAttentionInstinct& Pull);
+};
+
+struct FCreatureGenes
+{
+	FChemistryGenes Chemistry;
+	FBrainGenes Brain;
+
+	// Falling asleep and waking.
+	double WakeWhenTirednessBelow = 0.1;
+	double WakeWhenPainAbove = 0.5;
+	double SleepNeedsTiredness = 0.2;      // Choosing to sleep does nothing when the creature is not tired.
+	double RestToSleepSeconds = 30.0;      // A tired creature that rests this long dozes off.
+
+	FReactionGenes Reactions;
+	FSenseGenes Senses;
+	FBodyGenes Body;
+	FLifeStageGenes Stages;
+	FLooksGenes Looks;
+
+	// Empty unless a genome filled it. The creature wires these into its brain when it is made.
+	FInstinctSet Instincts;
+};

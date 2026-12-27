@@ -13,6 +13,7 @@
 
 #include "SimBrain.h"
 #include "SimChemistry.h"
+#include "SimCreatureGenes.h"
 #include "SimRandom.h"
 #include "SimTypes.h"
 
@@ -33,17 +34,6 @@ struct FCreatureSenses
 
 	// 0 for a hatchling, 1 for an adult. Life stages (Step 8) will set this.
 	double Maturity = 1.0;
-};
-
-struct FCreatureGenes
-{
-	FChemistryGenes Chemistry;
-	FBrainGenes Brain;
-
-	double WakeWhenTirednessBelow = 0.1;
-	double WakeWhenPainAbove = 0.5;
-	double SleepNeedsTiredness = 0.2;      // Choosing to sleep does nothing when the creature is not tired.
-	double RestToSleepSeconds = 30.0;      // A tired creature that rests this long dozes off.
 };
 
 class FCreature

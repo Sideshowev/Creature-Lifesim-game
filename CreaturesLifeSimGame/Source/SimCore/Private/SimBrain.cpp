@@ -42,6 +42,7 @@ FBrain::FBrain()
 FBrain::FBrain(const FBrainGenes& InGenes)
 	: Genes(InGenes)
 {
+	CellOfKey.fill(-1);
 	CellCount = Genes.SituationCellCount;
 	if (CellCount < 1)
 	{
@@ -82,18 +83,20 @@ int FBrain::MakeKey(int Drive, int Kind)
 
 int FBrain::FindCell(int Key) const
 {
-	for (int Cell = 0; Cell < CellCount; ++Cell)
+	if (Key < 0 || Key >= KeyCount)
 	{
-		if (Cells[Idx(Cell)].Key == Key)
-		{
-			return Cell;
-		}
+		return -1;
 	}
-	return -1;
+	return CellOfKey[Idx(Key)];
 }
 
 void FBrain::FreeCell(int Cell)
 {
+	const int OldKey = Cells[Idx(Cell)].Key;
+	if (OldKey >= 0 && OldKey < KeyCount)
+	{
+		CellOfKey[Idx(OldKey)] = -1;
+	}
 	Cells[Idx(Cell)] = FCell();
 	for (int Action = 0; Action < ActionCount; ++Action)
 	{
@@ -106,6 +109,10 @@ void FBrain::FreeCell(int Cell)
 
 int FBrain::FindOrMakeCell(int Key)
 {
+	if (Key < 0 || Key >= KeyCount)
+	{
+		return -1;
+	}
 	const int Existing = FindCell(Key);
 	if (Existing >= 0)
 	{
@@ -118,6 +125,11 @@ int FBrain::FindOrMakeCell(int Key)
 		if (Cells[Idx(Cell)].Key < 0)
 		{
 			Cells[Idx(Cell)].Key = Key;
+			CellOfKey[Idx(Key)] = static_cast<std::int16_t>(Cell);
+			if (UsedLimit < Cell + 1)
+			{
+				UsedLimit = Cell + 1;
+			}
 			return Cell;
 		}
 	}
@@ -154,6 +166,7 @@ int FBrain::FindOrMakeCell(int Key)
 	}
 	FreeCell(Best);
 	Cells[Idx(Best)].Key = Key;
+	CellOfKey[Idx(Key)] = static_cast<std::int16_t>(Best);
 	return Best;
 }
 
@@ -173,7 +186,8 @@ bool FBrain::AddInstinct(const FInstinct& Instinct)
 	}
 	Cells[Idx(Cell)].bPinned = true;
 
-	const double Value = Instinct.bGood ? Genes.InstinctStrength : -Genes.InstinctStrength;
+	const double Strength = Instinct.Strength < 0.0 ? Genes.InstinctStrength : Clamp(Instinct.Strength, 0.0, 1.0);
+	const double Value = Instinct.bGood ? Strength : -Strength;
 	const std::size_t Link = Idx(Cell * ActionCount + Action);
 	Slow[Link] = Clamp(Slow[Link] + Value, -1.0, 1.0);
 
@@ -201,9 +215,10 @@ void FBrain::Learn(double Signal)
 {
 	const double Amount = Genes.LearnRate * Signal;
 
-	for (int Cell = 0; Cell < CellCount; ++Cell)
+	for (int Cell = 0; Cell < UsedLimit; ++Cell)
 	{
-		if (Cells[Idx(Cell)].Key < 0)
+		// Only links marked as just used can learn.
+		if (Cells[Idx(Cell)].Key < 0 || !Cells[Idx(Cell)].bMarked)
 		{
 			continue;
 		}
@@ -243,7 +258,7 @@ void FBrain::Learn(double Signal)
 	}
 
 	// The links that steered attention learn the same way.
-	for (int Link = 0; Link < DriveCount * KindCount; ++Link)
+	for (int Link = 0; bAttentionMarked && Link < DriveCount * KindCount; ++Link)
 	{
 		if (AttentionMark[Idx(Link)] >= MarkFloor)
 		{
@@ -254,20 +269,53 @@ void FBrain::Learn(double Signal)
 
 void FBrain::FadeMarks()
 {
-	for (int Cell = 0; Cell < CellCount; ++Cell)
+	for (int Cell = 0; Cell < UsedLimit; ++Cell)
 	{
-		if (Cells[Idx(Cell)].Key < 0)
+		if (Cells[Idx(Cell)].Key < 0 || !Cells[Idx(Cell)].bMarked)
 		{
 			continue;
 		}
+		// A mark too faint to count is cleared, and a cell with no marks left is skipped from then on.
+		bool bAnyLeft = false;
 		for (int Action = 0; Action < ActionCount; ++Action)
 		{
-			Mark[Idx(Cell * ActionCount + Action)] *= MarkKeepPerStep;
+			double& LinkMark = Mark[Idx(Cell * ActionCount + Action)];
+			if (LinkMark > 0.0)
+			{
+				LinkMark *= MarkKeepPerStep;
+				if (LinkMark < MarkFloor)
+				{
+					LinkMark = 0.0;
+				}
+				else
+				{
+					bAnyLeft = true;
+				}
+			}
 		}
+		Cells[Idx(Cell)].bMarked = bAnyLeft;
 	}
-	for (int Link = 0; Link < DriveCount * KindCount; ++Link)
+
+	if (bAttentionMarked)
 	{
-		AttentionMark[Idx(Link)] *= MarkKeepPerStep;
+		bool bAnyLeft = false;
+		for (int Link = 0; Link < DriveCount * KindCount; ++Link)
+		{
+			double& LinkMark = AttentionMark[Idx(Link)];
+			if (LinkMark > 0.0)
+			{
+				LinkMark *= MarkKeepPerStep;
+				if (LinkMark < MarkFloor)
+				{
+					LinkMark = 0.0;
+				}
+				else
+				{
+					bAnyLeft = true;
+				}
+			}
+		}
+		bAttentionMarked = bAnyLeft;
 	}
 }
 
@@ -276,7 +324,7 @@ void FBrain::FadeLinksOneSecond(bool bSleeping)
 	// In sleep, part of each quick lesson settles into the slow part, which lasts.
 	const double Settle = bSleeping ? Clamp(Genes.ConsolidatePerSecond, 0.0, 1.0) : 0.0;
 
-	for (int Cell = 0; Cell < CellCount; ++Cell)
+	for (int Cell = 0; Cell < UsedLimit; ++Cell)
 	{
 		if (Cells[Idx(Cell)].Key < 0)
 		{
@@ -425,6 +473,7 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 			{
 				AttMark = Level;
 			}
+			bAttentionMarked = true;
 		}
 	}
 	if (Focus != SimBrain::NoFocus)
@@ -467,9 +516,9 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 	if (LastActionIndex >= 0 && BestAction != LastActionIndex)
 	{
 		const double Keep = Clamp(Genes.MarkKeepOnNewAction, 0.0, 1.0);
-		for (int Cell = 0; Cell < CellCount; ++Cell)
+		for (int Cell = 0; Cell < UsedLimit; ++Cell)
 		{
-			if (Cells[Idx(Cell)].Key < 0)
+			if (Cells[Idx(Cell)].Key < 0 || !Cells[Idx(Cell)].bMarked)
 			{
 				continue;
 			}
@@ -489,6 +538,7 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 		{
 			LinkMark = LitActivity[Idx(Lit)];
 		}
+		Cells[Idx(LitCell[Idx(Lit)])].bMarked = true;
 	}
 
 	Output.Action = static_cast<EAction>(BestAction);

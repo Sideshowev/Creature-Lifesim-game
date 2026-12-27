@@ -10,6 +10,17 @@ FCreature::FCreature(const FCreatureGenes& InGenes, std::uint64_t Seed, std::uin
 	, Brain(InGenes.Brain)
 	, Random(Seed, Stream)
 {
+	// The lessons it is born knowing.
+	const FInstinctSet& Born = Genes.Instincts;
+	for (int Index = 0; Index < Born.InstinctCount; ++Index)
+	{
+		Brain.AddInstinct(Born.Instincts[static_cast<std::size_t>(Index)]);
+	}
+	for (int Index = 0; Index < Born.AttentionPullCount; ++Index)
+	{
+		const FAttentionInstinct& Pull = Born.AttentionPulls[static_cast<std::size_t>(Index)];
+		Brain.AddAttentionInstinct(Pull.Drive, Pull.Kind, Pull.Strength);
+	}
 }
 
 void FCreature::Step(const FCreatureSenses& Senses)

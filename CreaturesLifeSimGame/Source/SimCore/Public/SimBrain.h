@@ -73,6 +73,7 @@ struct FInstinct
 	int Kind = SimBrain::AnyKind;          // An EObjectKind, or AnyKind.
 	EAction Action = EAction::Rest;
 	bool bGood = true;                     // Doing it is good, or bad.
+	double Strength = -1.0;                // How strong the lesson is, 0 to 1. Below zero means FBrainGenes::InstinctStrength.
 };
 
 // What the brain is given each step. Everything is 0 to 1 unless noted.
@@ -141,12 +142,14 @@ private:
 	static constexpr int DriveCount = SimTypes::DriveCount;
 	static constexpr int MaxCells = SimBrain::MaxSituationCells;
 	static constexpr int MaxLit = DriveCount * 2 + 1;
+	static constexpr int KeyCount = (DriveCount + 1) * (KindCount + 1);
 
 	struct FCell
 	{
 		int Key = -1;                      // Which situation this cell stands for. -1 when unused.
 		std::int64_t LastUsedStep = -1;
 		bool bPinned = false;              // Holds an instinct, so it is never freed.
+		bool bMarked = false;              // Some of its links are marked as just used.
 	};
 
 	struct FStoredInstinct
@@ -169,8 +172,11 @@ private:
 
 	FBrainGenes Genes;
 	int CellCount = 0;
+	int UsedLimit = 0;                     // Every cell in use sits below this place.
+	bool bAttentionMarked = false;         // Some attention links are marked as just used.
 
 	std::array<FCell, MaxCells> Cells{};
+	std::array<std::int16_t, KeyCount> CellOfKey{};   // Which cell stands for each situation. -1 when none does.
 	std::array<double, MaxCells * ActionCount> Quick{};
 	std::array<double, MaxCells * ActionCount> Slow{};
 	std::array<double, MaxCells * ActionCount> Mark{};

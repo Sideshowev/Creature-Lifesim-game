@@ -1,86 +1,16 @@
 #include "SimTest.h"
-#include "SimCreature.h"
+#include "TestLife.h"
 
 namespace
 {
-	constexpr int StepsPerHour = 3600 * 20;
-
-	struct FLifeResult
-	{
-		int Bites = 0;
-		int BitesWhileFull = 0;
-		int StepsAsleep = 0;
-		bool bDead = false;
-		double Health = 0.0;
-		double Energy = 0.0;
-		double EatLink = 0.0;
-	};
-
-	// A tiny stand-in for the world. Every 20 seconds a fruit comes within reach
-	// for one second. If the creature eats in that second it gets one bite and
-	// the fruit is gone. A creature that eats only by chance gets too little to
-	// live on; one that eats whenever fruit is there gets plenty.
-	// Boredom is held at zero: there is nothing here to play with, and these
-	// tests are about hunger and sleep.
-	constexpr int FruitEverySteps = 20 * 20;
-	constexpr int FruitStaysSteps = 20;
-	constexpr double BiteSize = 0.02;
+	using namespace TestLife;
 
 	FLifeResult LiveBesideFruit(bool bInstincts, bool bFruit, int Steps, std::uint64_t Seed)
 	{
-		FCreature Creature(FCreatureGenes(), Seed, 1);
-		if (bInstincts)
-		{
-			SimBrain::AddStarterInstincts(Creature.GetBrain());
-		}
-
-		FCreatureSenses Senses;
-		bool bFruitThere = false;
-
-		FLifeResult Result;
-		for (int Index = 0; Index < Steps && !Creature.IsDead(); ++Index)
-		{
-			if (bFruit && Index % FruitEverySteps == 0)
-			{
-				bFruitThere = true;
-			}
-			else if (Index % FruitEverySteps == FruitStaysSteps)
-			{
-				bFruitThere = false;
-			}
-			// A sleeping creature does not see the fruit.
-			Senses.Nearness[static_cast<std::size_t>(EObjectKind::Fruit)] = (bFruitThere && !Creature.IsSleeping()) ? 0.9 : 0.0;
-
-			Creature.GetChemistry().Set(EChemical::Boredom, 0.0);
-			// Full means it holds at least the reserve at which hunger is zero.
-			const bool bWasFull = Creature.GetChemistry().Get(EChemical::Energy) + Creature.GetChemistry().Get(EChemical::StoredFood)
-				>= FChemistryGenes().HungerReserveForNone;
-			Creature.Step(Senses);
-			if (Creature.IsSleeping())
-			{
-				++Result.StepsAsleep;
-			}
-			const bool bAteFruit = bFruitThere && Creature.DecidedThisStep()
-				&& Creature.GetAction() == EAction::Eat
-				&& Creature.GetFocusKind() == static_cast<int>(EObjectKind::Fruit);
-			if (bAteFruit)
-			{
-				Creature.GetChemistry().Add(EChemical::StoredFood, BiteSize);
-				++Result.Bites;
-				if (bWasFull)
-				{
-					++Result.BitesWhileFull;
-				}
-				bFruitThere = false;
-			}
-		}
-
-		Result.bDead = Creature.IsDead();
-		Result.Health = Creature.GetChemistry().Get(EChemical::Health);
-		Result.Energy = Creature.GetChemistry().Get(EChemical::Energy);
-		Result.EatLink = Creature.GetBrain().GetLink(
-			static_cast<int>(EDrive::Hunger), static_cast<int>(EObjectKind::Fruit), EAction::Eat);
-		return Result;
+		FLifeSetup Setup;
+		Setup.bStarterInstincts = bInstincts;
+		Setup.bFruit = bFruit;
+		return TestLife::LiveBesideFruit(Setup, Steps, Seed);
 	}
 }
 
