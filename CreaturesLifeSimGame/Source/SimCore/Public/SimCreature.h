@@ -49,6 +49,8 @@ struct FCreatureSenses
 	double Maturity = 1.0;
 };
 
+struct FSaveFields;
+
 class FCreature
 {
 public:
@@ -165,6 +167,8 @@ public:
 	const FBrain& GetBrain() const;
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	void WireInstincts(const FInstinctSet& Lessons);
 	void UpdateStage();
 	int SayNeed(int Need, FWordText* Out, int Max, bool& bOutBabble);

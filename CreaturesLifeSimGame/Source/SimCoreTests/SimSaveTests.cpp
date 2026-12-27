@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,37 @@ namespace
 			Print += "#" + std::to_string(Object.Id) + ":" + std::to_string(Object.Position.X) + "," + std::to_string(Object.BitesLeft);
 		}
 		return Print;
+	}
+
+	// Where things are in a save: the world begins after the 32 byte header,
+	// with its length, its seed and then its rules, with their length.
+	constexpr std::size_t WorldAt = 32;
+	constexpr std::size_t RulesAt = WorldAt + 4 + 8;
+
+	std::uint32_t LengthAt(const std::vector<std::uint8_t>& Bytes, std::size_t At)
+	{
+		std::uint32_t Length = 0;
+		std::memcpy(&Length, Bytes.data() + At, sizeof(Length));
+		return Length;
+	}
+
+	void AddToLength(std::vector<std::uint8_t>& Bytes, std::size_t At, int Change)
+	{
+		const std::uint32_t Length = static_cast<std::uint32_t>(static_cast<int>(LengthAt(Bytes, At)) + Change);
+		std::memcpy(Bytes.data() + At, &Length, sizeof(Length));
+	}
+
+	// Makes the size and the sum in the header right again after a change.
+	void Reseal(std::vector<std::uint8_t>& Bytes)
+	{
+		const std::uint64_t Size = static_cast<std::uint64_t>(Bytes.size() - WorldAt);
+		std::uint64_t Sum = 1469598103934665603ULL;
+		for (std::size_t At = WorldAt; At < Bytes.size(); ++At)
+		{
+			Sum = (Sum ^ Bytes[At]) * 1099511628211ULL;
+		}
+		std::memcpy(Bytes.data() + 16, &Size, sizeof(Size));
+		std::memcpy(Bytes.data() + 24, &Sum, sizeof(Sum));
 	}
 }
 
@@ -202,9 +234,9 @@ SIM_TEST(Save_RefusesWhatIsNotAGoodSaveAndChangesNothing)
 	Newer[8] = static_cast<std::uint8_t>(Newer[8] + 1);
 	SIM_CHECK(Target.Load(Newer.data(), Newer.size()) == ELoadResult::WrongVersion);
 
-	// From a build that lays things out differently: the mark after the version.
+	// From a build with another list of kinds of object: the number after the version.
 	std::vector<std::uint8_t> Other = Bytes;
-	Other[16] = static_cast<std::uint8_t>(Other[16] ^ 0xFF);
+	Other[12] = static_cast<std::uint8_t>(Other[12] + 1);
 	SIM_CHECK(Target.Load(Other.data(), Other.size()) == ELoadResult::WrongBuild);
 
 	// Through all of that the world stayed as it was, and still runs.
@@ -215,6 +247,107 @@ SIM_TEST(Save_RefusesWhatIsNotAGoodSaveAndChangesNothing)
 	// The good save still loads.
 	SIM_CHECK(Target.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
 	SIM_CHECK(Fingerprint(Target) == Fingerprint(World));
+}
+
+SIM_TEST(Save_TheSameWorldGivesTheSameBytes)
+{
+	FWorld World(75);
+	BuildBusyValley(World);
+	Run(World, 5);
+	World.MoveHand(0, FVec2{0.0, 0.0});
+	World.Say("pip fruit");
+	Run(World, 1);
+	std::vector<std::uint8_t> Bytes;
+	std::vector<std::uint8_t> Again;
+	World.Save(Bytes);
+	World.Save(Again);
+	SIM_CHECK(Bytes == Again);
+
+	// Nothing is lost on the way through: a loaded world saves to the same bytes.
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	Copy.Save(Again);
+	SIM_CHECK(Bytes == Again);
+
+	// And so do the two after another ten minutes each.
+	Run(World, 10);
+	Run(Copy, 10);
+	World.Save(Bytes);
+	Copy.Save(Again);
+	SIM_CHECK(Bytes == Again);
+}
+
+SIM_TEST(Save_AnOlderSaveStillLoads)
+{
+	FWorldRules Rules;
+	Rules.MaxCreatures = 7;
+	Rules.RarerSexLean = 0.1;
+	FWorld World(76, Rules);
+	BuildBusyValley(World);
+	Run(World, 1);
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+
+	// Take the last rule, RarerSexLean, out of the file. That is what a save
+	// from before that rule was added looks like.
+	const std::size_t RulesEnd = RulesAt + 4 + LengthAt(Bytes, RulesAt);
+	std::vector<std::uint8_t> Older = Bytes;
+	Older.erase(Older.begin() + static_cast<std::ptrdiff_t>(RulesEnd - 8), Older.begin() + static_cast<std::ptrdiff_t>(RulesEnd));
+	AddToLength(Older, RulesAt, -8);
+	AddToLength(Older, WorldAt, -8);
+	Reseal(Older);
+
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Older.data(), Older.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.GetRules().RarerSexLean == FWorldRules{}.RarerSexLean);     // It keeps its starting value.
+	SIM_CHECK(Copy.GetRules().MaxCreatures == 7);                // Everything before it is there.
+	SIM_CHECK(Fingerprint(Copy) == Fingerprint(World));          // And everything after the rules.
+	Run(World, 3);
+	Run(Copy, 3);
+	SIM_CHECK(Fingerprint(Copy) == Fingerprint(World));
+
+	// Cut in the middle of a rule is not an older save. It is a damaged one.
+	std::vector<std::uint8_t> Torn = Bytes;
+	Torn.erase(Torn.begin() + static_cast<std::ptrdiff_t>(RulesEnd - 2), Torn.begin() + static_cast<std::ptrdiff_t>(RulesEnd));
+	AddToLength(Torn, RulesAt, -2);
+	AddToLength(Torn, WorldAt, -2);
+	Reseal(Torn);
+	SIM_CHECK(Copy.Load(Torn.data(), Torn.size()) == ELoadResult::Damaged);
+
+	// One rule more than this build knows: saved by a later build.
+	std::vector<std::uint8_t> Later = Bytes;
+	Later.insert(Later.begin() + static_cast<std::ptrdiff_t>(RulesEnd), 4, std::uint8_t{1});
+	AddToLength(Later, RulesAt, 4);
+	AddToLength(Later, WorldAt, 4);
+	Reseal(Later);
+	SIM_CHECK(Copy.Load(Later.data(), Later.size()) == ELoadResult::WrongBuild);
+}
+
+SIM_TEST(Save_NoDamagedLengthReadsPastTheEnd)
+{
+	// A save whose sum is right but whose insides are nonsense. Loading it
+	// may succeed or fail. It must not read or write outside its memory,
+	// which the sanitizers watch for.
+	FWorld World(77);
+	BuildBusyValley(World);
+	Run(World, 1);
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	FSimRandom Random(6);
+	int Refused = 0;
+	for (int Try = 0; Try < 60; ++Try)
+	{
+		std::vector<std::uint8_t> Bent = Bytes;
+		for (int Change = 0; Change < 40; ++Change)
+		{
+			const int Place = 32 + Random.NextInt(static_cast<int>(Bent.size()) - 32);
+			Bent[static_cast<std::size_t>(Place)] = static_cast<std::uint8_t>(Random.NextInt(256));
+		}
+		Reseal(Bent);
+		FWorld Copy;
+		Refused += Copy.Load(Bent.data(), Bent.size()) != ELoadResult::Ok ? 1 : 0;
+	}
+	SIM_CHECK(Refused > 0);
 }
 
 SIM_TEST(Save_AnEmptyWorldSavesToo)

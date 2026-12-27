@@ -147,6 +147,8 @@ struct FBodyState
 	double Dread = 0.0;
 };
 
+struct FSaveFields;
+
 class FChemistry
 {
 public:
@@ -197,6 +199,8 @@ public:
 	void SetSavedState(const FSavedState& InState);
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	double& Level(EChemical Chemical);
 	void RememberDrives();
 	void UpdateFadeFactors();

@@ -413,7 +413,7 @@ enum class ELoadResult : std::uint8_t
 	Ok,
 	NotASave,       // These bytes are not a saved world.
 	WrongVersion,   // Saved in a format this build does not read.
-	WrongBuild,     // Saved by a build whose creatures and objects are laid out differently.
+	WrongBuild,     // Saved by a later build, with things in it that this one does not know.
 	Damaged         // Cut short, or changed since it was saved.
 };
 
@@ -494,6 +494,8 @@ struct FWorldRules
 	// two are even it is even. 0 is pure chance.
 	double RarerSexLean = 0.4;
 };
+
+struct FSaveFields;
 
 class FWorld
 {
@@ -625,6 +627,8 @@ public:
 	bool CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const;
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	void UpdateLight();
 	void UpdateSmells();
 	void UpdateObjectsOneSecond();

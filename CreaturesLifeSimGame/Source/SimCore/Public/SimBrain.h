@@ -142,6 +142,8 @@ struct FBrainCellView
 	std::array<double, SimTypes::ActionCount> Links{};   // How strongly it speaks for or against each action.
 };
 
+struct FSaveFields;
+
 class FBrain
 {
 public:
@@ -175,6 +177,8 @@ public:
 	int ReadCells(FBrainCellView* Out, int Max) const;
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	static constexpr int ActionCount = SimTypes::ActionCount;
 	static constexpr int KindCount = SimTypes::ObjectKindCount;
 	static constexpr int DriveCount = SimTypes::DriveCount;

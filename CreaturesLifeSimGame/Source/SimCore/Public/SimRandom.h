@@ -17,6 +17,8 @@ struct FSimRandomState
 	std::uint64_t Increment = 1;
 };
 
+struct FSaveFields;
+
 class FSimRandom
 {
 public:
@@ -43,6 +45,8 @@ public:
 	void SetState(const FSimRandomState& InState);
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	std::uint64_t State = 0;
 	std::uint64_t Increment = 1;
 };

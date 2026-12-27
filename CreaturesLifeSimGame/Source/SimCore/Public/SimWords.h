@@ -154,6 +154,8 @@ struct FHeardResult
 	double Strength = 0.0;
 };
 
+struct FSaveFields;
+
 class FWordMemory
 {
 public:
@@ -179,6 +181,8 @@ public:
 	void NoteCaretakerHeard(int WordIndex);
 
 private:
+	friend struct FSaveFields;             // Lists every field for the save file.
+
 	std::array<FWord, SimWords::MaxWords> Words{};
 	int Count = 0;
 };

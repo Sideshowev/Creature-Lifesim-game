@@ -1,44 +1,44 @@
 // Saving a world to bytes and reading it back.
 //
-// Everything the simulation keeps is plain numbers in fixed-size structures,
-// so a save is those structures written out as they stand, each list with its
-// length in front. That makes a loaded world exact: it carries on step for
-// step as the saved one would have.
+// Every field is written by itself, in the order SimSaveFields.h lists it,
+// and each structure has its length in front. That gives a save three things:
 //
-// The price is that a save belongs to the build that wrote it. If a later
-// build adds a number to a creature, an old save no longer fits, and Load
-// says so instead of guessing. A save format that outlives such changes is
-// worth writing once the structures have settled.
+//   It is exact. A loaded world carries on step for step as the saved one
+//   would have.
+//   It outlives changes to the game. A structure that was saved before a
+//   field was added is simply shorter, and the new field keeps its starting
+//   value. So a player's creatures survive an update.
+//   It holds nothing else. The same world always gives the same bytes.
+//
+// A save made by a later build, with fields this one does not know, is
+// refused rather than read with something missing.
 
 #include "SimWorld.h"
+#include "SimSaveFields.h"
 
+#include <array>
+#include <bit>
 #include <cstring>
+#include <limits>
 #include <type_traits>
+#include <vector>
+
+// Numbers are written as they stand in memory. Every machine the game runs on
+// puts the low byte first.
+static_assert(std::endian::native == std::endian::little);
+static_assert(sizeof(int) == 4 && sizeof(double) == 8 && std::numeric_limits<double>::is_iec559);
 
 namespace
 {
-	constexpr char Magic[8] = {'W', 'E', 'M', 'B', 'S', 'A', 'V', 'E'};
-	constexpr std::uint32_t FormatVersion = 1;
+	constexpr std::uint8_t Magic[8] = {'W', 'E', 'M', 'B', 'S', 'A', 'V', 'E'};
+	constexpr std::uint32_t FormatVersion = 2;   // 1 was the structures as they stood in memory.
+	constexpr std::size_t HeaderSize = 32;
 
-	// A fingerprint of how this build lays its structures out.
-	std::uint64_t LayoutMark()
-	{
-		const std::size_t Sizes[] = {
-			sizeof(FWorldRules), sizeof(FArea), sizeof(FAreaLink), sizeof(FObjectType), sizeof(FWorldObject),
-			sizeof(FWorldCreature), sizeof(FWorldEgg), sizeof(FLifeRecord), sizeof(FWorldHand), sizeof(FUtterance),
-			sizeof(FWorldEvent), sizeof(FWorldHourSample),
-			sizeof(FSimRandom), sizeof(double), sizeof(std::size_t)};
-		std::uint64_t Mark = 1469598103934665603ULL;
-		for (const std::size_t Size : Sizes)
-		{
-			Mark = (Mark ^ static_cast<std::uint64_t>(Size)) * 1099511628211ULL;
-		}
-		// Which end of a number comes first in memory.
-		const std::uint32_t One = 1;
-		unsigned char FirstByte = 0;
-		std::memcpy(&FirstByte, &One, 1);
-		return (Mark ^ FirstByte) * 1099511628211ULL;
-	}
+	// The lists a creature's brain is built on. Its links are numbered by
+	// them, so a save made with other lists does not fit.
+	constexpr std::uint8_t ListSizes[4] = {
+		static_cast<std::uint8_t>(SimTypes::ObjectKindCount), static_cast<std::uint8_t>(SimTypes::ActionCount),
+		static_cast<std::uint8_t>(SimTypes::ChemicalCount), static_cast<std::uint8_t>(SimTypes::DriveCount)};
 
 	std::uint64_t Checksum(const std::uint8_t* Data, std::size_t Size)
 	{
@@ -50,15 +50,26 @@ namespace
 		return Sum;
 	}
 
-	struct FHeader
+	template <typename T>
+	struct TIsArray : std::false_type
 	{
-		char Magic[8];
-		std::uint32_t Version;
-		std::uint32_t Spare;
-		std::uint64_t Layout;
-		std::uint64_t PayloadSize;
-		std::uint64_t PayloadSum;
 	};
+	template <typename T, std::size_t N>
+	struct TIsArray<std::array<T, N>> : std::true_type
+	{
+	};
+	template <typename T>
+	struct TIsList : std::false_type
+	{
+	};
+	template <typename T>
+	struct TIsList<std::vector<T>> : std::true_type
+	{
+	};
+
+	// Numbers and enums: written as they stand. A bool is one byte, 0 or 1.
+	template <typename T>
+	constexpr bool IsPlain = std::is_arithmetic_v<T> || std::is_enum_v<T>;
 
 	class FWriter
 	{
@@ -68,195 +79,294 @@ namespace
 		{
 		}
 
-		template <typename T>
-		void Put(const T& Value)
+		template <typename... T>
+		void All(const T&... Values)
 		{
-			static_assert(std::is_trivially_copyable_v<T>, "Only plain data can be saved this way.");
-			const std::size_t At = Out.size();
-			Out.resize(At + sizeof(T));
-			std::memcpy(Out.data() + At, &Value, sizeof(T));
+			(Field(Values), ...);
+		}
+
+		template <typename T, std::size_t N>
+		void FirstOf(const std::array<T, N>& Values, int Count)
+		{
+			const std::size_t Used = Count <= 0 ? 0 : (static_cast<std::size_t>(Count) < N ? static_cast<std::size_t>(Count) : N);
+			Elements(Values.data(), Used);
 		}
 
 		template <typename T>
-		void PutList(const std::vector<T>& List)
+		void Field(const T& Value)
 		{
-			static_assert(std::is_trivially_copyable_v<T>, "Only plain data can be saved this way.");
-			Put(static_cast<std::uint64_t>(List.size()));
-			if (!List.empty())
+			if constexpr (IsPlain<T>)
 			{
-				const std::size_t At = Out.size();
-				Out.resize(At + List.size() * sizeof(T));
-				std::memcpy(Out.data() + At, List.data(), List.size() * sizeof(T));
+				Bytes(&Value, sizeof(T));
+			}
+			else if constexpr (TIsArray<T>::value || TIsList<T>::value)
+			{
+				Elements(Value.data(), Value.size());
+			}
+			else
+			{
+				// The same lists serve reading, so they take the structure as one that may change. Writing changes nothing.
+				const std::size_t LengthAt = Out.size();
+				const std::uint32_t Unknown = 0;
+				Bytes(&Unknown, sizeof(Unknown));
+				FSaveFields::Of(*this, const_cast<T&>(Value));
+				const std::uint32_t Length = static_cast<std::uint32_t>(Out.size() - LengthAt - sizeof(Unknown));
+				std::memcpy(Out.data() + LengthAt, &Length, sizeof(Length));
 			}
 		}
 
 	private:
+		template <typename T>
+		void Elements(const T* Values, std::size_t Count)
+		{
+			const std::uint32_t Written = static_cast<std::uint32_t>(Count);
+			Bytes(&Written, sizeof(Written));
+			if constexpr (IsPlain<T>)
+			{
+				Bytes(Values, Count * sizeof(T));
+			}
+			else
+			{
+				for (std::size_t Index = 0; Index < Count; ++Index)
+				{
+					Field(Values[Index]);
+				}
+			}
+		}
+
+		void Bytes(const void* From, std::size_t Size)
+		{
+			if (Size == 0)
+			{
+				return;
+			}
+			const std::size_t At = Out.size();
+			Out.resize(At + Size);
+			std::memcpy(Out.data() + At, From, Size);
+		}
+
 		std::vector<std::uint8_t>& Out;
 	};
+
+	// A blank one of each kind of thing a list can hold.
+	template <typename T>
+	T MakeBlank()
+	{
+		if constexpr (std::is_same_v<T, FWorldCreature>)
+		{
+			return FWorldCreature(SimWorld::NoCreature, FCreature(FCreatureGenes(), 0, 0));
+		}
+		else
+		{
+			return T();
+		}
+	}
 
 	class FReader
 	{
 	public:
 		FReader(const std::uint8_t* InData, std::size_t InSize)
 			: Data(InData)
-			, Size(InSize)
+			, End(InSize)
 		{
 		}
 
-		template <typename T>
-		bool Get(T& Value)
+		template <typename... T>
+		void All(T&... Values)
 		{
-			static_assert(std::is_trivially_copyable_v<T>, "Only plain data can be read this way.");
-			if (Size - At < sizeof(T))
-			{
-				return false;
-			}
-			std::memcpy(&Value, Data + At, sizeof(T));
-			At += sizeof(T);
-			return true;
+			(Field(Values), ...);
+		}
+
+		template <typename T, std::size_t N>
+		void FirstOf(std::array<T, N>& Values, int)
+		{
+			ReadArray(Values);
 		}
 
 		template <typename T>
-		bool GetList(std::vector<T>& List)
+		void Field(T& Value)
 		{
-			static_assert(std::is_trivially_copyable_v<T>, "Only plain data can be read this way.");
-			std::uint64_t Count = 0;
-			if (!Get(Count) || Count > (Size - At) / sizeof(T))
+			if (Stopped())
 			{
-				return false;
+				return;
 			}
-			List.clear();
-			List.reserve(static_cast<std::size_t>(Count));
-			for (std::uint64_t Index = 0; Index < Count; ++Index)
+			// The structure ended before this field: it was saved before the
+			// field was added. The field keeps its starting value.
+			if (At == End)
 			{
-				// One at a time, so a type with no default value can be read too.
-				alignas(T) unsigned char Raw[sizeof(T)];
-				std::memcpy(Raw, Data + At, sizeof(T));
-				At += sizeof(T);
-				List.push_back(*reinterpret_cast<const T*>(Raw));
+				return;
 			}
-			return true;
+			if constexpr (std::is_same_v<T, bool>)
+			{
+				std::uint8_t Byte = 0;
+				Bytes(&Byte, sizeof(Byte));
+				Value = Byte != 0;
+			}
+			else if constexpr (IsPlain<T>)
+			{
+				Bytes(&Value, sizeof(T));
+			}
+			else if constexpr (TIsArray<T>::value)
+			{
+				ReadArray(Value);
+			}
+			else if constexpr (TIsList<T>::value)
+			{
+				std::uint32_t Count = 0;
+				Bytes(&Count, sizeof(Count));
+				if (Count > End - At)
+				{
+					bDamaged = true;   // Even at one byte each they would not fit.
+					return;
+				}
+				Value.clear();
+				for (std::uint32_t Index = 0; Index < Count && !Stopped(); ++Index)
+				{
+					Value.push_back(MakeBlank<typename T::value_type>());
+					Field(Value.back());
+				}
+			}
+			else
+			{
+				std::uint32_t Length = 0;
+				Bytes(&Length, sizeof(Length));
+				if (Length > End - At)
+				{
+					bDamaged = true;
+					return;
+				}
+				const std::size_t OuterEnd = End;
+				End = At + Length;
+				FSaveFields::Of(*this, Value);
+				bNewer = bNewer || (!bDamaged && At != End);   // Fields this build does not know.
+				bDamaged = bDamaged || !FSaveFields::Finish(Value);
+				End = OuterEnd;
+			}
+		}
+
+		bool IsDamaged() const
+		{
+			return bDamaged;
+		}
+
+		bool IsNewer() const
+		{
+			return bNewer;
 		}
 
 		bool AtEnd() const
 		{
-			return At == Size;
+			return At == End;
 		}
 
 	private:
+		bool Stopped() const
+		{
+			return bDamaged || bNewer;
+		}
+
+		template <typename T, std::size_t N>
+		void ReadArray(std::array<T, N>& Values)
+		{
+			if (Stopped() || At == End)
+			{
+				return;
+			}
+			std::uint32_t Count = 0;
+			Bytes(&Count, sizeof(Count));
+			if (Count > N)
+			{
+				bNewer = true;   // This build has less room.
+				return;
+			}
+			for (std::uint32_t Index = 0; Index < Count; ++Index)
+			{
+				if (At == End)
+				{
+					bDamaged = true;
+				}
+				Field(Values[Index]);
+			}
+		}
+
+		void Bytes(void* To, std::size_t Size)
+		{
+			if (Size > End - At)
+			{
+				bDamaged = true;
+				return;
+			}
+			std::memcpy(To, Data + At, Size);
+			At += Size;
+		}
+
 		const std::uint8_t* Data;
-		std::size_t Size;
+		std::size_t End;             // Of the structure being read.
 		std::size_t At = 0;
+		bool bDamaged = false;
+		bool bNewer = false;
 	};
 }
 
 void FWorld::Save(std::vector<std::uint8_t>& Out) const
 {
-	Out.clear();
-	Out.resize(sizeof(FHeader));
-
+	Out.assign(HeaderSize, 0);
 	FWriter Writer(Out);
-	Writer.Put(Seed);
-	Writer.Put(Rules);
-	Writer.Put(Random);
-	Writer.Put(StepCount);
-	Writer.Put(Daylight);
-	Writer.Put(NextObjectId);
-	Writer.Put(NextCreatureId);
-	Writer.Put(StepsUntilSecond);
-	Writer.Put(EggTypeIndex);
-	Writer.Put(Hand);
-	Writer.PutList(Areas);
-	Writer.PutList(Links);
-	Writer.PutList(Types);
-	Writer.PutList(Objects);
-	Writer.PutList(NewObjects);
-	Writer.PutList(Creatures);
-	Writer.PutList(Eggs);
-	Writer.PutList(Records);
-	Writer.PutList(Utterances);
-	Writer.PutList(SaidBack);
-	Writer.PutList(Events);
-	Writer.Put(NextEventSerial);
-	Writer.PutList(HourSamples);
-	Writer.Put(ThisHour);
-	Writer.Put(SecondsThisHour);
+	Writer.Field(*this);
 
-	FHeader Header{};
-	std::memcpy(Header.Magic, Magic, sizeof(Magic));
-	Header.Version = FormatVersion;
-	Header.Spare = 0;
-	Header.Layout = LayoutMark();
-	Header.PayloadSize = static_cast<std::uint64_t>(Out.size() - sizeof(FHeader));
-	Header.PayloadSum = Checksum(Out.data() + sizeof(FHeader), Out.size() - sizeof(FHeader));
-	std::memcpy(Out.data(), &Header, sizeof(FHeader));
+	const std::uint64_t PayloadSize = static_cast<std::uint64_t>(Out.size() - HeaderSize);
+	const std::uint64_t PayloadSum = Checksum(Out.data() + HeaderSize, Out.size() - HeaderSize);
+	std::memcpy(Out.data(), Magic, sizeof(Magic));
+	std::memcpy(Out.data() + 8, &FormatVersion, 4);
+	std::memcpy(Out.data() + 12, ListSizes, 4);
+	std::memcpy(Out.data() + 16, &PayloadSize, 8);
+	std::memcpy(Out.data() + 24, &PayloadSum, 8);
 }
 
 ELoadResult FWorld::Load(const std::uint8_t* Data, std::size_t Size)
 {
-	if (Data == nullptr || Size < sizeof(FHeader))
-	{
-		return (Data != nullptr && Size >= sizeof(Magic) && std::memcmp(Data, Magic, sizeof(Magic)) == 0)
-			? ELoadResult::Damaged
-			: ELoadResult::NotASave;
-	}
-	FHeader Header{};
-	std::memcpy(&Header, Data, sizeof(FHeader));
-	if (std::memcmp(Header.Magic, Magic, sizeof(Magic)) != 0)
+	if (Data == nullptr || Size < sizeof(Magic) || std::memcmp(Data, Magic, sizeof(Magic)) != 0)
 	{
 		return ELoadResult::NotASave;
 	}
-	if (Header.Version != FormatVersion)
+	if (Size < HeaderSize)
+	{
+		return ELoadResult::Damaged;
+	}
+	std::uint32_t Version = 0;
+	std::uint64_t SavedSize = 0;
+	std::uint64_t SavedSum = 0;
+	std::memcpy(&Version, Data + 8, 4);
+	std::memcpy(&SavedSize, Data + 16, 8);
+	std::memcpy(&SavedSum, Data + 24, 8);
+	if (Version != FormatVersion)
 	{
 		return ELoadResult::WrongVersion;
 	}
-	if (Header.Layout != LayoutMark())
-	{
-		return ELoadResult::WrongBuild;
-	}
-	const std::uint8_t* Payload = Data + sizeof(FHeader);
-	const std::size_t PayloadSize = Size - sizeof(FHeader);
-	if (Header.PayloadSize != static_cast<std::uint64_t>(PayloadSize) || Header.PayloadSum != Checksum(Payload, PayloadSize))
+	const std::uint8_t* Payload = Data + HeaderSize;
+	const std::size_t PayloadSize = Size - HeaderSize;
+	if (SavedSize != static_cast<std::uint64_t>(PayloadSize) || SavedSum != Checksum(Payload, PayloadSize))
 	{
 		return ELoadResult::Damaged;
+	}
+	if (std::memcmp(Data + 12, ListSizes, sizeof(ListSizes)) != 0)
+	{
+		return ELoadResult::WrongBuild;
 	}
 
 	// Read into a world of its own first, so that a save that turns out not
 	// to fit leaves this world untouched.
 	FWorld Read;
 	FReader Reader(Payload, PayloadSize);
-	const bool bRead = Reader.Get(Read.Seed)
-		&& Reader.Get(Read.Rules)
-		&& Reader.Get(Read.Random)
-		&& Reader.Get(Read.StepCount)
-		&& Reader.Get(Read.Daylight)
-		&& Reader.Get(Read.NextObjectId)
-		&& Reader.Get(Read.NextCreatureId)
-		&& Reader.Get(Read.StepsUntilSecond)
-		&& Reader.Get(Read.EggTypeIndex)
-		&& Reader.Get(Read.Hand)
-		&& Reader.GetList(Read.Areas)
-		&& Reader.GetList(Read.Links)
-		&& Reader.GetList(Read.Types)
-		&& Reader.GetList(Read.Objects)
-		&& Reader.GetList(Read.NewObjects)
-		&& Reader.GetList(Read.Creatures)
-		&& Reader.GetList(Read.Eggs)
-		&& Reader.GetList(Read.Records)
-		&& Reader.GetList(Read.Utterances)
-		&& Reader.GetList(Read.SaidBack)
-		&& Reader.GetList(Read.Events)
-		&& Reader.Get(Read.NextEventSerial)
-		&& Reader.GetList(Read.HourSamples)
-		&& Reader.Get(Read.ThisHour)
-		&& Reader.Get(Read.SecondsThisHour);
-	if (!bRead || !Reader.AtEnd())
+	Reader.Field(Read);
+	if (Reader.IsNewer())
+	{
+		return ELoadResult::WrongBuild;
+	}
+	if (Reader.IsDamaged() || !Reader.AtEnd())
 	{
 		return ELoadResult::Damaged;
 	}
-
-	// The ways between areas are worked out again from the areas and links.
-	Read.bRoutesStale = true;
 	*this = Read;
 	return ELoadResult::Ok;
 }

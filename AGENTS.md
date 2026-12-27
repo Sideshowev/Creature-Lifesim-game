@@ -53,6 +53,9 @@ you make. Follow these rules exactly.
   `CreaturesLifeSimGame/Source/SimCoreTests/`; `SimTest.h` there shows how to
   write one.
 - No exceptions and no RTTI in simulation code. Unreal builds without them.
+- If you add a field to a structure that is saved with the world, follow the
+  steps at the top of `SimCore/Private/SimSaveFields.h`. Never move or remove a
+  field listed there.
 - Test command (PowerShell, from the repo root):
 
   ```powershell
