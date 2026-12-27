@@ -243,8 +243,18 @@ void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>
 
 		// Relief from a drive teaches the cells that drive is part of. A cell
 		// for the focus alone learns from any relief.
+		//
+		// Reward and punishment from outside (a scratch, a slap, praise, a
+		// hurt, an act that fails) teach what to do with the thing attended
+		// to. They do not reach the cells for a feeling alone, "whenever I
+		// feel this, whatever I am looking at". Those hold what a creature is
+		// born knowing to do about a need, and learn only from that need
+		// being met. When they learned from the hand too, a few scratches
+		// that happened to land while a creature wandered taught it to
+		// wander whenever it was hungry, and it starved beside its food.
 		const int CellDrive = Cells[Idx(Cell)].Key / (KindCount + 1) - 1;
-		const double Amount = Genes.LearnRate * (Signal + (CellDrive >= 0 ? Relief[Idx(CellDrive)] : ReliefTotal));
+		const bool bFeelingAlone = CellDrive >= 0 && Cells[Idx(Cell)].Key % (KindCount + 1) == 0;
+		const double Amount = Genes.LearnRate * ((bFeelingAlone ? 0.0 : Signal) + (CellDrive >= 0 ? Relief[Idx(CellDrive)] : ReliefTotal));
 		if (Amount == 0.0)
 		{
 			continue;

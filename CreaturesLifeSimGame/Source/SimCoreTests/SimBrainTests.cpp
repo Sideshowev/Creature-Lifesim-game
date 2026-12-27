@@ -237,6 +237,63 @@ SIM_TEST(Brain_PunishmentOverturnsAnInstinct)
 	SIM_CHECK(Brain.GetLink(SimBrain::NoDrive, Ki(EObjectKind::Hand), EAction::Come) < 0.0);
 }
 
+SIM_TEST(Brain_RewardFromOutsideTeachesAboutTheThingNotTheFeelingAlone)
+{
+	// Hungry, looking at a toy, and rewarded from outside (a scratch) each time it wanders.
+	FBrain Brain;
+	FSimRandom Random(7);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.8;
+	Inputs.Drives[D(EDrive::Hunger)] = 0.8;
+	CountAction(Brain, Inputs, Random, 600, EAction::Wander, 0.5);
+
+	// It learned to wander when it looks at the toy, hungry or not.
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Toy), EAction::Wander) > 0.5);
+	SIM_CHECK(Brain.GetLink(SimBrain::NoDrive, Ki(EObjectKind::Toy), EAction::Wander) > 0.5);
+	// It did not learn to wander whenever it is hungry, whatever it looks at.
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), SimBrain::AnyKind, EAction::Wander) == 0.0);
+
+	// Punishment from outside is the same: it cannot undo what a creature is
+	// born knowing to do about a feeling. Slapped each time it runs while
+	// afraid, it still runs when afraid.
+	FBrain Afraid;
+	SimBrain::AddStarterInstincts(Afraid);
+	FBrainInputs Scared;
+	Scared.Nearness[K(EObjectKind::Hand)] = 0.8;
+	Scared.Drives[D(EDrive::Fear)] = 0.9;
+	const double Born = Afraid.GetLink(Di(EDrive::Fear), SimBrain::AnyKind, EAction::Run);
+	SIM_CHECK(Born > 0.4);
+	CountAction(Afraid, Scared, Random, 300, EAction::Run, 0.0, 0.5);
+	SIM_CHECK(Afraid.GetLink(Di(EDrive::Fear), SimBrain::AnyKind, EAction::Run) > Born - 0.01);
+	// What it learned is that running from the hand, afraid, goes badly.
+	SIM_CHECK(Afraid.GetLink(Di(EDrive::Fear), Ki(EObjectKind::Hand), EAction::Run) < 0.0);
+
+	// Relief of the feeling itself still teaches the feeling-alone cell:
+	// eating when hungry is good whatever the food looks like.
+	FBrain Eater;
+	FBrainInputs Hungry;
+	Hungry.Nearness[K(EObjectKind::Fruit)] = 0.8;
+	Hungry.Drives[D(EDrive::Hunger)] = 0.8;
+	int Made = 0;
+	bool bJustAte = false;
+	while (Made < 600)
+	{
+		// The step after it eats, its reward rises and all of the rise is hunger relieved.
+		const double Faded = Hungry.Reward * FadePerStep;
+		Hungry.Reward = bJustAte ? Faded + 0.3 : Faded;
+		Hungry.DriveRelief = {};
+		Hungry.DriveRelief[D(EDrive::Hunger)] = bJustAte ? 0.3 : 0.0;
+		bJustAte = false;
+		const FBrainOutput& Output = Eater.Step(Hungry, Random);
+		if (Output.bNewDecision)
+		{
+			++Made;
+			bJustAte = Output.Action == EAction::Eat;
+		}
+	}
+	SIM_CHECK(Eater.GetLink(Di(EDrive::Hunger), SimBrain::AnyKind, EAction::Eat) > 0.3);
+}
+
 SIM_TEST(Brain_SleepMakesLessonsLast)
 {
 	FBrainInputs Lesson;
