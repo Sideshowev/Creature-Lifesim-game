@@ -1,0 +1,335 @@
+#include "SimTest.h"
+#include "SimChemistry.h"
+
+#include <cmath>
+#include <string>
+
+namespace
+{
+	bool Near(double A, double B, double Tolerance)
+	{
+		return std::fabs(A - B) <= Tolerance;
+	}
+
+	void StepMany(FChemistry& Chemistry, const FBodyState& Body, int Steps)
+	{
+		for (int Index = 0; Index < Steps; ++Index)
+		{
+			Chemistry.Step(Body);
+		}
+	}
+
+	// 20 steps are one second of play.
+	constexpr int StepsPerSecond = 20;
+}
+
+SIM_TEST(Types_Counts)
+{
+	SIM_CHECK(SimTypes::ObjectKindCount == 17);
+	SIM_CHECK(SimTypes::ActionCount == 12);
+	SIM_CHECK(SimTypes::DriveCount == 6);
+	SIM_CHECK(SimTypes::ChemicalCount == 12);
+	SIM_CHECK(SimTypes::ChemicalOfDrive(EDrive::Hunger) == EChemical::Hunger);
+	SIM_CHECK(SimTypes::ChemicalOfDrive(EDrive::Fear) == EChemical::Fear);
+	SIM_CHECK(SimTypes::ChemicalOfDrive(EDrive::UrgeToMate) == EChemical::UrgeToMate);
+}
+
+SIM_TEST(Types_Names)
+{
+	SIM_CHECK(std::string(SimTypes::NameOf(EObjectKind::Self)) == "Self");
+	SIM_CHECK(std::string(SimTypes::NameOf(EObjectKind::Something)) == "Something");
+	SIM_CHECK(std::string(SimTypes::NameOf(EAction::Speak)) == "Speak");
+	SIM_CHECK(std::string(SimTypes::NameOf(EDrive::UrgeToMate)) == "UrgeToMate");
+	SIM_CHECK(std::string(SimTypes::NameOf(EChemical::Punishment)) == "Punishment");
+	SIM_CHECK(std::string(SimTypes::NameOf(static_cast<EAction>(200))) == "Invalid");
+}
+
+SIM_TEST(Chem_StartsHealthy)
+{
+	FChemistry Chemistry;
+	SIM_CHECK(Chemistry.Get(EChemical::Health) == 1.0);
+	SIM_CHECK(Chemistry.IsDead() == false);
+	SIM_CHECK(Chemistry.MustSleep() == false);
+	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
+	{
+		SIM_CHECK(Chemistry.GetDrive(static_cast<EDrive>(Drive)) == 0.0);
+	}
+}
+
+SIM_TEST(Chem_LevelsStayInRange)
+{
+	FChemistry Chemistry;
+	Chemistry.Add(EChemical::Energy, 5.0);
+	SIM_CHECK(Chemistry.Get(EChemical::Energy) == 1.0);
+	Chemistry.Add(EChemical::Energy, -9.0);
+	SIM_CHECK(Chemistry.Get(EChemical::Energy) == 0.0);
+	Chemistry.Set(EChemical::Fear, std::nan(""));
+	SIM_CHECK(Chemistry.Get(EChemical::Fear) == 0.0);
+	Chemistry.Set(EChemical::Fear, 0.4);
+	Chemistry.Add(EChemical::Fear, std::nan(""));
+	SIM_CHECK(Chemistry.Get(EChemical::Fear) == 0.4);
+}
+
+SIM_TEST(Chem_AgeOnlyRises)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Age, 0.5);
+	Chemistry.Add(EChemical::Age, -0.3);
+	SIM_CHECK(Chemistry.Get(EChemical::Age) == 0.5);
+
+	// One hour of an 80 hour life.
+	FChemistry Young;
+	StepMany(Young, FBodyState(), 3600 * StepsPerSecond);
+	SIM_CHECK(Near(Young.Get(EChemical::Age), 1.0 / 80.0, 1e-6));
+}
+
+SIM_TEST(Chem_DigestionMovesFoodToEnergy)
+{
+	FChemistry Chemistry;
+	StepMany(Chemistry, FBodyState(), 60 * StepsPerSecond);
+	// In 60 seconds: 0.1 digested, 0.025 used by living.
+	SIM_CHECK(Near(Chemistry.Get(EChemical::StoredFood), 0.4, 1e-6));
+	SIM_CHECK(Near(Chemistry.Get(EChemical::Energy), 0.775, 1e-6));
+}
+
+SIM_TEST(Chem_MovingUsesMoreEnergy)
+{
+	FChemistry Still;
+	FChemistry Walking;
+	FBodyState Moving;
+	Moving.bMoving = true;
+	StepMany(Still, FBodyState(), 1200);
+	StepMany(Walking, Moving, 1200);
+	SIM_CHECK(Walking.Get(EChemical::Energy) < Still.Get(EChemical::Energy));
+	SIM_CHECK(Walking.Get(EChemical::Tiredness) > Still.Get(EChemical::Tiredness));
+}
+
+SIM_TEST(Chem_HungerRisesWhenEmptyAndFallsAfterEating)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::StoredFood, 0.0);
+	Chemistry.Set(EChemical::Energy, 0.3);
+	StepMany(Chemistry, FBodyState(), 60 * StepsPerSecond);
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Hunger) > 0.7);
+
+	// A meal. Hunger falls within seconds, and the fall is its own reward.
+	Chemistry.Add(EChemical::StoredFood, 0.9);
+	double PeakReward = 0.0;
+	for (int Index = 0; Index < 5 * StepsPerSecond; ++Index)
+	{
+		Chemistry.Step(FBodyState());
+		if (Chemistry.Get(EChemical::Reward) > PeakReward)
+		{
+			PeakReward = Chemistry.Get(EChemical::Reward);
+		}
+	}
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Hunger) < 0.1);
+	SIM_CHECK(PeakReward > 0.1);
+}
+
+SIM_TEST(Chem_StarvingHurtsAndKills)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::StoredFood, 0.0);
+	Chemistry.Set(EChemical::Energy, 0.0);
+
+	StepMany(Chemistry, FBodyState(), 10000);
+	SIM_CHECK(Chemistry.Get(EChemical::Pain) > 0.3);
+	SIM_CHECK(Chemistry.IsDead() == false);
+
+	// Four hours from full health to dead.
+	int Steps = 10000;
+	while (!Chemistry.IsDead() && Steps < 300000)
+	{
+		Chemistry.Step(FBodyState());
+		++Steps;
+	}
+	SIM_CHECK(Chemistry.IsDead());
+	SIM_CHECK(Steps > 287990);
+	SIM_CHECK(Steps < 288010);
+
+	// Nothing changes after death.
+	const double AgeAtDeath = Chemistry.Get(EChemical::Age);
+	StepMany(Chemistry, FBodyState(), 100);
+	SIM_CHECK(Chemistry.Get(EChemical::Age) == AgeAtDeath);
+}
+
+SIM_TEST(Chem_PainAloneNeverKills)
+{
+	FChemistry Chemistry;
+	for (int Index = 0; Index < 10000; ++Index)
+	{
+		Chemistry.Set(EChemical::Pain, 1.0);
+		Chemistry.Step(FBodyState());
+	}
+	SIM_CHECK(Chemistry.IsDead() == false);
+	SIM_CHECK(Chemistry.Get(EChemical::Health) == 1.0);
+}
+
+SIM_TEST(Chem_PainFades)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Pain, 0.8);
+	StepMany(Chemistry, FBodyState(), 20 * StepsPerSecond);
+	SIM_CHECK(Near(Chemistry.Get(EChemical::Pain), 0.4, 1e-6));
+}
+
+SIM_TEST(Chem_Tiredness)
+{
+	FChemistry Awake;
+	StepMany(Awake, FBodyState(), 240 * StepsPerSecond);
+	SIM_CHECK(Near(Awake.Get(EChemical::Tiredness), 0.1, 1e-6));
+
+	FBodyState Sleeping;
+	Sleeping.bSleeping = true;
+	FBodyState SleepingOnBed = Sleeping;
+	SleepingOnBed.bOnBed = true;
+	FBodyState Resting;
+	Resting.bResting = true;
+
+	FChemistry OnGround;
+	FChemistry OnBed;
+	FChemistry Sitting;
+	OnGround.Set(EChemical::Tiredness, 0.5);
+	OnBed.Set(EChemical::Tiredness, 0.5);
+	Sitting.Set(EChemical::Tiredness, 0.5);
+	StepMany(OnGround, Sleeping, 100 * StepsPerSecond);
+	StepMany(OnBed, SleepingOnBed, 100 * StepsPerSecond);
+	StepMany(Sitting, Resting, 100 * StepsPerSecond);
+	SIM_CHECK(Near(OnGround.Get(EChemical::Tiredness), 0.5 - 100.0 / 1200.0, 1e-6));
+	SIM_CHECK(Near(OnBed.Get(EChemical::Tiredness), 0.375, 1e-6));
+	SIM_CHECK(Sitting.Get(EChemical::Tiredness) < 0.5);
+	SIM_CHECK(Sitting.Get(EChemical::Tiredness) > OnGround.Get(EChemical::Tiredness));
+}
+
+SIM_TEST(Chem_MustSleep)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Tiredness, 0.5);
+	SIM_CHECK(Chemistry.MustSleep() == false);
+	Chemistry.Set(EChemical::Tiredness, 0.96);
+	SIM_CHECK(Chemistry.MustSleep());
+}
+
+SIM_TEST(Chem_FearFromPainAndHazards)
+{
+	FChemistry Chemistry;
+	Chemistry.Add(EChemical::Pain, 0.4);
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Fear) > 0.19);
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Fear) < 0.21);
+
+	// The same pain does not frighten twice.
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Fear) < 0.21);
+
+	FChemistry NearHazard;
+	FBodyState Close;
+	Close.HazardNearness = 1.0;
+	StepMany(NearHazard, Close, 2 * StepsPerSecond);
+	SIM_CHECK(Near(NearHazard.GetDrive(EDrive::Fear), 0.4, 1e-6));
+
+	// Fear halves in 15 seconds once the hazard is gone.
+	StepMany(NearHazard, FBodyState(), 15 * StepsPerSecond);
+	SIM_CHECK(Near(NearHazard.GetDrive(EDrive::Fear), 0.2, 1e-6));
+}
+
+SIM_TEST(Chem_UrgeOnlyInHealthyAdults)
+{
+	FBodyState Adult;
+	Adult.bAdult = true;
+
+	FChemistry Child;
+	StepMany(Child, FBodyState(), 1000);
+	SIM_CHECK(Child.GetDrive(EDrive::UrgeToMate) == 0.0);
+
+	FChemistry Grown;
+	StepMany(Grown, Adult, 1000);
+	SIM_CHECK(Grown.GetDrive(EDrive::UrgeToMate) > 0.0);
+
+	FChemistry Sick;
+	Sick.Set(EChemical::Health, 0.5);
+	StepMany(Sick, Adult, 1000);
+	SIM_CHECK(Sick.GetDrive(EDrive::UrgeToMate) == 0.0);
+}
+
+SIM_TEST(Chem_RewardAndPunishmentFade)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Reward, 0.8);
+	Chemistry.Set(EChemical::Punishment, 0.6);
+	StepMany(Chemistry, FBodyState(), 2 * StepsPerSecond);
+	SIM_CHECK(Near(Chemistry.Get(EChemical::Reward), 0.4, 1e-6));
+	SIM_CHECK(Near(Chemistry.Get(EChemical::Punishment), 0.3, 1e-6));
+}
+
+SIM_TEST(Chem_SelfRewardWhenDriveFalls)
+{
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Boredom, 0.6);
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) == 0.0);
+
+	// Play lowers boredom, and that fall is rewarded with nobody there.
+	Chemistry.Add(EChemical::Boredom, -0.3);
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) > 0.29);
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) < 0.31);
+}
+
+SIM_TEST(Chem_HealsOnlyWhenResting)
+{
+	FBodyState Resting;
+	Resting.bResting = true;
+
+	FChemistry Busy;
+	FChemistry Calm;
+	Busy.Set(EChemical::Health, 0.5);
+	Calm.Set(EChemical::Health, 0.5);
+	StepMany(Busy, FBodyState(), 360 * StepsPerSecond);
+	StepMany(Calm, Resting, 360 * StepsPerSecond);
+	SIM_CHECK(Busy.Get(EChemical::Health) == 0.5);
+	SIM_CHECK(Near(Calm.Get(EChemical::Health), 0.6, 1e-6));
+}
+
+SIM_TEST(Chem_SameInputsSameResult)
+{
+	FChemistry A;
+	FChemistry B;
+	FBodyState Body;
+	for (int Index = 0; Index < 5000; ++Index)
+	{
+		Body.bMoving = (Index % 7) < 3;
+		Body.HazardNearness = (Index % 400) < 20 ? 0.5 : 0.0;
+		if (Index % 900 == 0)
+		{
+			A.Add(EChemical::Pain, 0.2);
+			B.Add(EChemical::Pain, 0.2);
+		}
+		A.Step(Body);
+		B.Step(Body);
+	}
+	for (int Chemical = 0; Chemical < SimTypes::ChemicalCount; ++Chemical)
+	{
+		SIM_CHECK(A.Get(static_cast<EChemical>(Chemical)) == B.Get(static_cast<EChemical>(Chemical)));
+	}
+}
+
+SIM_TEST(Chem_SaveAndRestore)
+{
+	FChemistry Original;
+	Original.Add(EChemical::Pain, 0.5);
+	Original.Set(EChemical::Boredom, 0.7);
+	StepMany(Original, FBodyState(), 500);
+	Original.Add(EChemical::Boredom, -0.2);
+
+	FChemistry Loaded;
+	Loaded.SetSavedState(Original.GetSavedState());
+
+	StepMany(Original, FBodyState(), 500);
+	StepMany(Loaded, FBodyState(), 500);
+	for (int Chemical = 0; Chemical < SimTypes::ChemicalCount; ++Chemical)
+	{
+		SIM_CHECK(Original.Get(static_cast<EChemical>(Chemical)) == Loaded.Get(static_cast<EChemical>(Chemical)));
+	}
+}
