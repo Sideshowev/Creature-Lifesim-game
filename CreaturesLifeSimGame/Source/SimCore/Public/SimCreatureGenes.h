@@ -92,6 +92,12 @@ struct FBreedingGenes
 	double RecoverWhenFed = 1.7;               // Seconds of rest that pass in each second she is that well fed.
 	double RecoverLostWhenNot = 1.1;           // Seconds of rest that come back in each second she is not.
 	double RestAtMostTimes = 3.5;
+
+	// A young female comes of age with this share of a mother's rest still
+	// to get through, on the same terms. With food to spare that is five
+	// hours. In a crowded valley it is up to seventeen, so the young of one
+	// season do not all have young of their own at once.
+	double ComingOfAgeShare = 0.5;
 	double EggHatchSeconds = 3600.0;           // Read from the child's own genes: how long its egg takes to hatch.
 };
 

@@ -246,6 +246,37 @@ SIM_TEST(Breeding_AMotherRecoversOnlyWhileSheIsWellFed)
 	SIM_CHECK(Crowded.GetRestSecondsLeft() == 0.0);
 }
 
+SIM_TEST(Breeding_AYoungFemaleComesIntoConditionBeforeHerFirstYoung)
+{
+	// A child that grows into an adult.
+	const auto GrownFromAChild = [](ESex Sex)
+	{
+		FCreature Creature(SimGenome::MakeStarter(0), Sex, 77, 1);
+		Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+		Creature.GetChemistry().Set(EChemical::Age, 0.1);
+		Creature.Step(FCreatureSenses());
+		Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		Creature.Step(FCreatureSenses());
+		return Creature;
+	};
+	const FCreature Father = Adult(1, ESex::Male, 2);
+
+	// She has half a mother's rest to get through first, on the same terms.
+	FCreature Young = GrownFromAChild(ESex::Female);
+	SIM_CHECK(Young.GetStage() == ELifeStage::Adult);
+	SIM_CHECK(std::fabs(Young.GetRestSecondsLeft() - 18000.0) < 1.0);
+	SIM_CHECK(Young.Conceive(Father.GetGenome()) == false);
+	Live(Young, 18000.0 / 1.7 - 600.0);
+	SIM_CHECK(Young.GetRestSecondsLeft() > 0.0 && Young.GetChemistry().GetDrive(EDrive::UrgeToMate) == 0.0);
+	Live(Young, 700.0 + 1800.0);
+	SIM_CHECK(Young.GetRestSecondsLeft() == 0.0);
+	SIM_CHECK(Young.IsReadyToMate() && Young.Conceive(Father.GetGenome()));
+
+	// A male has no such wait, and neither has a creature put into the world full grown.
+	SIM_CHECK(GrownFromAChild(ESex::Male).GetRestSecondsLeft() == 0.0);
+	SIM_CHECK(Adult(0, ESex::Female, 1).GetRestSecondsLeft() == 0.0);
+}
+
 SIM_TEST(Breeding_CarryingAnEggUsesMoreEnergy)
 {
 	FChemistry Plain;

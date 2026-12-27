@@ -70,9 +70,20 @@ void FCreature::UpdateStage()
 			WireInstincts(SimGenome::InstinctsSwitchingOnAt(Genome, Sex, static_cast<ELifeStage>(Next)));
 		}
 
+		// A child that grows into an adult is not ready for young at once.
+		// She comes into condition the way a mother recovers: only while
+		// she is well fed. A creature that is put into the world full
+		// grown has had that time already.
+		const bool bComesOfAge = Stage == ELifeStage::Child && Now == ELifeStage::Adult && Sex == ESex::Female;
+
 		// The numbers for the new stage. Nothing it has learned is touched.
 		Stage = Now;
 		Genes = SimGenome::Express(Genome, Sex, Stage);
+		if (bComesOfAge)
+		{
+			RestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds * Genes.Breeding.ComingOfAgeShare;
+			RestLongestSecondsLeft = RestSecondsLeft * Genes.Breeding.RestAtMostTimes;
+		}
 		Chemistry.SetGenes(Genes.Chemistry);
 		Brain.SetGenes(Genes.Brain);
 	}
