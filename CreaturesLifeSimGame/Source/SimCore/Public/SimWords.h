@@ -61,8 +61,9 @@ struct FWord
 struct FWordRules
 {
 	// Each hearing moves a tie that fits the moment this share of the way to
-	// full strength. About ten clear repeats make a word firm.
-	double TieStep = 0.07;
+	// full strength. Nine clear repeats in one sitting make a word firm, or
+	// ten spread over two hours, since a tie fades a little between lessons.
+	double TieStep = 0.08;
 
 	// Resting is the least of the things a creature does, and it is what a
 	// creature is usually doing while it is shown something. So a word is
@@ -71,6 +72,13 @@ struct FWordRules
 	double RestTieShare = 0.5;
 
 	// Each hearing leaves this share of every tie that does not fit the moment.
+	//
+	// A word that has been pinned down is the exception. Heard when the
+	// moment does not fit its meaning, it is a request and not a lesson,
+	// and it teaches nothing: a known word is mostly said when the creature
+	// is not looking at the thing or doing the act, because that is when a
+	// caretaker has a use for it. Such a word is given a new meaning only
+	// by showing: the hand points at something else while the word is said.
 	double OtherTiesKeep = 0.8;
 
 	// A word is firm, and its meaning settled, at this strength.
@@ -80,14 +88,14 @@ struct FWordRules
 	double AnswerStrength = 0.25;
 
 	// Ties fade when a word is neither heard nor said. A firm word lasts far longer.
-	double LooseKeepPerHour = 0.8;
+	double LooseKeepPerHour = 0.9;
 	double FirmKeepPerHour = 0.995;
 
 	// A tie weaker than this is dropped, and a word with no ties is forgotten.
 	double ForgetBelow = 0.02;
 
 	// How hard a known word pulls, at full strength.
-	double KindPull = 0.6;                 // Added to the pull of that kind of thing, like nearness.
+	double KindPull = 1.0;                 // Added to the pull of that kind of thing, like nearness.
 	double ActionNudge = 0.4;              // Added to that action's score.
 	double NudgeHalfLifeSeconds = 2.0;     // How long a heard word goes on nudging.
 
@@ -107,6 +115,7 @@ struct FHearingContext
 	bool bPraised = false;                 // The hand has just scratched it.
 	bool bScolded = false;                 // The hand has just slapped it.
 	bool bOwnName = false;                 // The word is the name it was given.
+	bool bShown = false;                   // The hand is pointing at the thing it is looking at: this is a lesson.
 	double LearnScale = 1.0;               // Babies learn fastest.
 };
 

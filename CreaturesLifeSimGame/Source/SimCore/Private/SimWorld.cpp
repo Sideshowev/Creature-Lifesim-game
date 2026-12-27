@@ -1200,7 +1200,9 @@ void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool
 		Listener.CalledUntilStep = Until > Listener.CalledUntilStep ? Until : Listener.CalledUntilStep;
 	}
 
-	const FHeardResult Result = Listener.Creature.HearWord(Word.data(), bPraised, bScolded, bOwnName);
+	// The hand pointing at the very thing the creature is looking at makes this a lesson.
+	const bool bShown = bFromHand && Listener.PointedKind >= 0 && Listener.PointedKind == Listener.Creature.GetFocusKind();
+	const FHeardResult Result = Listener.Creature.HearWord(Word.data(), bPraised, bScolded, bOwnName, bShown);
 	if (Result.bBecameFirm)
 	{
 		// The first time a word ties firmly, the creature says it back.

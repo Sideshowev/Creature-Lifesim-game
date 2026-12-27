@@ -378,7 +378,12 @@ namespace
 			}
 			if (bLooked)
 			{
-				World.Say(Word);
+				// A typed word carries only so far. If the pupil was out of earshot the lesson did not happen.
+				if (World.Say(Word) < 1)
+				{
+					World.HideHand();
+					return false;
+				}
 				World.Step();
 				if (Writer != nullptr)
 				{
@@ -861,11 +866,16 @@ namespace
 			int TimesSaid = 0;
 			const bool bKnows = KnowsWord(World, Room.Id, "bed", EObjectKind::Bed, &Strength, &TimesSaid);
 
-			// Afterwards: does the word turn its eye to the bed? Half the
-			// trials say the word, half say nothing, and all else is the same.
-			FShare WithWord;
-			FShare Without;
-			for (int Trial = 0; Trial < 40; ++Trial)
+			// Afterwards: does the word turn its eye to the bed? Each trial is
+			// run twice from the very same moment, once with the word said and
+			// once with nothing said, by saving the world and loading it
+			// again. So the word is the only difference there can be.
+			int Trials = 0;
+			int WordOnly = 0;     // It looked with the word and would not have without.
+			int Both = 0;         // It looked either way.
+			int SilentOnly = 0;   // It looked without the word and not with it.
+			std::vector<std::uint8_t> Moment;
+			for (int Try = 0; Try < 200 && Trials < 40; ++Try)
 			{
 				// Wait until it is awake, can sense the bed, and is looking at something else.
 				const auto Ready = [&]()
@@ -883,33 +893,63 @@ namespace
 				{
 					continue;
 				}
+				// The hand speaks from behind it, out of sight. If the pupil can
+				// sense the hand anyway (it stands by a wall, say, and the hand
+				// has nowhere to go but beside it), the trial is dropped: the
+				// hand itself would draw its eye.
 				const FWorldCreature* Body = World.FindCreature(Room.Id);
-				// The hand speaks from behind it, out of sight.
-				World.MoveHand(Body->Area, FVec2{Body->Position.X - std::cos(Body->Facing) * 2.5, Body->Position.Y - std::sin(Body->Facing) * 2.5});
-				const bool bSay = Trial % 2 == 0;
-				if (bSay)
+				World.MoveHand(Body->Area, FVec2{Body->Position.X - std::cos(Body->Facing) * 3.0, Body->Position.Y - std::sin(Body->Facing) * 3.0});
+				World.Step();
+				Writer.Tick(World);
+				if (World.FindCreature(Room.Id)->Sensed[Idx(K(EObjectKind::Hand))].Nearness > 0.0 || !Ready())
 				{
-					World.Say("bed");
+					World.HideHand();
+					Run(World, 20.0, [&]() { Writer.Tick(World); });
+					continue;
 				}
-				bool bLooked = false;
-				Run(World, 2.0, [&]()
-				{
-					Writer.Tick(World);
-					bLooked = bLooked || World.FindCreature(Room.Id)->Creature.GetFocusKind() == K(EObjectKind::Bed);
-				});
-				(bSay ? WithWord : Without).Add(bLooked);
+
+				// Half a second on, is it looking at the bed? First with the word, then without.
+				World.Save(Moment);
+				World.Say("bed");
+				Run(World, 0.5);
+				const bool bWithWord = World.FindCreature(Room.Id)->Creature.GetFocusKind() == K(EObjectKind::Bed);
+				World.Load(Moment.data(), Moment.size());
+				Run(World, 0.5, [&]() { Writer.Tick(World); });
+				const bool bWithout = World.FindCreature(Room.Id)->Creature.GetFocusKind() == K(EObjectKind::Bed);
+				++Trials;
+				WordOnly += (bWithWord && !bWithout) ? 1 : 0;
+				Both += (bWithWord && bWithout) ? 1 : 0;
+				SilentOnly += (!bWithWord && bWithout) ? 1 : 0;
 				World.HideHand();
 				Run(World, 20.0, [&]() { Writer.Tick(World); });
 			}
+
+			// Then the caretaker goes on using the word, twenty times in ten
+			// minutes, whatever the pupil is looking at. Using a word must not unlearn it.
+			for (int Use = 0; Use < 20; ++Use)
+			{
+				const FWorldCreature* Body = World.FindCreature(Room.Id);
+				World.MoveHand(Body->Area, FVec2{Body->Position.X - std::cos(Body->Facing) * 3.0, Body->Position.Y - std::sin(Body->Facing) * 3.0});
+				World.Say("bed");
+				World.HideHand();
+				Run(World, 30.0, [&]() { Writer.Tick(World); });
+			}
+			double StrengthAfterUse = 0.0;
+			const bool bStillKnows = KnowsWord(World, Room.Id, "bed", EObjectKind::Bed, &StrengthAfterUse);
 			Writer.Finish(World);
 
-			const bool bOk = Lessons == 10 && bKnows && TimesSaid >= 1 && WithWord.Of >= 5 && WithWord.Get() - Without.Get() >= 0.3;
+			// The word pulls its attention if, of the moments when it was not
+			// about to look at the bed anyway, the word turned it there in at
+			// least three of ten, and the word never worked the other way.
+			const int NotAnyway = Trials - Both - SilentOnly;
+			const bool bPulls = Trials >= 20 && NotAnyway >= 3 && 10 * WordOnly >= 3 * NotAnyway && SilentOnly <= WordOnly / 4;
+			const bool bOk = Lessons == 10 && bKnows && TimesSaid >= 1 && bPulls && bStillKnows;
 			Passed += bOk ? 1 : 0;
 			Check.Lines.push_back(Text("pupil %d      during the two hours of lessons it ate %d bites and was very hungry (0.8 or more) %.0f%% of the time",
 				Index + 1, BitesInLessons, LessonSteps > 0 ? 100.0 * static_cast<double>(VeryHungrySteps) / static_cast<double>(LessonSteps) : 0.0));
-			Check.Lines.push_back(Text("pupil %d %s: %d lessons over two hours (%d tries). The word is tied to the bed at %.2f%s, and it has said it %d time(s). Hearing it while looking elsewhere, it looks at the bed within 2 seconds in %d of %d trials, against %d of %d with nothing said",
-				Index + 1, bOk ? "ok " : "NOT", Lessons, Tries, Strength, bKnows ? "" : " (not firm)", TimesSaid, static_cast<int>(WithWord.Hits),
-				static_cast<int>(WithWord.Of), static_cast<int>(Without.Hits), static_cast<int>(Without.Of)));
+			Check.Lines.push_back(Text("pupil %d %s: %d lessons over two hours (%d tries). The word is tied to the bed at %.2f%s, and it has said it %d time(s). In %d trials from the same moment with and without the word: the word alone turned its eye to the bed in %d, it looked either way in %d, and only without the word in %d. After twenty more uses of the word the tie is %.2f%s",
+				Index + 1, bOk ? "ok " : "NOT", Lessons, Tries, Strength, bKnows ? "" : " (not firm)", TimesSaid, Trials, WordOnly, Both, SilentOnly,
+				StrengthAfterUse, bStillKnows ? "" : " (no longer known)"));
 		}
 		Check.bPass = Passed >= Seeds - 1;
 		Check.Lines.push_back(Text("%d of %d pupils passed. The check allows one miss.", Passed, Seeds));

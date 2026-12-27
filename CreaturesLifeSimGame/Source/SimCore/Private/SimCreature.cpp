@@ -405,7 +405,7 @@ double FCreature::GetDread() const
 	return Dread;
 }
 
-FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded, bool bOwnName)
+FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded, bool bOwnName, bool bShown)
 {
 	if (Chemistry.IsDead() || bSleeping)
 	{
@@ -428,6 +428,7 @@ FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded,
 	Context.bPraised = bPraised;
 	Context.bScolded = bScolded;
 	Context.bOwnName = bOwnName;
+	Context.bShown = bShown;
 	// Babies learn fastest: the same number that speeds every other lesson.
 	const double StandardLearnRate = FBrainGenes().LearnRate;
 	Context.LearnScale = StandardLearnRate > 0.0 ? Genes.Brain.LearnRate / StandardLearnRate : 1.0;

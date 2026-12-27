@@ -393,6 +393,30 @@ FHeardResult FWordMemory::Hear(const char* Text, const FHearingContext& Context,
 		}
 	}
 
+	// A word it knows, heard when the moment does not fit what the word
+	// means and nobody is showing it anything, is a request and not a lesson.
+	// It teaches nothing. Without this, using a word unlearned it: each use
+	// while the creature looked elsewhere loosened the meaning and tied the
+	// word a little more to whatever it was looking at instead.
+	if (Word.bWasFirm && !Context.bShown)
+	{
+		int MeaningTie = -1;
+		if (Strongest(Word, &MeaningTie) >= Rules.AnswerStrength && MeaningTie >= 0)
+		{
+			bool bFitsMeaning = false;
+			for (int Offer = 0; Offer < Offered; ++Offer)
+			{
+				bFitsMeaning = bFitsMeaning || Fits(Word.Ties[Idx(MeaningTie)], Types[Idx(Offer)], Indexes[Idx(Offer)]);
+			}
+			if (!bFitsMeaning)
+			{
+				Result.WordIndex = Index;
+				BestMeaning(Index, Result.Meaning, Result.Index, Result.Strength);
+				return Result;
+			}
+		}
+	}
+
 	// The ties that do not fit this moment fade.
 	for (FWordTie& Tie : Word.Ties)
 	{

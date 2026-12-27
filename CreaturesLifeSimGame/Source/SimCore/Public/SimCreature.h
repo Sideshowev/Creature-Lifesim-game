@@ -128,7 +128,7 @@ public:
 	double GetWariness(EObjectKind Kind) const;
 	double GetDread() const;               // How frightening its surroundings were to it on the last step, 0 to 1.
 
-	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false);
+	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false, bool bShown = false);
 
 	// What it says when it chooses to speak. With a strong need: its name, if
 	// it knows it, and its word for the need, or a babble if it has no word.

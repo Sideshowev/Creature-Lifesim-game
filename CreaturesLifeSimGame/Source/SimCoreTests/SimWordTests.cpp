@@ -203,7 +203,7 @@ SIM_TEST(Words_ASmallSlipIsStillTheWord)
 	SIM_CHECK(SimWords::SameWord(Word("toy"), Word("toy")));
 }
 
-SIM_TEST(Words_OneHearingIsNeverEnoughAndTenAre)
+SIM_TEST(Words_OneHearingIsNeverEnoughAndNineAre)
 {
 	FWordMemory Memory;
 	const FWordRules Rules;
@@ -215,17 +215,18 @@ SIM_TEST(Words_OneHearingIsNeverEnoughAndTenAre)
 	SIM_CHECK(First.bBecameFirm == false);
 	SIM_CHECK(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules) == -1);
 
-	const FHeardResult Ninth = HearMany(Memory, "fruit", 8, [](int Time) { return LookingAt(EObjectKind::Fruit, Time + 1); });
-	SIM_CHECK(Ninth.Strength < Rules.FirmStrength);
-	const FHeardResult Tenth = Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 9), Rules);
-	SIM_CHECK(Tenth.bBecameFirm);
-	SIM_CHECK(Tenth.Meaning == EWordMeaning::Kind && Tenth.Index == K(EObjectKind::Fruit));
-	SIM_CHECK(Tenth.Strength >= Rules.FirmStrength);
+	// In one sitting, with nothing fading in between.
+	const FHeardResult Eighth = HearMany(Memory, "fruit", 7, [](int Time) { return LookingAt(EObjectKind::Fruit, Time + 1); });
+	SIM_CHECK(Eighth.Strength < Rules.FirmStrength);
+	const FHeardResult Ninth = Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 8), Rules);
+	SIM_CHECK(Ninth.bBecameFirm);
+	SIM_CHECK(Ninth.Meaning == EWordMeaning::Kind && Ninth.Index == K(EObjectKind::Fruit));
+	SIM_CHECK(Ninth.Strength >= Rules.FirmStrength);
 	SIM_CHECK(Memory.WordFor(EWordMeaning::Kind, K(EObjectKind::Fruit), Rules) == 0);
-	SIM_CHECK(Memory.GetWord(0).TimesHeard == 10);
+	SIM_CHECK(Memory.GetWord(0).TimesHeard == 9);
 
 	// It becomes firm once. Hearing it again does not make it say it back again.
-	SIM_CHECK(Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 10), Rules).bBecameFirm == false);
+	SIM_CHECK(Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, 9), Rules).bBecameFirm == false);
 
 	// What it was doing and feeling at the time came and went, so those ties stayed weak.
 	for (const FWordTie& Tie : Memory.GetWord(0).Ties)
@@ -327,14 +328,17 @@ SIM_TEST(Words_UnusedWordsFadeAndFirmOnesLast)
 	HearMany(Memory, "toy", 5, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
 	SIM_CHECK(Memory.GetWordCount() == 2);
 
-	// A word heard a few times and never again is gone within a day of play.
-	Memory.Fade(20.0, Rules);
+	// A word heard a few times and never again is still half remembered
+	// after two hours of play, and gone after thirty.
+	Memory.Fade(2.0, Rules);
+	SIM_CHECK(Memory.FindWord("toy") >= 0);
+	Memory.Fade(28.0, Rules);
 	SIM_CHECK(Memory.GetWordCount() == 1);
 	SIM_CHECK(Memory.FindWord("toy") == -1);
 
 	// A word that was pinned down is still understood forty hours later,
 	// though it has to be heard or said again before the creature will say it.
-	Memory.Fade(20.0, Rules);
+	Memory.Fade(10.0, Rules);
 	EWordMeaning Type = EWordMeaning::None;
 	int Index = -1;
 	double Strength = 0.0;
@@ -347,6 +351,74 @@ SIM_TEST(Words_UnusedWordsFadeAndFirmOnesLast)
 	Memory.BestMeaning(Memory.FindWord("fruit"), Type, Index, Strength);
 	SIM_CHECK(Strength > Before);
 	SIM_CHECK(Memory.GetWord(Memory.FindWord("fruit")).TimesSaid == 1);
+}
+
+SIM_TEST(Words_TenLessonsSpreadOverTwoHoursPinAWordDown)
+{
+	// One lesson every twelve minutes. The tie fades a little in between.
+	FWordMemory Memory;
+	const FWordRules Rules;
+	int FirmAt = -1;
+	for (int Lesson = 0; Lesson < 10; ++Lesson)
+	{
+		if (Memory.Hear("fruit", LookingAt(EObjectKind::Fruit, Lesson), Rules).bBecameFirm)
+		{
+			FirmAt = Lesson + 1;
+		}
+		Memory.Fade(0.2, Rules);
+	}
+	SIM_CHECK(FirmAt == 10);
+}
+
+SIM_TEST(Words_UsingAKnownWordDoesNotUnlearnIt)
+{
+	FWordMemory Memory;
+	const FWordRules Rules;
+	HearMany(Memory, "fruit", 12, [](int Time) { return LookingAt(EObjectKind::Fruit, Time); });
+	EWordMeaning Type = EWordMeaning::None;
+	int Index = -1;
+	double Before = 0.0;
+	Memory.BestMeaning(0, Type, Index, Before);
+	SIM_CHECK(Before >= Rules.FirmStrength);
+
+	// The caretaker now uses the word: thirty times, each while the creature
+	// is looking at its bed, which is when the word is of any use. A request
+	// is not a lesson: nothing changes.
+	for (int Time = 0; Time < 30; ++Time)
+	{
+		Memory.Hear("fruit", LookingAt(EObjectKind::Bed, Time), Rules);
+	}
+	double After = 0.0;
+	SIM_CHECK(Memory.BestMeaning(0, Type, Index, After));
+	SIM_CHECK(Type == EWordMeaning::Kind && Index == K(EObjectKind::Fruit));
+	SIM_CHECK(After == Before);
+	SIM_CHECK(Memory.GetWord(0).TimesHeard == 42);
+
+	// A word still being learned is another matter: what does not keep turning up drops away.
+	FWordMemory Learner;
+	HearMany(Learner, "toy", 4, [](int Time) { return LookingAt(EObjectKind::Toy, Time); });
+	for (int Time = 0; Time < 5; ++Time)
+	{
+		Learner.Hear("toy", LookingAt(EObjectKind::Bed, Time), Rules);
+	}
+	SIM_CHECK(Learner.BestMeaning(0, Type, Index, After));
+	SIM_CHECK(Type == EWordMeaning::Kind && Index == K(EObjectKind::Bed));   // It means the bed now.
+
+	// A known word is given a new meaning by showing: the hand points at the bed and says "fruit".
+	int Lessons = 0;
+	while (Lessons < 30)
+	{
+		++Lessons;
+		FHearingContext Shown = LookingAt(EObjectKind::Bed, Lessons);
+		Shown.bShown = true;
+		Memory.Hear("fruit", Shown, Rules);
+		Memory.BestMeaning(0, Type, Index, After);
+		if (Type == EWordMeaning::Kind && Index == K(EObjectKind::Bed))
+		{
+			break;
+		}
+	}
+	SIM_CHECK(Lessons >= 3 && Lessons <= 10);
 }
 
 SIM_TEST(Words_WhenThereIsNoRoomTheLeastKnownMakesWay)
@@ -422,7 +494,7 @@ SIM_TEST(Words_PointingAndNamingTeachesAWordThatThenPullsTheEye)
 		{
 			++SaidBack;
 			SIM_CHECK(Str(Said->Words[0]) == "toy");
-			SIM_CHECK(Lesson == 9);   // On the tenth, and not before.
+			SIM_CHECK(Lesson == 8);   // On the ninth, and not before.
 		}
 	}
 	// It says the word back the first time it ties firmly, so the caretaker knows it landed.
