@@ -56,6 +56,12 @@ double FSimClock::GetPlaySeconds() const
 	return static_cast<double>(StepCount) * StepSeconds;
 }
 
+double FSimClock::GetPartStep() const
+{
+	const double Part = Accumulator / StepSeconds;
+	return Part < 1.0 ? Part : 1.0;
+}
+
 void FSimClock::RestoreStepCount(std::int64_t InStepCount)
 {
 	if (InStepCount < 0)

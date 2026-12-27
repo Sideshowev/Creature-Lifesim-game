@@ -28,6 +28,10 @@ public:
 	// Play time in seconds: GetStepCount() * StepSeconds.
 	double GetPlaySeconds() const;
 
+	// How far real time has gone into the next step: 0 up to 1. For drawing
+	// smooth movement between steps.
+	double GetPartStep() const;
+
 	// Used when a saved world is loaded. Sets the total step count and
 	// throws away any stored part-step.
 	void RestoreStepCount(std::int64_t InStepCount);
