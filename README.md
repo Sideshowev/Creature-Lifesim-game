@@ -29,12 +29,16 @@ stop and ask; do not guess.
 | `briefs/` | One file per job, written by Claude. `TEMPLATE.md` is the pattern. |
 | `reviews/` | The review checklist, and review notes that are too long for a pull request comment. |
 | `build-logs/` | The last build output for each job, saved by the local agent. |
-| `AGENTS.md` | Standing rules for the local model. |
+| `AGENTS.md` | Standing rules for the local model, including the build command. |
+| `CreaturesLifeSimGame/` | The Unreal project. C++ code is under `Source/`, assets under `Content/`. |
 
-The Unreal project itself is added when building starts.
+## Project setup
 
-## Still to decide
-
-- Unreal version and project layout.
-- Whether large binary assets go through Git LFS.
-- The exact build command (goes into `AGENTS.md` once the project exists).
+- **Engine:** Unreal Engine 5.9, C++ project, built with Visual Studio 2026.
+- **Large files:** binary assets (`.uasset`, `.umap`, art, audio, video) go
+  through Git LFS; the patterns are in `.gitattributes`. Run `git lfs install`
+  once on any new machine before cloning.
+- **Build command:** in `AGENTS.md`, under "Build".
+- **Starter content:** the project was created from the first-person intro
+  template, so `Content/` holds Epic's demo assets. They are not part of the
+  game design.

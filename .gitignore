@@ -11,6 +11,9 @@ Plugins/*/Intermediate/
 .vscode/
 .idea/
 *.sln
+*.slnx
+UpgradeLog*.htm
+Backup/
 *.suo
 *.opensdf
 *.sdf

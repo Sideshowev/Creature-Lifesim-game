@@ -51,7 +51,19 @@ you make. Follow these rules exactly.
 
 ## Build
 
-- Build command: _to be filled in when the Unreal project exists._
+- The project is `CreaturesLifeSimGame/CreaturesLifeSimGame.uproject`, on
+  Unreal Engine 5.9. Engine source and headers are under
+  `C:\Users\TheGr\Epic Games\UE_5.9\Engine`.
+- Build command (PowerShell, one line):
+
+  ```powershell
+  & "C:\Users\TheGr\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" CreaturesLifeSimGameEditor Win64 Development "-project=D:\Life Sim Game\CreaturesLifeSimGame\CreaturesLifeSimGame.uproject" -waitmutex
+  ```
+
+- The build passed when its output ends with `Result: Succeeded`.
+- The Unreal editor must be closed while you build. If the output says
+  "Unable to build while Live Coding is active", stop and ask the developer
+  to close the editor. Do not close it yourself.
 - Build after every meaningful change, not only at the end.
 
 ## Your report
