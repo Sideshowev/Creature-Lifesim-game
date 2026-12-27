@@ -30,6 +30,12 @@ struct FChemistryGenes
 	double HealPerSecond = 1.0 / 3600.0;          // Health regained while resting or asleep.
 	double HealMinEnergy = 0.3;                   // Healing needs at least this much energy.
 
+	// Old age. FBodyState::OldAge runs from 0 when old age starts to 1 at the
+	// end of a full life. Healing slows in step with it, until it stops, and
+	// health wears away faster and faster: this number x OldAge x OldAge each
+	// second. That is how a long life ends. There is no hidden timer.
+	double AgeingHealthPerSecond = 1.0 / 12600.0;
+
 	// Hunger follows how empty the creature is. It never fades by itself.
 	double HungerReserveForNone = 1.2;            // Energy plus stored food at which hunger is zero.
 	double HungerRisePerSecond = 1.0 / 60.0;
@@ -55,7 +61,8 @@ struct FChemistryGenes
 	double FearPerPain = 0.5;                     // Fear added for each unit of new pain.
 	double FearNearHazardPerSecond = 0.2;         // At nearness 1.
 
-	// The urge to mate rises in adults that are healthy and well fed.
+	// The urge to mate rises in adults that are healthy and well fed, and
+	// fades at the same speed in any other creature.
 	double UrgePerSecond = 1.0 / 1800.0;
 	double UrgeMinHealth = 0.7;
 	double UrgeMinEnergy = 0.5;
@@ -88,7 +95,10 @@ struct FBodyState
 	bool bResting = false;
 	bool bMoving = false;
 	bool bOnBed = false;
-	bool bAdult = false;
+	bool bAdult = false;                          // An adult that is not yet old.
+
+	// 0 until old age starts, then rising to 1 at the end of a full life.
+	double OldAge = 0.0;
 
 	// 0 when no hazard is near, up to 1 when one is right beside the creature.
 	double HazardNearness = 0.0;

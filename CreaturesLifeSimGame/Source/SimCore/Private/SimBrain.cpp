@@ -68,6 +68,20 @@ const FBrainGenes& FBrain::GetGenes() const
 	return Genes;
 }
 
+void FBrain::SetGenes(const FBrainGenes& InGenes)
+{
+	const int BornCellCount = Genes.SituationCellCount;
+	Genes = InGenes;
+	Genes.SituationCellCount = BornCellCount;
+	if (Genes.DecisionIntervalSteps < 1)
+	{
+		Genes.DecisionIntervalSteps = 1;
+	}
+	MarkKeepPerStep = KeepOver(FSimClock::StepSeconds, Genes.MarkHalfLifeSeconds);
+	QuickKeepPerSecond = KeepOver(1.0, Genes.QuickHalfLifeHours * 3600.0);
+	SlowKeepPerSecond = KeepOver(1.0, Genes.SlowHalfLifeHours * 3600.0);
+}
+
 const FBrainOutput& FBrain::GetOutput() const
 {
 	return Output;

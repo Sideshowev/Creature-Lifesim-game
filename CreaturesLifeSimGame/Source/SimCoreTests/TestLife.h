@@ -27,7 +27,14 @@ namespace TestLife
 		bool bStarterInstincts = false;   // Also wire in SimBrain::AddStarterInstincts.
 		bool bFruit = true;
 		int FruitGapSteps = FruitEverySteps;   // Steps from one fruit to the next. A smaller number is a richer world.
-		double Maturity = 1.0;            // 0 for a hatchling, 1 for an adult.
+		double Maturity = 1.0;            // 0 for a hatchling, 1 for an adult. Only without a genome.
+
+		// A creature that grows: built from this genome, and already this old
+		// when the test starts (the age chemical, 0 to 1).
+		bool bFromGenome = false;
+		FGenome Genome;
+		ESex Sex = ESex::Female;
+		double StartAge = 0.0;
 	};
 
 	struct FLifeResult
@@ -40,11 +47,20 @@ namespace TestLife
 		double Energy = 0.0;
 		double LowestEnergy = 1.0;
 		double EatLink = 0.0;
+		int StepsLived = 0;
+		double Age = 0.0;
+		ELifeStage Stage = ELifeStage::Adult;
 	};
 
 	inline FLifeResult LiveBesideFruit(const FLifeSetup& Setup, int Steps, std::uint64_t Seed)
 	{
-		FCreature Creature(Setup.Genes, Seed, 1);
+		FCreature Creature = Setup.bFromGenome
+			? FCreature(Setup.Genome, Setup.Sex, Seed, 1)
+			: FCreature(Setup.Genes, Seed, 1);
+		if (Setup.StartAge > 0.0)
+		{
+			Creature.GetChemistry().Set(EChemical::Age, Setup.StartAge);
+		}
 		if (Setup.bStarterInstincts)
 		{
 			SimBrain::AddStarterInstincts(Creature.GetBrain());
@@ -71,8 +87,9 @@ namespace TestLife
 			Creature.GetChemistry().Set(EChemical::Boredom, 0.0);
 			// Full means it holds at least the reserve at which hunger is zero.
 			const bool bWasFull = Creature.GetChemistry().Get(EChemical::Energy) + Creature.GetChemistry().Get(EChemical::StoredFood)
-				>= Setup.Genes.Chemistry.HungerReserveForNone;
+				>= Creature.GetGenes().Chemistry.HungerReserveForNone;
 			Creature.Step(Senses);
+			++Result.StepsLived;
 			if (Creature.IsSleeping())
 			{
 				++Result.StepsAsleep;
@@ -98,6 +115,8 @@ namespace TestLife
 		}
 
 		Result.bDead = Creature.IsDead();
+		Result.Age = Creature.GetChemistry().Get(EChemical::Age);
+		Result.Stage = Creature.GetStage();
 		Result.Health = Creature.GetChemistry().Get(EChemical::Health);
 		Result.Energy = Creature.GetChemistry().Get(EChemical::Energy);
 		Result.EatLink = Creature.GetBrain().GetLink(

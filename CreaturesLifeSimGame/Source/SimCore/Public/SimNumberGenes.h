@@ -20,7 +20,7 @@
 
 #define SIM_NUMBER_GENES(X, XI) \
 	/* Chemistry: food, energy and health */ \
-	X(LifespanHours, Chemistry, Chemistry.LifespanHours, 72.0, 90.0) \
+	X(LifespanHours, Chemistry, Chemistry.LifespanHours, 75.0, 88.0) \
 	X(DigestPerSecond, Chemistry, Chemistry.DigestPerSecond, 0.7 / 600.0, 1.4 / 600.0) \
 	X(BasalEnergyPerSecond, Chemistry, Chemistry.BasalEnergyPerSecond, 0.8 / 2400.0, 1.2 / 2400.0) \
 	X(MovingEnergyPerSecond, Body, Chemistry.MovingEnergyPerSecond, 0.7 / 4800.0, 1.4 / 4800.0) \
@@ -113,7 +113,9 @@
 	X(TailFluff, Looks, Looks.TailFluff, 0.6, 1.5) \
 	X(FurLength, Looks, Looks.FurLength, 0.6, 1.5) \
 	X(AntennaLength, Looks, Looks.AntennaLength, 0.5, 1.6) \
-	X(Build, Looks, Looks.Build, 0.1, 0.9)
+	X(Build, Looks, Looks.Build, 0.1, 0.9) \
+	/* Added after the first list: keep new numbers at the end */ \
+	X(AgeingHealthPerSecond, Chemistry, Chemistry.AgeingHealthPerSecond, 0.8 / 12600.0, 1.25 / 12600.0)
 
 enum class ENumberGene : std::uint16_t
 {

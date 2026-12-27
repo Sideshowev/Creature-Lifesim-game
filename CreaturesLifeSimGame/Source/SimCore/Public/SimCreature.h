@@ -14,6 +14,7 @@
 #include "SimBrain.h"
 #include "SimChemistry.h"
 #include "SimCreatureGenes.h"
+#include "SimGenome.h"
 #include "SimRandom.h"
 #include "SimTypes.h"
 
@@ -32,15 +33,25 @@ struct FCreatureSenses
 
 	bool bOnBed = false;
 
-	// 0 for a hatchling, 1 for an adult. Life stages (Step 8) will set this.
+	// Only for a creature made without a genome, which does not grow by
+	// itself: 0 for a hatchling, 1 for an adult. A creature made from a
+	// genome works out its own maturity from its age and ignores this.
 	double Maturity = 1.0;
 };
 
 class FCreature
 {
 public:
+	// A creature with fixed numbers and no genome. It does not grow or grow
+	// old. Mostly for tests.
 	// Seed is the world's seed. Stream must be different for every creature.
 	FCreature(const FCreatureGenes& InGenes, std::uint64_t Seed, std::uint64_t Stream);
+
+	// A hatchling built from a genome (scope doc, Step 8: Life). It grows
+	// through the stages of life as its age chemical rises: each stage
+	// switches on the genes for that stage and changes nothing else, so
+	// everything the creature has learned stays.
+	FCreature(const FGenome& InGenome, ESex InSex, std::uint64_t Seed, std::uint64_t Stream);
 
 	// Runs one simulation step. Does nothing once the creature is dead.
 	void Step(const FCreatureSenses& Senses);
@@ -52,16 +63,42 @@ public:
 	bool IsSleeping() const;
 	bool IsDead() const;
 
+	// The creature's numbers as they are now, at its present stage of life.
+	const FCreatureGenes& GetGenes() const;
+
+	bool HasGenome() const;
+	const FGenome& GetGenome() const;      // Empty if it was made without one.
+	ESex GetSex() const;
+	ELifeStage GetStage() const;
+
+	// 0 at hatching, rising to 1 when it becomes an adult.
+	double GetMaturity() const;
+
+	// 0 until old age starts, then rising to 1 at the end of a full life.
+	double GetOldAge() const;
+
+	// An adult that is not yet old. Whether it is ready to breed also depends on its urge to mate.
+	bool IsBreedingAge() const;
+
 	FChemistry& GetChemistry();
 	const FChemistry& GetChemistry() const;
 	FBrain& GetBrain();
 	const FBrain& GetBrain() const;
 
 private:
+	void WireInstincts(const FInstinctSet& Lessons);
+	void UpdateStage();
+
 	FCreatureGenes Genes;
 	FChemistry Chemistry;
 	FBrain Brain;
 	FSimRandom Random;
+	FGenome Genome;
+	bool bHasGenome = false;
+	ESex Sex = ESex::Female;
+	ELifeStage Stage = ELifeStage::Adult;
+	double Maturity = 1.0;
+	double OldAge = 0.0;
 	bool bSleeping = false;
 	bool bDecidedThisStep = false;
 	int TiredRestSteps = 0;

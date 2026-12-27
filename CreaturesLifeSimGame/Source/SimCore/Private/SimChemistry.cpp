@@ -151,6 +151,8 @@ void FChemistry::Step(const FBodyState& Body)
 	Energy = Clamp01(Energy - EnergyUsed);
 
 	// Health: falls while energy is empty, recovers while resting with enough energy.
+	// In old age it recovers more and more slowly, and wears away by itself.
+	const double OldAge = Clamp01(Body.OldAge);
 	const bool bStarving = Energy <= 0.0;
 	if (bStarving)
 	{
@@ -158,7 +160,11 @@ void FChemistry::Step(const FBodyState& Body)
 	}
 	else if ((Body.bResting || Body.bSleeping) && Energy >= Genes.HealMinEnergy)
 	{
-		Health = Clamp01(Health + Genes.HealPerSecond * Dt);
+		Health = Clamp01(Health + Genes.HealPerSecond * (1.0 - OldAge) * Dt);
+	}
+	if (OldAge > 0.0)
+	{
+		Health = Clamp01(Health - Genes.AgeingHealthPerSecond * OldAge * OldAge * Dt);
 	}
 
 	// Hunger follows how empty the creature is. It rises slowly and falls quickly after a meal.
@@ -232,10 +238,18 @@ void FChemistry::Step(const FBodyState& Body)
 	}
 	Fear = Clamp01(Fear);
 
-	// The urge to mate rises in adults that are healthy and well fed.
+	// The urge to mate rises in adults that are healthy and well fed. In any
+	// other creature it fades. Fading this way is not relief, so it earns no reward.
+	double UrgeFaded = 0.0;
 	if (Body.bAdult && Health >= Genes.UrgeMinHealth && Energy >= Genes.UrgeMinEnergy)
 	{
 		Urge = Clamp01(Urge + Genes.UrgePerSecond * Dt);
+	}
+	else if (Urge > 0.0)
+	{
+		const double Before = Urge;
+		Urge = Clamp01(Urge - Genes.UrgePerSecond * Dt);
+		UrgeFaded = Before - Urge;
 	}
 
 	// Reward and punishment fade within seconds.
@@ -248,7 +262,11 @@ void FChemistry::Step(const FBodyState& Body)
 	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
 	{
 		const double Before = DrivesAtLastStep[static_cast<std::size_t>(Drive)];
-		const double Fall = Before - GetDrive(static_cast<EDrive>(Drive));
+		double Fall = Before - GetDrive(static_cast<EDrive>(Drive));
+		if (Drive == static_cast<int>(EDrive::UrgeToMate))
+		{
+			Fall -= UrgeFaded;
+		}
 		if (Fall > 0.0 && Before >= Genes.RewardMinDrive)
 		{
 			// Relief from a strong drive counts for more than relief from a faint one.

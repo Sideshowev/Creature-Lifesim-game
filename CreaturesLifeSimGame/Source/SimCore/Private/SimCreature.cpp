@@ -11,15 +11,87 @@ FCreature::FCreature(const FCreatureGenes& InGenes, std::uint64_t Seed, std::uin
 	, Random(Seed, Stream)
 {
 	// The lessons it is born knowing.
-	const FInstinctSet& Born = Genes.Instincts;
-	for (int Index = 0; Index < Born.InstinctCount; ++Index)
+	WireInstincts(Genes.Instincts);
+}
+
+FCreature::FCreature(const FGenome& InGenome, ESex InSex, std::uint64_t Seed, std::uint64_t Stream)
+	: Genes(SimGenome::Express(InGenome, InSex, ELifeStage::Baby))
+	, Chemistry(Genes.Chemistry)
+	, Brain(Genes.Brain)
+	, Random(Seed, Stream)
+	, Genome(InGenome)
+	, bHasGenome(true)
+	, Sex(InSex)
+	, Stage(ELifeStage::Baby)
+	, Maturity(0.0)
+{
+	WireInstincts(Genes.Instincts);
+}
+
+void FCreature::WireInstincts(const FInstinctSet& Lessons)
+{
+	for (int Index = 0; Index < Lessons.InstinctCount; ++Index)
 	{
-		Brain.AddInstinct(Born.Instincts[static_cast<std::size_t>(Index)]);
+		Brain.AddInstinct(Lessons.Instincts[static_cast<std::size_t>(Index)]);
 	}
-	for (int Index = 0; Index < Born.AttentionPullCount; ++Index)
+	for (int Index = 0; Index < Lessons.AttentionPullCount; ++Index)
 	{
-		const FAttentionInstinct& Pull = Born.AttentionPulls[static_cast<std::size_t>(Index)];
+		const FAttentionInstinct& Pull = Lessons.AttentionPulls[static_cast<std::size_t>(Index)];
 		Brain.AddAttentionInstinct(Pull.Drive, Pull.Kind, Pull.Strength);
+	}
+}
+
+void FCreature::UpdateStage()
+{
+	const double Age = Chemistry.Get(EChemical::Age);
+
+	// A stage starts when the age chemical reaches the point set in the genome.
+	// Age never falls, so a creature never goes back a stage.
+	ELifeStage Now = ELifeStage::Baby;
+	if (Age >= Genes.Stages.OldAtAge)
+	{
+		Now = ELifeStage::Old;
+	}
+	else if (Age >= Genes.Stages.AdultAtAge)
+	{
+		Now = ELifeStage::Adult;
+	}
+	else if (Age >= Genes.Stages.ChildAtAge)
+	{
+		Now = ELifeStage::Child;
+	}
+
+	if (static_cast<int>(Now) > static_cast<int>(Stage))
+	{
+		// The lessons that switch on at each stage it has now reached.
+		for (int Next = static_cast<int>(Stage) + 1; Next <= static_cast<int>(Now); ++Next)
+		{
+			WireInstincts(SimGenome::InstinctsSwitchingOnAt(Genome, Sex, static_cast<ELifeStage>(Next)));
+		}
+
+		// The numbers for the new stage. Nothing it has learned is touched.
+		Stage = Now;
+		Genes = SimGenome::Express(Genome, Sex, Stage);
+		Chemistry.SetGenes(Genes.Chemistry);
+		Brain.SetGenes(Genes.Brain);
+	}
+
+	const double AdultAt = Genes.Stages.AdultAtAge;
+	Maturity = AdultAt > 0.0 ? Age / AdultAt : 1.0;
+	if (Maturity > 1.0)
+	{
+		Maturity = 1.0;
+	}
+
+	const double OldAt = Genes.Stages.OldAtAge;
+	OldAge = 0.0;
+	if (Age >= OldAt)
+	{
+		OldAge = OldAt < 1.0 ? (Age - OldAt) / (1.0 - OldAt) : 1.0;
+		if (OldAge > 1.0)
+		{
+			OldAge = 1.0;
+		}
 	}
 }
 
@@ -29,6 +101,16 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	if (Chemistry.IsDead())
 	{
 		return;
+	}
+
+	// Growing up and growing old.
+	if (bHasGenome)
+	{
+		UpdateStage();
+	}
+	else
+	{
+		Maturity = Senses.Maturity;
 	}
 
 	const EAction Action = Brain.GetOutput().Action;
@@ -62,7 +144,8 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Body.bResting = !bSleeping && Action == EAction::Rest;
 	Body.bMoving = !bSleeping && (Action == EAction::Come || Action == EAction::Run || Action == EAction::Wander);
 	Body.bOnBed = Senses.bOnBed;
-	Body.bAdult = Senses.Maturity >= 1.0;
+	Body.bAdult = bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
+	Body.OldAge = OldAge;
 	Body.HazardNearness = Senses.Nearness[static_cast<std::size_t>(EObjectKind::Hazard)];
 	Chemistry.Step(Body);
 
@@ -83,7 +166,7 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Inputs.ActionNudge = Senses.ActionNudge;
 	Inputs.Reward = Chemistry.Get(EChemical::Reward);
 	Inputs.Punishment = Chemistry.Get(EChemical::Punishment);
-	Inputs.Maturity = Senses.Maturity;
+	Inputs.Maturity = Maturity;
 	Inputs.bSleeping = bSleeping;
 
 	bDecidedThisStep = Brain.Step(Inputs, Random).bNewDecision;
@@ -112,6 +195,46 @@ bool FCreature::IsSleeping() const
 bool FCreature::IsDead() const
 {
 	return Chemistry.IsDead();
+}
+
+const FCreatureGenes& FCreature::GetGenes() const
+{
+	return Genes;
+}
+
+bool FCreature::HasGenome() const
+{
+	return bHasGenome;
+}
+
+const FGenome& FCreature::GetGenome() const
+{
+	return Genome;
+}
+
+ESex FCreature::GetSex() const
+{
+	return Sex;
+}
+
+ELifeStage FCreature::GetStage() const
+{
+	return Stage;
+}
+
+double FCreature::GetMaturity() const
+{
+	return Maturity;
+}
+
+double FCreature::GetOldAge() const
+{
+	return OldAge;
+}
+
+bool FCreature::IsBreedingAge() const
+{
+	return bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
 }
 
 FChemistry& FCreature::GetChemistry()

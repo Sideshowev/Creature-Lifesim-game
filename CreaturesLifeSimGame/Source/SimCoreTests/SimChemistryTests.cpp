@@ -416,3 +416,97 @@ SIM_TEST(Chem_SaveKeepsABiteJustEaten)
 	SIM_CHECK(Original.Get(EChemical::Punishment) > 0.0);
 	SIM_CHECK(Original.Get(EChemical::Punishment) == Loaded.Get(EChemical::Punishment));
 }
+
+SIM_TEST(Chem_UrgeFadesWhenItCannotBreedAndThatIsNoReward)
+{
+	// An adult builds up the urge to mate. Once it is old, or hungry, the urge
+	// fades away. Fading is not relief, so the creature is not rewarded for it.
+	FBodyState Adult;
+	Adult.bAdult = true;
+	FChemistry Chemistry;
+	Chemistry.Set(EChemical::Energy, 1.0);
+	Chemistry.Set(EChemical::StoredFood, 1.0);
+	StepMany(Chemistry, Adult, 1800 * StepsPerSecond);
+	SIM_CHECK(Chemistry.GetDrive(EDrive::UrgeToMate) > 0.9);
+
+	FBodyState Old;
+	Old.bAdult = false;
+	// Clear what built up meanwhile, so that only the urge is left to fall.
+	Chemistry.Set(EChemical::Tiredness, 0.0);
+	Chemistry.Set(EChemical::Boredom, 0.0);
+	Chemistry.Step(Old);
+	Chemistry.Set(EChemical::Reward, 0.0);
+	double MostReward = 0.0;
+	for (int Index = 0; Index < 900 * StepsPerSecond; ++Index)
+	{
+		// Kept fed, so that no other drive falls and rewards it.
+		Chemistry.Set(EChemical::Energy, 1.0);
+		Chemistry.Set(EChemical::StoredFood, 1.0);
+		Chemistry.Set(EChemical::Tiredness, 0.0);
+		Chemistry.Set(EChemical::Boredom, 0.0);
+		Chemistry.Step(Old);
+		if (Chemistry.Get(EChemical::Reward) > MostReward)
+		{
+			MostReward = Chemistry.Get(EChemical::Reward);
+		}
+	}
+	SIM_CHECK(Near(Chemistry.GetDrive(EDrive::UrgeToMate), 0.5, 0.06));
+	SIM_CHECK(MostReward == 0.0);
+
+	// Relief that comes from outside still counts: mating lowers the urge and is rewarded.
+	Chemistry.Add(EChemical::UrgeToMate, -0.4);
+	Chemistry.Step(Old);
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) > 0.1);
+}
+
+SIM_TEST(Chem_OldAgeSlowsHealingUntilItStops)
+{
+	FBodyState Resting;
+	Resting.bResting = true;
+	FBodyState RestingOld = Resting;
+	RestingOld.OldAge = 0.5;
+	FBodyState RestingAtTheEnd = Resting;
+	RestingAtTheEnd.OldAge = 1.0;
+
+	FChemistryGenes Genes;
+	Genes.AgeingHealthPerSecond = 0.0;   // To see healing by itself.
+	FChemistry Young(Genes);
+	FChemistry Old(Genes);
+	FChemistry AtTheEnd(Genes);
+	Young.Set(EChemical::Health, 0.5);
+	Old.Set(EChemical::Health, 0.5);
+	AtTheEnd.Set(EChemical::Health, 0.5);
+	StepMany(Young, Resting, 600 * StepsPerSecond);
+	StepMany(Old, RestingOld, 600 * StepsPerSecond);
+	StepMany(AtTheEnd, RestingAtTheEnd, 600 * StepsPerSecond);
+
+	// Ten minutes of rest heal 1/6 when young, half of that halfway through old age, and nothing at the end.
+	SIM_CHECK(Near(Young.Get(EChemical::Health), 0.5 + 1.0 / 6.0, 1e-6));
+	SIM_CHECK(Near(Old.Get(EChemical::Health), 0.5 + 1.0 / 12.0, 1e-6));
+	SIM_CHECK(Near(AtTheEnd.Get(EChemical::Health), 0.5, 1e-9));
+}
+
+SIM_TEST(Chem_OldAgeWearsHealthAwayFasterAndFaster)
+{
+	FBodyState Early;
+	Early.OldAge = 0.5;
+	FBodyState Late;
+	Late.OldAge = 1.0;
+
+	FChemistry Before;
+	FChemistry Halfway;
+	FChemistry AtTheEnd;
+	StepMany(Before, FBodyState(), 600 * StepsPerSecond);
+	StepMany(Halfway, Early, 600 * StepsPerSecond);
+	StepMany(AtTheEnd, Late, 600 * StepsPerSecond);
+
+	// Nothing before old age. Then the default 1/12600 a second at the very
+	// end, and a quarter of that halfway there.
+	SIM_CHECK(Before.Get(EChemical::Health) == 1.0);
+	SIM_CHECK(Near(Halfway.Get(EChemical::Health), 1.0 - 0.25 * 600.0 / 12600.0, 1e-6));
+	SIM_CHECK(Near(AtTheEnd.Get(EChemical::Health), 1.0 - 600.0 / 12600.0, 1e-6));
+
+	// At the very end of old age a creature that does nothing else lasts three and a half hours.
+	StepMany(AtTheEnd, Late, 12600 * StepsPerSecond);
+	SIM_CHECK(AtTheEnd.IsDead());
+}

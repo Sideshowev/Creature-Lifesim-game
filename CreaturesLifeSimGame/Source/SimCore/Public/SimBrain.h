@@ -119,6 +119,10 @@ public:
 
 	const FBrainGenes& GetGenes() const;
 
+	// Changes the brain's speeds when the creature grows into a new stage of
+	// life. The number of situation cells is fixed at birth and stays as it is.
+	void SetGenes(const FBrainGenes& InGenes);
+
 	// Wires in a lesson before birth. Returns false if there is no room left.
 	bool AddInstinct(const FInstinct& Instinct);
 
