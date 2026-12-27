@@ -114,6 +114,8 @@ The full run takes about 25 minutes. It has more pairs and longer valleys.
   the 5 pupils that gave a reading pass, and the sixth is marked `--`. The
   other twelve checks were not run again after that change, which touches
   only the word check.
+- **Added later:** the whole full run was repeated with the final tool.
+  All thirteen checks pass.
 
 ## What the fixes cost
 
