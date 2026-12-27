@@ -43,6 +43,9 @@ FPlaySession::FPlaySession(FWorld& InWorld, const FPlayRules& InRules)
 {
 	Clock.RestoreStepCount(World.GetStepCount());
 	LastSerial = World.GetLastEventSerial();
+	// The world may have been saved with the button held down. Nobody holds it now.
+	World.PutDown();
+	World.StopPointing();
 	RememberPoses();
 }
 
@@ -64,6 +67,7 @@ int FPlaySession::Advance(double RealSeconds)
 	PlaceHand();
 
 	const double Seconds = RealSeconds > 0.0 ? RealSeconds : 0.0;
+	UnsavedSeconds += Seconds;
 	if (bPressed)
 	{
 		PressedSeconds += Seconds;
@@ -104,6 +108,16 @@ int FPlaySession::Advance(double RealSeconds)
 		}
 	}
 	return Steps;
+}
+
+bool FPlaySession::IsSaveDue() const
+{
+	return UnsavedSeconds >= Rules.SaveEverySeconds;
+}
+
+void FPlaySession::NoteSaved()
+{
+	UnsavedSeconds = 0.0;
 }
 
 void FPlaySession::SetPaused(bool bInPaused)

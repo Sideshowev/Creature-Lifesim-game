@@ -28,6 +28,7 @@ struct FPlayRules
 	double StillMetres = 0.1;       // Moving less than this counts as still.
 	double PickMetres = 0.6;        // How close the mouse must be to a thing to be at it.
 	int NoticesKept = 32;
+	double SaveEverySeconds = 300.0;   // The world saves by itself after this much play.
 };
 
 // What the view finds under the mouse. At most one of the two ids is set.
@@ -85,6 +86,12 @@ public:
 	// done to the world while it lasts: the hand stays where it was, and
 	// presses and typed words do nothing.
 	int Advance(double RealSeconds);
+
+	// Saving. The game saves by itself at intervals and on quitting, and
+	// there is no other way to save (scope doc, Step 1). When IsSaveDue is
+	// true the game puts the world on its shelf and calls NoteSaved.
+	bool IsSaveDue() const;
+	void NoteSaved();
 	void SetPaused(bool bInPaused);
 	bool IsPaused() const;
 
@@ -158,6 +165,7 @@ private:
 
 	FWorld& World;
 	FPlayRules Rules;
+	double UnsavedSeconds = 0.0;
 	FSimClock Clock;
 
 	FPlayPointer Pointer;

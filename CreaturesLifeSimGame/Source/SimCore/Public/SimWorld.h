@@ -601,6 +601,10 @@ public:
 	int GetRecordCount() const;
 	const FLifeRecord& GetRecordAt(int Index) const;
 	const FLifeRecord* FindRecord(int CreatureId) const;
+	// The player's own limit on living creatures, or 0 for none. It harms
+	// nobody: at the limit, eggs wait to hatch until there is room.
+	void SetMaxCreatures(int Max);
+
 	bool SetName(int CreatureId, const char* Name);   // Cut to fit if it is too long.
 
 	// The event log: what has happened, oldest first. Each event has a serial
@@ -620,7 +624,7 @@ public:
 	// Load carries on exactly as the saved one would have: every creature,
 	// what it has learned, every egg, every record, the same chance to come.
 	// Load changes nothing unless it returns Ok. Writing the bytes to a file,
-	// and keeping only one save per world, is the game's part.
+	// and keeping only one save per world, is the shelf's part: see SimShelf.h.
 	void Save(std::vector<std::uint8_t>& Out) const;
 	ELoadResult Load(const std::uint8_t* Data, std::size_t Size);
 

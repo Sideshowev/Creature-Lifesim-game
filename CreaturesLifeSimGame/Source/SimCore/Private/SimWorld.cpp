@@ -717,6 +717,11 @@ const FLifeRecord* FWorld::FindRecord(int CreatureId) const
 	return (CreatureId >= 0 && CreatureId < GetRecordCount()) ? &Records[Idx(CreatureId)] : nullptr;
 }
 
+void FWorld::SetMaxCreatures(int Max)
+{
+	Rules.MaxCreatures = Max > 0 ? Max : 0;
+}
+
 bool FWorld::SetName(int CreatureId, const char* Name)
 {
 	FLifeRecord* Record = FindRecordMutable(CreatureId);
