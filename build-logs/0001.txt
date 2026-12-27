@@ -1,0 +1,41 @@
+﻿Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" CreaturesLifeSimGameEditor Win64 Development "-project=D:\Life Sim Game\CreaturesLifeSimGame\CreaturesLifeSimGame.uproject" -waitmutex
+Log file: C:\Users\TheGr\AppData\Local\UnrealBuildTool\Log.txt
+Determining max actions to execute in parallel (16 physical cores, 32 logical cores)
+  Executing up to 16 processes, one per physical core
+Using 'git status' to determine working set for adaptive non-unity build (D:\Life Sim Game).
+Creating makefile for CreaturesLifeSimGameEditor (.uproject file is newer)
+UbaServer - Listening on 0.0.0.0:1345
+Available x64 toolchains (1):
+ * C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025
+    (Family=14.52.37025, FamilyRank=2, Version=14.52.37032, HostArchitecture=x64, ReleaseChannel=Latest, Architecture=x64)
+Visual Studio compiler version 14.52.37032 is newer than latest preferred version 14.50.35717. Please use caution as this compiler has not been heavily tested
+Warning: Plugin 'Fab' does not list plugin 'ToolsetRegistry' as a dependency, but module 'FabToolset' depends on module 'ToolsetRegistry'.
+Building CreaturesLifeSimGameEditor...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Users\TheGr\Epic Games\UE_5.9\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.52.37032 toolchain (C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+Warning: Visual Studio compiler 14.52.37032 is not a preferred version
+[Upgrade]
+[Upgrade] Using backward-compatible include order. The latest version of UE has changed the order of includes, which may require code changes. The current setting is:
+[Upgrade]     IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_6
+[Upgrade] Suppress this message by setting 'IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;' in CreaturesLifeSimGameEditor.Target.cs.
+[Upgrade] Alternatively you can set this to 'EngineIncludeOrderVersion.Latest' to always use the latest include order. This will potentially cause compile errors when integrating new versions of the engine.
+[Upgrade]
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 5 action(s)
+  CPU 16 physical cores, 32 logical cores
+  Memory 191.11 GB physical, 51.37 GB/203.11 GB committed
+  UBA Storage capacity 40 GB
+[1/5] Compile [x64] MyClass.cpp
+[2/5] Compile [x64] CreaturesLifeSimGame.cpp
+[3/5] Link [x64] UnrealEditor-CreaturesLifeSimGame.lib
+[4/5] Link [x64] UnrealEditor-CreaturesLifeSimGame.dll
+[5/5] WriteMetadata CreaturesLifeSimGameEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 4.38 seconds
+Output binary: C:\Users\TheGr\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Trace written to file C:\Users\TheGr\AppData\Local\UnrealBuildTool\Trace.uba with size 9.1kb
