@@ -48,10 +48,35 @@ you make. Follow these rules exactly.
   build and pass its tests without the engine.
 - Same inputs and same seed must give the same result. Take random numbers
   only from the generator the brief names.
+- Simulation code lives in `CreaturesLifeSimGame/Source/SimCore/` (`Public/`
+  for headers, `Private/` for `.cpp` files). Its tests live in
+  `CreaturesLifeSimGame/Source/SimCoreTests/`; `SimTest.h` there shows how to
+  write one.
+- No exceptions and no RTTI in simulation code. Unreal builds without them.
+- Test command (PowerShell, from the repo root):
+
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File "CreaturesLifeSimGame\Source\SimCoreTests\run-tests.ps1"
+  ```
+
+  It builds the simulation core without Unreal and runs every test. It passed
+  when the output ends with `Result: Succeeded`. Warnings are errors.
 
 ## Build
 
-- Build command: _to be filled in when the Unreal project exists._
+- The project is `CreaturesLifeSimGame/CreaturesLifeSimGame.uproject`, on
+  Unreal Engine 5.9. Engine source and headers are under
+  `C:\Users\TheGr\Epic Games\UE_5.9\Engine`.
+- Build command (PowerShell, one line):
+
+  ```powershell
+  & "C:\Users\TheGr\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" CreaturesLifeSimGameEditor Win64 Development "-project=D:\Life Sim Game\CreaturesLifeSimGame\CreaturesLifeSimGame.uproject" -waitmutex
+  ```
+
+- The build passed when its output ends with `Result: Succeeded`.
+- The Unreal editor must be closed while you build. If the output says
+  "Unable to build while Live Coding is active", stop and ask the developer
+  to close the editor. Do not close it yourself.
 - Build after every meaningful change, not only at the end.
 
 ## Your report
