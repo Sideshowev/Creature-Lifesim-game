@@ -231,7 +231,7 @@ SIM_TEST(Kit_TheCaretakerKnowsOnlyTheWordsItHasHeard)
 	SIM_CHECK(World.CountTools() == 0);
 }
 
-SIM_TEST(Kit_OnlyACreatureCanOpenTheCase)
+SIM_TEST(Kit_TheCaseTakesTheHandAndACreatureTogether)
 {
 	FWorld World(304);
 	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
@@ -240,23 +240,42 @@ SIM_TEST(Kit_OnlyACreatureCanOpenTheCase)
 	const int BrainScannerType = Types.Tool[At(ETool::BrainScanner)];
 	const FVec2 CaseAt = World.FindObject(Placed.CaseId)->Position;
 
-	// The hand can do nothing with the case.
+	// The hand alone can do nothing with the case.
 	World.MoveHand(Valley.Tangle, CaseAt);
 	SIM_CHECK(!World.PickUp(Placed.CaseId));
 	Run(World, 5.0);
 	SIM_CHECK(CountObjectsOfType(World, BrainScannerType) == 0);
 
-	// A creature that pushes levers opens it: the brain scanner drops out, once.
+	// A creature that pushes levers, with the hand away: it pushes and nothing comes of it.
 	const int Id = AddCreatureFacing(World, BornKnowing(SimBrain::NoDrive, EObjectKind::Switch, EAction::Push),
 		Valley.Tangle, FVec2{CaseAt.X - 3.0, CaseAt.Y}, 0.0);
-	World.MoveHand(Valley.Tangle, FVec2{CaseAt.X - 6.0, CaseAt.Y + 3.0});
-	Run(World, 30.0);
+	World.MoveHand(Valley.Tangle, FVec2{CaseAt.X - 8.0, CaseAt.Y + 6.0});
+	int StepsPushing = 0;
+	for (int Step = 0; Step < 30 * StepsPerSecond; ++Step)
+	{
+		World.Step();
+		StepsPushing += World.FindCreature(Id)->Creature.GetAction() == EAction::Push ? 1 : 0;
+	}
+	SIM_CHECK(StepsPushing > 10 * StepsPerSecond);
+	SIM_CHECK(CountObjectsOfType(World, BrainScannerType) == 0 && World.FindObject(Placed.CaseId)->TimesGiven == 0);
+
+	// With the hand at the case, its fourth push in a row opens it: the brain scanner drops out, once.
+	World.MoveHand(Valley.Tangle, FVec2{CaseAt.X, CaseAt.Y + 0.5});
+	int MostInARow = 0;
+	for (int Step = 0; Step < 60 * StepsPerSecond && World.FindObject(Placed.CaseId)->TimesGiven == 0; ++Step)
+	{
+		World.Step();
+		const int InARow = World.FindObject(Placed.CaseId)->PushesSoFar;
+		MostInARow = InARow > MostInARow ? InARow : MostInARow;
+	}
+	SIM_CHECK(MostInARow == 3);
+	Run(World, 2.0);
 	SIM_CHECK(CountObjectsOfType(World, BrainScannerType) == 1);
 	Run(World, 30.0);
 	SIM_CHECK(CountObjectsOfType(World, BrainScannerType) == 1);
 	SIM_CHECK(World.FindObject(Placed.CaseId)->TimesGiven == 1);
 
-	// The caretaker picks it up like any other tool.
+	// The creature cannot carry the tool off. The caretaker picks it up like any other.
 	int Scanner = SimWorld::NoObject;
 	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
 	{
@@ -266,13 +285,34 @@ SIM_TEST(Kit_OnlyACreatureCanOpenTheCase)
 		}
 	}
 	SIM_CHECK(Scanner != SimWorld::NoObject);
-	if (World.FindObject(Scanner)->CarriedById == SimWorld::NoCreature)
-	{
-		World.MoveHand(Valley.Tangle, World.FindObject(Scanner)->Position);
-		SIM_CHECK(World.PickUp(Scanner));
-		SIM_CHECK(World.HasTool(ETool::BrainScanner));
-	}
-	SIM_CHECK(World.FindCreature(Id) != nullptr);
+	SIM_CHECK(Scanner != SimWorld::NoObject && World.FindObject(Scanner)->CarriedById == SimWorld::NoCreature);
+	World.MoveHand(Valley.Tangle, World.FindObject(Scanner)->Position);
+	SIM_CHECK(World.PickUp(Scanner));
+	SIM_CHECK(World.HasTool(ETool::BrainScanner));
+}
+
+SIM_TEST(Kit_ACreatureCannotMoveATool)
+{
+	FWorld World(307);
+	SimWorldKit::AddStandardTypes(World);
+	const SimWorldKit::FToolTypes Types = SimWorldKit::AddToolTypes(World);
+	FAreaSetup Setup;
+	Setup.HalfSize = FVec2{10.0, 10.0};
+	const int Room = World.AddArea(Setup);
+	const int Tool = World.AddObject(Types.Tool[At(ETool::WordLog)], Room, FVec2{2.0, 0.0});
+
+	// One born to pick gadgets up, one born to push them.
+	const int Taker = AddCreatureFacing(World, BornKnowing(SimBrain::NoDrive, EObjectKind::Gadget, EAction::Get), Room, FVec2{0.0, 0.0}, 0.0, 1);
+	const int Pusher = AddCreatureFacing(World, BornKnowing(SimBrain::NoDrive, EObjectKind::Gadget, EAction::Push), Room, FVec2{4.0, 0.0}, Pi, 2);
+	Run(World, 30.0);
+	SIM_CHECK(World.FindCreature(Taker)->CarryingId == SimWorld::NoObject);
+	SIM_CHECK(World.FindObject(Tool)->CarriedById == SimWorld::NoCreature);
+	SIM_CHECK(Gap(World.FindObject(Tool)->Position, FVec2{2.0, 0.0}) < 1e-9);
+	SIM_CHECK(World.FindCreature(Pusher) != nullptr);
+
+	// The hand takes it all the same.
+	World.MoveHand(Room, FVec2{2.0, 0.0});
+	SIM_CHECK(World.PickUp(Tool) && World.HasTool(ETool::WordLog));
 }
 
 SIM_TEST(Kit_TheBeaconCarriesFurtherThanWords)

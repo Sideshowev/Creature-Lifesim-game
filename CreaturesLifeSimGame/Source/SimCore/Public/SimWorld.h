@@ -147,7 +147,22 @@ struct FObjectType
 	double RefillSeconds = 0.0;
 	int GivesAtMost = 0;             // How many it gives in all. 0 for no limit.
 
-	// A caretaker's tool. Loose, and the hand that picks it up keeps it.
+	// A stiff lever: it gives only at the last of this many pushes, each
+	// within PushesWithinSeconds of the one before. The pushes before the
+	// last do nothing, which disappoints like any act that fails, so
+	// working it takes a creature that means to.
+	int PushesNeeded = 1;
+	double PushesWithinSeconds = 20.0;
+
+	// It works only while the caretaker's hand is at it. The hand cannot work
+	// it and a creature alone cannot either: it takes the two together.
+	// Without this, creatures left to themselves opened a case sooner or
+	// later, however stiff its lever, because one that falls into the habit
+	// of pushing a thing keeps at it.
+	bool bNeedsHand = false;
+
+	// A caretaker's tool. The hand can pick it up, and keeps it. A creature
+	// cannot move it, so it waits where the Sennow left it.
 	ETool Tool = ETool::None;
 };
 
@@ -162,6 +177,8 @@ struct FWorldObject
 	double TimerSeconds = 0.0;       // A plant's growth toward its next fruit, or a machine's wait until it is full again.
 	int LiveFruit = 0;               // A plant's fruit that have not been eaten or rotted yet.
 	int TimesGiven = 0;              // What a machine has given so far.
+	int PushesSoFar = 0;             // Pushes in a row on a stiff lever.
+	std::int64_t LastPushStep = -1;
 	int ParentId = SimWorld::NoObject;   // The plant a fruit came from.
 	int CarriedById = SimWorld::NoCreature;
 	std::int64_t MovedAtStep = -1;   // The last step it moved, for attention.
@@ -513,7 +530,7 @@ public:
 	const FWorldHand& GetHand() const;
 	bool Scratch(int CreatureId);                // Reward. Also lowers boredom a little.
 	bool Slap(int CreatureId);                   // Punishment, with a little pain. Fear follows the pain.
-	bool PickUp(int ObjectId);                   // Loose things only, and nothing a creature is holding.
+	bool PickUp(int ObjectId);                   // Loose things and tools only, and nothing a creature is holding.
 	bool PutDown();
 	bool PointAtObject(int ObjectId);            // Until the hand moves away or StopPointing().
 	bool PointAtCreature(int CreatureId);

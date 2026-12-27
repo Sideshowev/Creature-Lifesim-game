@@ -51,11 +51,12 @@ namespace SimWorldKit
 	// The caretaker's tools as things in the world (scope doc, Step 10).
 	struct FToolTypes
 	{
-		// A loose thing for each tool. Tool[0], for no tool, is NoType.
+		// A thing for each tool. Tool[0], for no tool, is NoType.
 		std::array<int, SimWorld::ToolCount> Tool{};
 
-		// A case with a lever, which the hand cannot work. Pushed by a
-		// creature it gives up the brain scanner, once.
+		// A case with a stiff lever. With the caretaker's hand at the case,
+		// a creature that pushes the lever four times in a row makes it give
+		// up the brain scanner, once. Neither can open it alone.
 		int Case = SimWorld::NoType;
 	};
 

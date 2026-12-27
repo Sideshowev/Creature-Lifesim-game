@@ -1067,7 +1067,7 @@ bool FWorld::PickUp(int ObjectId)
 {
 	FWorldObject* Object = FindObjectMutable(ObjectId);
 	if (Object == nullptr || Object->bRemoved || Hand.CarryingId != SimWorld::NoObject
-		|| !Types[Idx(Object->Type)].bLoose || Object->CarriedById != SimWorld::NoCreature
+		|| (!Types[Idx(Object->Type)].bLoose && Types[Idx(Object->Type)].Tool == ETool::None) || Object->CarriedById != SimWorld::NoCreature
 		|| !HandCanTouch(Object->Area, Object->Position))
 	{
 		return false;
@@ -2366,8 +2366,29 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 			}
 		}
 		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0
-			&& (Type.GivesAtMost <= 0 || Object.TimesGiven < Type.GivesAtMost))
+			&& (Type.GivesAtMost <= 0 || Object.TimesGiven < Type.GivesAtMost)
+			&& (!Type.bNeedsHand || HandCanTouch(Object.Area, Object.Position)))
 		{
+			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+			if (Type.PushesNeeded > 1)
+			{
+				// A stiff lever moves a little with each push and springs back if it is left.
+				if (StepCount - Object.LastPushStep > StepsFor(Type.PushesWithinSeconds))
+				{
+					Object.PushesSoFar = 0;
+				}
+				Object.LastPushStep = StepCount;
+				++Object.PushesSoFar;
+				if (Object.PushesSoFar < Type.PushesNeeded)
+				{
+					// Nothing comes of it yet, and that is a small disappointment like
+					// any act that fails. A creature with nothing better to do gives
+					// up. One that has been taught to push keeps on.
+					Chemistry.Add(EChemical::Punishment, Body.Creature.GetGenes().Reactions.FutileActPunishment);
+					break;
+				}
+				Object.PushesSoFar = 0;
+			}
 			++Object.TimesGiven;
 			// A machine gives one thing when pushed, then needs time to fill again.
 			FVec2 Where = Object.Position;

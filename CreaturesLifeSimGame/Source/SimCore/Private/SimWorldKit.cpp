@@ -176,21 +176,25 @@ SimWorldKit::FToolTypes SimWorldKit::AddToolTypes(FWorld& World)
 	Result.Tool.fill(SimWorld::NoType);
 	for (int Tool = 1; Tool < SimWorld::ToolCount; ++Tool)
 	{
-		// Small enough to pick up, and a creature can carry one off too.
+		// Not loose: the hand can take a tool, and a creature cannot move one.
 		FObjectType Type;
 		Type.Kind = EObjectKind::Gadget;
 		Type.Radius = 0.15;
-		Type.bLoose = true;
 		Type.Tool = static_cast<ETool>(Tool);
 		Result.Tool[static_cast<std::size_t>(Tool)] = World.AddObjectType(Type);
 	}
 
-	// A creature is born knowing nothing about levers, so this takes teaching.
+	// The case opens only with the caretaker's hand at it and a creature
+	// working its lever, which is stiff: four pushes in a row. A creature is
+	// born knowing nothing about levers, so getting one to do that takes
+	// teaching.
 	FObjectType Case;
 	Case.Kind = EObjectKind::Switch;
 	Case.Radius = 0.4;
 	Case.DispensesType = Result.Tool[static_cast<std::size_t>(ETool::BrainScanner)];
 	Case.GivesAtMost = 1;
+	Case.PushesNeeded = 4;
+	Case.bNeedsHand = true;
 	Result.Case = World.AddObjectType(Case);
 	return Result;
 }
