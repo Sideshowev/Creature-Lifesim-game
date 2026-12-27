@@ -48,6 +48,19 @@ you make. Follow these rules exactly.
   build and pass its tests without the engine.
 - Same inputs and same seed must give the same result. Take random numbers
   only from the generator the brief names.
+- Simulation code lives in `CreaturesLifeSimGame/Source/SimCore/` (`Public/`
+  for headers, `Private/` for `.cpp` files). Its tests live in
+  `CreaturesLifeSimGame/Source/SimCoreTests/`; `SimTest.h` there shows how to
+  write one.
+- No exceptions and no RTTI in simulation code. Unreal builds without them.
+- Test command (PowerShell, from the repo root):
+
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File "CreaturesLifeSimGame\Source\SimCoreTests\run-tests.ps1"
+  ```
+
+  It builds the simulation core without Unreal and runs every test. It passed
+  when the output ends with `Result: Succeeded`. Warnings are errors.
 
 ## Build
 
