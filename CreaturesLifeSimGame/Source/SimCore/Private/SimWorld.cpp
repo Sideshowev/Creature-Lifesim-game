@@ -12,6 +12,7 @@ namespace
 
 	// A creature's body is about this wide from the middle. Used for touching a hazard.
 	constexpr double BodyRadius = 0.3;
+	constexpr double HandRadius = 0.1;
 
 	// A thing that is sensed at all has at least this nearness.
 	constexpr double FaintestNearness = 0.02;
@@ -803,6 +804,190 @@ void FWorld::UpdateObjectsOneSecond()
 	UpdateEggsOneSecond();
 }
 
+// ---------------------------------------------------------------- the hand
+
+const FWorldHand& FWorld::GetHand() const
+{
+	return Hand;
+}
+
+bool FWorld::MoveHand(int Area, FVec2 Position)
+{
+	if (Area < 0 || Area >= GetAreaCount())
+	{
+		return false;
+	}
+	const FVec2 Where = ClampToArea(Area, Position);
+	if (!Hand.bPresent || Hand.Area != Area || Where.X != Hand.Position.X || Where.Y != Hand.Position.Y)
+	{
+		Hand.MovedAtStep = StepCount;
+	}
+	Hand.bPresent = true;
+	Hand.Area = Area;
+	Hand.Position = Where;
+	FWorldObject* Held = FindObjectMutable(Hand.CarryingId);
+	if (Held != nullptr)
+	{
+		Held->Area = Area;
+		Held->Position = Where;
+		Held->MovedAtStep = Hand.MovedAtStep;
+	}
+	return true;
+}
+
+void FWorld::HideHand()
+{
+	PutDown();
+	StopPointing();
+	Hand.bPresent = false;
+}
+
+bool FWorld::HandCanTouch(int Area, FVec2 Position) const
+{
+	return Hand.bPresent
+		&& Distance(Hand.Position, Position) <= Rules.HandReach
+		&& CanReach(Hand.Area, Hand.Position, Area, Position);
+}
+
+bool FWorld::Scratch(int CreatureId)
+{
+	FWorldCreature* Body = FindCreature(CreatureId);
+	if (Body == nullptr || Body->Creature.IsDead() || Hand.CarryingId != SimWorld::NoObject
+		|| !HandCanTouch(Body->Area, Body->Position))
+	{
+		return false;
+	}
+	// A second scratch or slap straight after the first adds nothing.
+	if (StepCount - Body->HandTouchedAtStep < StepsFor(Rules.HandTouchGapSeconds))
+	{
+		return false;
+	}
+	const FReactionGenes& Reactions = Body->Creature.GetGenes().Reactions;
+	Body->Creature.GetChemistry().Add(EChemical::Reward, Reactions.ScratchReward);
+	Body->Creature.GetChemistry().Add(EChemical::Boredom, -Reactions.ScratchBoredomRelief);
+	Body->HandTouchedAtStep = StepCount;
+	++Body->TimesScratched;
+	return true;
+}
+
+bool FWorld::Slap(int CreatureId)
+{
+	FWorldCreature* Body = FindCreature(CreatureId);
+	if (Body == nullptr || Body->Creature.IsDead() || Hand.CarryingId != SimWorld::NoObject
+		|| !HandCanTouch(Body->Area, Body->Position))
+	{
+		return false;
+	}
+	if (StepCount - Body->HandTouchedAtStep < StepsFor(Rules.HandTouchGapSeconds))
+	{
+		return false;
+	}
+	const FReactionGenes& Reactions = Body->Creature.GetGenes().Reactions;
+	Body->Creature.GetChemistry().Add(EChemical::Punishment, Reactions.SlapPunishment);
+	Body->Creature.GetChemistry().Add(EChemical::Pain, Reactions.SlapPain);
+	Hurt(*Body, EObjectKind::Hand);
+	Body->HandTouchedAtStep = StepCount;
+	++Body->TimesSlapped;
+	return true;
+}
+
+bool FWorld::PickUp(int ObjectId)
+{
+	FWorldObject* Object = FindObjectMutable(ObjectId);
+	if (Object == nullptr || Object->bRemoved || Hand.CarryingId != SimWorld::NoObject
+		|| !Types[Idx(Object->Type)].bLoose || Object->CarriedById != SimWorld::NoCreature
+		|| !HandCanTouch(Object->Area, Object->Position))
+	{
+		return false;
+	}
+	StopPointing();
+	Object->bInHand = true;
+	Object->Area = Hand.Area;
+	Object->Position = Hand.Position;
+	Object->MovedAtStep = StepCount;
+	Hand.CarryingId = Object->Id;
+	return true;
+}
+
+bool FWorld::PutDown()
+{
+	FWorldObject* Held = FindObjectMutable(Hand.CarryingId);
+	Hand.CarryingId = SimWorld::NoObject;
+	if (Held == nullptr)
+	{
+		return false;
+	}
+	Held->bInHand = false;
+	Held->Area = Hand.Area;
+	Held->Position = Hand.Position;
+	return true;
+}
+
+bool FWorld::PointAtObject(int ObjectId)
+{
+	const FWorldObject* Object = FindObject(ObjectId);
+	if (Object == nullptr || Object->bRemoved || Hand.CarryingId != SimWorld::NoObject
+		|| !HandCanTouch(Object->Area, Object->Position))
+	{
+		return false;
+	}
+	Hand.PointingAtObjectId = ObjectId;
+	Hand.PointingAtCreatureId = SimWorld::NoCreature;
+	return true;
+}
+
+bool FWorld::PointAtCreature(int CreatureId)
+{
+	const FWorldCreature* Body = FindCreature(CreatureId);
+	if (Body == nullptr || Body->Creature.IsDead() || Hand.CarryingId != SimWorld::NoObject
+		|| !HandCanTouch(Body->Area, Body->Position))
+	{
+		return false;
+	}
+	Hand.PointingAtCreatureId = CreatureId;
+	Hand.PointingAtObjectId = SimWorld::NoObject;
+	return true;
+}
+
+void FWorld::StopPointing()
+{
+	Hand.PointingAtObjectId = SimWorld::NoObject;
+	Hand.PointingAtCreatureId = SimWorld::NoCreature;
+}
+
+bool FWorld::Call(int CreatureId)
+{
+	FWorldCreature* Body = FindCreature(CreatureId);
+	if (Body == nullptr || Body->Creature.IsDead() || !Hand.bPresent
+		|| Distance(Hand.Position, Body->Position) > Body->Creature.GetGenes().Senses.HearingRange)
+	{
+		return false;
+	}
+	Body->CalledUntilStep = StepCount + StepsFor(Rules.CallLastsSeconds);
+	return true;
+}
+
+void FWorld::UpdateHand()
+{
+	// Pointing lasts while the hand stays at the thing.
+	if (Hand.PointingAtObjectId != SimWorld::NoObject)
+	{
+		const FWorldObject* Object = FindObject(Hand.PointingAtObjectId);
+		if (Object == nullptr || Object->bRemoved || !HandCanTouch(Object->Area, Object->Position))
+		{
+			StopPointing();
+		}
+	}
+	if (Hand.PointingAtCreatureId != SimWorld::NoCreature)
+	{
+		const FWorldCreature* Body = FindCreature(Hand.PointingAtCreatureId);
+		if (Body == nullptr || Body->Creature.IsDead() || !HandCanTouch(Body->Area, Body->Position))
+		{
+			StopPointing();
+		}
+	}
+}
+
 // ---------------------------------------------------------------- life and breeding
 
 void FWorld::NoteDeaths()
@@ -968,6 +1153,14 @@ void FWorld::RemoveObject(FWorldObject& Object)
 		return;
 	}
 	Object.bRemoved = true;
+	if (Object.bInHand)
+	{
+		Object.bInHand = false;
+		if (Hand.CarryingId == Object.Id)
+		{
+			Hand.CarryingId = SimWorld::NoObject;
+		}
+	}
 	if (Object.ParentId != SimWorld::NoObject)
 	{
 		FWorldObject* Parent = FindObjectMutable(Object.ParentId);
@@ -1050,6 +1243,7 @@ void FWorld::Step()
 	{
 		StepCreature(Creatures[Index]);
 	}
+	UpdateHand();
 	UpdateBreeding();
 
 	SweepRemoved();
@@ -1153,6 +1347,68 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		if (bNextDoor && Far <= Rules.CompanyRange)
 		{
 			Body.bHasCompany = true;
+		}
+	}
+
+	// The hand. A creature knows where it is only when it is in view or in
+	// reach, or for a moment after the creature was called by name.
+	bool bSeesHand = false;
+	if (Hand.bPresent)
+	{
+		const double Far = Distance(Body.Position, Hand.Position);
+		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Hand.Area, Hand.Position);
+		const bool bTouching = bNextDoor && Far <= Reach + HandRadius;
+		const bool bSeen = !bAsleep && CanSee(Body.Area, Body.Position, Body.Facing, Hand.Area, Hand.Position, SightRange, HalfAngle);
+		const bool bCalled = !bAsleep && StepCount < Body.CalledUntilStep;
+		if (bTouching || bSeen || bCalled)
+		{
+			Notice(EObjectKind::Hand, Far, bTouching, SimWorld::NoObject, SimWorld::NoCreature, Hand.Position);
+			Body.Sensed[Idx(static_cast<int>(EObjectKind::Hand))].bHand = true;
+		}
+		bSeesHand = bSeen || bCalled;
+	}
+
+	// What the hand points at. A creature that sees the hand looks where it
+	// points: that thing becomes the one of its kind the creature attends to.
+	Body.PointedKind = -1;
+	if (bSeesHand)
+	{
+		if (Hand.PointingAtObjectId != SimWorld::NoObject)
+		{
+			const FWorldObject* Shown = FindObject(Hand.PointingAtObjectId);
+			if (Shown != nullptr && !Shown->bRemoved)
+			{
+				const FObjectType& Type = Types[Idx(Shown->Type)];
+				const double Far = Distance(Body.Position, Shown->Position);
+				FSensedKind& Sense = Body.Sensed[Idx(static_cast<int>(Type.Kind))];
+				double Nearness = 1.0 - Far / SightRange;
+				Sense.Nearness = Nearness > FaintestNearness ? Nearness : FaintestNearness;
+				Sense.ObjectId = Shown->Id;
+				Sense.CreatureId = SimWorld::NoCreature;
+				Sense.bTouching = Far <= Reach + Type.Radius && CanReach(Body.Area, Body.Position, Shown->Area, Shown->Position);
+				Sense.bSmellOnly = false;
+				Sense.bHand = false;
+				Sense.Position = Shown->Position;
+				Body.PointedKind = static_cast<int>(Type.Kind);
+			}
+		}
+		else if (Hand.PointingAtCreatureId != SimWorld::NoCreature && Hand.PointingAtCreatureId != Body.Id)
+		{
+			const FWorldCreature* Shown = FindCreature(Hand.PointingAtCreatureId);
+			if (Shown != nullptr && !Shown->Creature.IsDead())
+			{
+				const double Far = Distance(Body.Position, Shown->Position);
+				FSensedKind& Sense = Body.Sensed[Idx(static_cast<int>(EObjectKind::Creature))];
+				double Nearness = 1.0 - Far / SightRange;
+				Sense.Nearness = Nearness > FaintestNearness ? Nearness : FaintestNearness;
+				Sense.ObjectId = SimWorld::NoObject;
+				Sense.CreatureId = Shown->Id;
+				Sense.bTouching = Far <= Reach + BodyRadius && CanReach(Body.Area, Body.Position, Shown->Area, Shown->Position);
+				Sense.bSmellOnly = false;
+				Sense.bHand = false;
+				Sense.Position = Shown->Position;
+				Body.PointedKind = static_cast<int>(EObjectKind::Creature);
+			}
 		}
 	}
 
@@ -1284,6 +1540,21 @@ void FWorld::StepCreature(FWorldCreature& Body)
 		if (Kind == static_cast<int>(EObjectKind::Hazard))
 		{
 			Pull += Rules.DangerPull * Body.Danger;
+		}
+		if (Sense.bHand)
+		{
+			if (Hand.MovedAtStep >= StepCount - 1)
+			{
+				Pull += Rules.MovingPull;
+			}
+			if (StepCount < Body.CalledUntilStep)
+			{
+				Pull += Rules.CallPull;
+			}
+		}
+		if (Kind == Body.PointedKind)
+		{
+			Pull += Rules.PointPull;
 		}
 		Senses.ExtraPull[Idx(Kind)] = Pull;
 	}
@@ -1557,7 +1828,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 		{
 			// Play lowers boredom, and the toy moves a little.
 			Chemistry.Add(EChemical::Boredom, -Body.Creature.GetGenes().Reactions.PlayBoredomRelief * Type.PlayValue);
-			if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature)
+			if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand)
 			{
 				const double Shove = Action == EAction::Push ? 0.5 : -0.3;
 				FVec2 Next = Object.Position;
@@ -1585,7 +1856,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 		break;
 
 	case EAction::Get:
-		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && Body.CarryingId == SimWorld::NoObject)
+		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand && Body.CarryingId == SimWorld::NoObject)
 		{
 			Object.CarriedById = Body.Id;
 			Body.CarryingId = Object.Id;
@@ -1599,7 +1870,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 		break;
 
 	case EAction::Hit:
-		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature)
+		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand)
 		{
 			FVec2 Next = Object.Position;
 			Next.X += std::cos(Body.Facing) * 0.5;
@@ -1646,9 +1917,10 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	// Where the thing it attends to is, if it is a thing it can see or touch.
 	FWorldObject* Object = (bHasFocus && Target.ObjectId != SimWorld::NoObject) ? FindObjectMutable(Target.ObjectId) : nullptr;
 	FWorldCreature* Other = (bHasFocus && Target.CreatureId != SimWorld::NoCreature) ? FindCreature(Target.CreatureId) : nullptr;
-	const bool bThing = Object != nullptr || Other != nullptr;
-	const int ThingArea = Object != nullptr ? Object->Area : (Other != nullptr ? Other->Area : Body.Area);
-	const double ThingRadius = Object != nullptr ? Types[Idx(Object->Type)].Radius : BodyRadius;
+	const bool bIsHand = bHasFocus && Target.bHand && Hand.bPresent;
+	const bool bThing = Object != nullptr || Other != nullptr || bIsHand;
+	const int ThingArea = Object != nullptr ? Object->Area : (Other != nullptr ? Other->Area : (bIsHand ? Hand.Area : Body.Area));
+	const double ThingRadius = Object != nullptr ? Types[Idx(Object->Type)].Radius : (bIsHand ? HandRadius : BodyRadius);
 	const bool bSmellOnly = bHasFocus && Target.bSmellOnly;
 	const int SmellKind = bHasFocus ? SimWorld::SmellOfKind(static_cast<EObjectKind>(Focus)) : -1;
 
@@ -1719,9 +1991,14 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 					{
 						ActOnObject(Body, Action, *Object);
 					}
-					else
+					else if (Other != nullptr)
 					{
 						ActOnCreature(Body, Action, *Other);
+					}
+					else
+					{
+						// The hand cannot be eaten, pushed, picked up or hurt.
+						NothingHappened(Body);
 					}
 				}
 			}

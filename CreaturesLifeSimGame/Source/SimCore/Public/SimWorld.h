@@ -134,6 +134,7 @@ struct FWorldObject
 	int ParentId = SimWorld::NoObject;   // The plant a fruit came from.
 	int CarriedById = SimWorld::NoCreature;
 	std::int64_t MovedAtStep = -1;   // The last step it moved, for attention.
+	bool bInHand = false;            // The caretaker's hand is holding it.
 	bool bRemoved = false;
 };
 
@@ -184,7 +185,23 @@ struct FSensedKind
 	int CreatureId = SimWorld::NoCreature;   // Or the nearest other creature.
 	bool bSmellOnly = false;         // It smells it but cannot see or touch one.
 	bool bTouching = false;          // Within reach.
+	bool bHand = false;              // It is the caretaker's hand.
 	FVec2 Position;                  // Where that nearest one is.
+};
+
+// The caretaker's hand (scope doc, Step 10). The player is a hand with no
+// body. It rewards by scratching, punishes by slapping, carries loose things,
+// points and calls. It cannot push, block, steer or pick up a creature, and
+// it cannot work a switch or a machine. It does one thing at a time.
+struct FWorldHand
+{
+	bool bPresent = false;           // False while the hand is not in the world at all.
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	int CarryingId = SimWorld::NoObject;
+	int PointingAtObjectId = SimWorld::NoObject;
+	int PointingAtCreatureId = SimWorld::NoCreature;
+	std::int64_t MovedAtStep = -1;
 };
 
 struct FWorldCreature
@@ -208,6 +225,13 @@ struct FWorldCreature
 
 	// Breeding. A ready male and a ready female who each come to the other
 	// and stay close for a moment have mated.
+	// The hand.
+	int TimesScratched = 0;
+	int TimesSlapped = 0;
+	std::int64_t HandTouchedAtStep = -1000000000;   // The last scratch or slap that counted.
+	std::int64_t CalledUntilStep = -1;              // It was called by name and knows where the hand is until then.
+	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
+
 	int MatePartnerId = SimWorld::NoCreature;    // Kept on the female: who she is close to now.
 	int MateSteps = 0;                           // And for how long.
 	int EggFatherId = SimWorld::NoCreature;      // The father of the egg she carries.
@@ -268,6 +292,13 @@ struct FWorldRules
 	// Breeding.
 	double MateSeconds = 3.0;        // How long a ready pair must stay close.
 
+	// The hand.
+	double HandReach = 1.5;          // How close the hand must be to touch, pick up or point at a thing.
+	double HandTouchGapSeconds = 2.0;   // A second scratch or slap sooner than this adds nothing.
+	double PointPull = 0.5;          // Extra pull of the kind of thing the hand points at, for creatures that see the hand.
+	double CallPull = 1.0;           // Extra pull of the hand for a creature called by name.
+	double CallLastsSeconds = 4.0;
+
 	// The most living creatures the world holds, or 0 for no limit. This is
 	// the player's own setting. At the limit, eggs wait to hatch until there is room.
 	int MaxCreatures = 0;
@@ -321,6 +352,21 @@ public:
 	FWorldCreature* FindCreature(int Id);
 	const FWorldCreature* FindCreature(int Id) const;
 
+	// The caretaker's hand. Each of these returns false, and does nothing, if
+	// the hand cannot do it: it is not in the world, too far away, already
+	// busy, or the thing is not one the hand may touch.
+	bool MoveHand(int Area, FVec2 Position);     // Puts the hand in the world, or moves it. What it carries goes with it.
+	void HideHand();                             // Takes the hand out of the world. It puts down what it carries.
+	const FWorldHand& GetHand() const;
+	bool Scratch(int CreatureId);                // Reward. Also lowers boredom a little.
+	bool Slap(int CreatureId);                   // Punishment, with a little pain. Fear follows the pain.
+	bool PickUp(int ObjectId);                   // Loose things only, and nothing a creature is holding.
+	bool PutDown();
+	bool PointAtObject(int ObjectId);            // Until the hand moves away or StopPointing().
+	bool PointAtCreature(int CreatureId);
+	void StopPointing();
+	bool Call(int CreatureId);                   // A creature that hears its name knows where the hand is for a moment.
+
 	int GetEggCount() const;
 	const FWorldEgg& GetEggAt(int Index) const;
 
@@ -354,6 +400,8 @@ private:
 	void RebuildRoutes();
 	void SpawnLater(int Type, int Area, FVec2 Position, int ParentId);
 	void LetGo(FWorldCreature& Body);
+	void UpdateHand();
+	bool HandCanTouch(int Area, FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateEggsOneSecond();
 	void NoteDeaths();
@@ -386,6 +434,7 @@ private:
 	std::vector<FWorldObject> Objects;
 	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
 	std::vector<FWorldCreature> Creatures;
+	FWorldHand Hand;
 	std::vector<FWorldEgg> Eggs;
 	std::vector<FLifeRecord> Records;
 	int EggTypeIndex = SimWorld::NoType;
