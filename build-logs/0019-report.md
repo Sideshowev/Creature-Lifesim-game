@@ -108,9 +108,10 @@ still there. See the third question.
    stands: the doc has drives reward a creature when they fall, and says
    nothing of a drive that punishes by being high.
 3. **The crowding rule still has its cliff.** A longest rest of 20 hours
-   in place of 35 kept two trial valleys at 23 to 29 creatures for all 240
-   hours, and in the one that has finished 18 of 52 deaths were of hunger,
-   which is too many. So a shorter rest trades dying out for starving, and
+   in place of 35 kept two trial valleys at 18 to 29 creatures from hour
+   60 to hour 240, but 21 of 58 deaths in one and 18 of 52 in the other were of
+   hunger, which is too many. So a shorter rest trades dying out for
+   starving, and
    the right fix is something gentler than either: a rest that lengthens
    smoothly as food gets short, with no point where it stops running down.
    That is a job of its own.
