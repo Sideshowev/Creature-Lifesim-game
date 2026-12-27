@@ -236,6 +236,13 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	{
 		Inputs.ExtraPull[Kind] += Reactions.WaryPull * DreadOf[Kind];
 	}
+	// A hazard frightens every creature. Anything else frightens it once it
+	// has been hurt by that thing, and until it has all but forgotten.
+	constexpr double Forgotten = 0.05;
+	for (std::size_t Kind = 0; Kind < Wariness.size(); ++Kind)
+	{
+		Inputs.bFrightening[Kind] = Kind == static_cast<std::size_t>(EObjectKind::Hazard) || Wariness[Kind] > Forgotten;
+	}
 	Inputs.AttentionNudge = Senses.AttentionNudge;
 	Inputs.ActionNudge = Senses.ActionNudge;
 

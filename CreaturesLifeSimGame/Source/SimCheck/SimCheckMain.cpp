@@ -1458,11 +1458,14 @@ namespace
 		// valley richer. The full run adds eighteen plants, which feed about
 		// thirty, the number the design aims to run, and starts with eight
 		// founders. The short run adds nine and starts with six, to be quick.
-		const int Seeds = Options.bFull ? 2 : 1;
+		const int Seeds = 2;
 		const int HoursToRun = Options.bFull ? 240 : 120;   // Three lifetimes, or one and a half.
 		const int MorePlants = Options.bFull ? 18 : 9;
 		const int Founders = Options.bFull ? 8 : 6;
 		int Passed = 0;
+		int AllStarved = 0;
+		int AllStarvedYoung = 0;
+		int AllDeaths = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
 			FWorld World(Options.Seed + 800 + static_cast<std::uint64_t>(Index), CheckRules());
@@ -1531,15 +1534,27 @@ namespace
 			const int Living = World.GetLivingCreatureCount();
 			const int Deaths = Starved + DiedOld + Hurt;
 			const double LowShare = CreatureSteps > 0 ? 100.0 * static_cast<double>(LowSteps) / static_cast<double>(CreatureSteps) : 0.0;
-			// Few die of hunger: no more than a quarter of all deaths, and hardly any before their last ten hours.
-			const bool bFewStarve = 4 * Starved <= Deaths + 4 && StarvedYoung <= 1 + Deaths / 20;
-			const bool bOk = Living >= 4 && Peak <= 60 && LastQuarter <= 1.5 * QuarterBefore + 3.0 && bFewStarve;
+			AllStarved += Starved;
+			AllStarvedYoung += StarvedYoung;
+			AllDeaths += Deaths;
+			const bool bOk = Living >= 4 && Peak <= 60 && LastQuarter <= 1.5 * QuarterBefore + 3.0;
 			Passed += bOk ? 1 : 0;
 			Check.Lines.push_back(Text("valley %d %s: after %d hours %d are living. The most at once was %d. The mean was %.1f in the last %d hours and %.1f in the %d before. %d hatched. Deaths: %d of old age, %d of hunger (%d of them before the age of 70 hours), %d of hurt. Creatures were low on energy (under 0.2) %.1f%% of the time",
 				Index + 1, bOk ? "ok " : "NOT", static_cast<int>(Hours(World) + 0.5), Living, Peak, LastQuarter, Quarter, QuarterBefore, Quarter,
 				Hatched, DiedOld, Starved, StarvedYoung, Hurt, LowShare));
 		}
-		Check.bPass = Passed == Seeds;
+		// Few die of hunger: a quarter of all deaths at most, and hardly any
+		// before their last ten hours. The valleys count together, because the
+		// short run has only twenty deaths or so, and the share that starve
+		// varies widely from valley to valley. In so few, a true quarter can
+		// come out as more by chance, so this fails only past two standard
+		// errors above it: 9 of 22, or 30 of 90.
+		const double Quarter = 0.25 * AllDeaths;
+		const double ByChance = 2.0 * std::sqrt(0.25 * 0.75 * AllDeaths);
+		const bool bFewStarve = AllStarved <= Quarter + ByChance && AllStarvedYoung <= 1 + AllDeaths / 20;
+		Check.Lines.push_back(Text("%s: over both valleys %d of %d deaths were of hunger (%d of them before the age of 70 hours). More than %d would be too many to be a quarter with bad luck.",
+			bFewStarve ? "ok " : "NOT", AllStarved, AllDeaths, AllStarvedYoung, static_cast<int>(Quarter + ByChance)));
+		Check.bPass = Passed == Seeds && bFewStarve;
 		Check.Lines.push_back(Text("The valley here has %d more plants than the plain test valley and feeds about %d. %d founders.", MorePlants, 10 + MorePlants + MorePlants / 9, Founders));
 		Results.push_back(Check);
 	}

@@ -102,10 +102,15 @@ struct FBrainInputs
 
 	// How much of this step's new reward came from each drive falling. Relief
 	// from a drive teaches only the situations that drive is part of, and the
-	// ones no drive is part of. Reward from anywhere else (a scratch, a word of
-	// praise) and all punishment teach every link that was just used.
+	// ones no drive is part of (for fear and pain, see bFrightening). Reward
+	// from anywhere else (a scratch, a word of praise) and all punishment
+	// teach every link that was just used.
 	// Left at zero, all reward counts as coming from somewhere else.
 	std::array<double, SimTypes::DriveCount> DriveRelief{};
+
+	// The kinds of thing that frighten this creature. Getting over a fright
+	// teaches it about these, and not about whatever else it was looking at.
+	std::array<bool, SimTypes::ObjectKindCount> bFrightening{};
 
 	// 0 for a hatchling, 1 for an adult.
 	double Maturity = 1.0;
@@ -206,7 +211,8 @@ private:
 	int FindOrMakeCell(int Key);
 	void FreeCell(int Cell);
 
-	void Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief);
+	void Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief,
+		const std::array<bool, SimTypes::ObjectKindCount>& bFrightening);
 	void FadeMarks();
 	void FadeLinksOneSecond(bool bSleeping);
 	void ChooseFocus(const FBrainInputs& Inputs);

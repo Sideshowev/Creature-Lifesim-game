@@ -488,6 +488,47 @@ SIM_TEST(Brain_ReliefTeachesOnlyItsOwnDrive)
 	SIM_CHECK(Brain.GetAttentionLink(EDrive::Hunger, EObjectKind::Toy) == 0.0);
 }
 
+SIM_TEST(Brain_GettingOverAFrightTeachesOnlyAboutWhatFrightenedIt)
+{
+	// Afraid, with fruit in front of it. Running ends the fear. Unless the
+	// fruit is what frightened it, that is no reason to run from fruit once
+	// it is calm again.
+	for (const bool bFruitFrightens : {false, true})
+	{
+		FBrain Brain;
+		FSimRandom Random(24);
+		FBrainInputs Inputs;
+		Inputs.Nearness[K(EObjectKind::Fruit)] = 0.8;
+		Inputs.Drives[D(EDrive::Fear)] = 0.8;
+		Inputs.bFrightening[K(EObjectKind::Hazard)] = true;
+		Inputs.bFrightening[K(EObjectKind::Fruit)] = bFruitFrightens;
+
+		double Reward = 0.0;
+		int Made = 0;
+		while (Made < 800)
+		{
+			Reward *= FadePerStep;
+			Inputs.Reward = Reward;
+			const FBrainOutput& Output = Brain.Step(Inputs, Random);
+			Inputs.DriveRelief[D(EDrive::Fear)] = 0.0;
+			if (!Output.bNewDecision)
+			{
+				continue;
+			}
+			++Made;
+			if (Output.Action == EAction::Run)
+			{
+				Reward = Reward + 0.2 > 1.0 ? 1.0 : Reward + 0.2;
+				Inputs.DriveRelief[D(EDrive::Fear)] = 0.2;
+			}
+		}
+		// Either way it learns to run when it is afraid.
+		SIM_CHECK(Brain.GetLink(Di(EDrive::Fear), Ki(EObjectKind::Fruit), EAction::Run) > 0.4);
+		const double Calm = Brain.GetLink(SimBrain::NoDrive, Ki(EObjectKind::Fruit), EAction::Run);
+		SIM_CHECK(bFruitFrightens ? Calm > 0.4 : Calm == 0.0);
+	}
+}
+
 SIM_TEST(Brain_ARandomTryIsKeptUpForAMoment)
 {
 	// With nothing pulling it any way, its random tries come in runs: the same

@@ -259,12 +259,18 @@ void FBrain::AddAttentionInstinct(EDrive Drive, EObjectKind Kind, double Strengt
 	AttentionSlow[Link] = Clamp(AttentionSlow[Link] + Strength, -1.0, 1.0);
 }
 
-void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief)
+void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief,
+	const std::array<bool, SimTypes::ObjectKindCount>& bFrightening)
 {
-	double ReliefTotal = 0.0;
+	// Fear and pain fall when a creature gets away from what frightened it.
+	const double FrightRelief = Relief[Idx(static_cast<int>(EDrive::Fear))] + Relief[Idx(static_cast<int>(EDrive::Pain))];
+	double OtherRelief = 0.0;
 	for (int Drive = 0; Drive < DriveCount; ++Drive)
 	{
-		ReliefTotal += Relief[Idx(Drive)];
+		if (Drive != static_cast<int>(EDrive::Fear) && Drive != static_cast<int>(EDrive::Pain))
+		{
+			OtherRelief += Relief[Idx(Drive)];
+		}
 	}
 
 	for (int Cell = 0; Cell < UsedLimit; ++Cell)
@@ -276,7 +282,12 @@ void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>
 		}
 
 		// Relief from a drive teaches the cells that drive is part of. A cell
-		// for the focus alone learns from any relief.
+		// for the focus alone, "whenever I look at this, whatever I feel",
+		// learns from any relief but one: relief from fear or pain teaches it
+		// only if the thing is what frightened the creature. When it taught
+		// every such cell, a creature that ran from a hazard while it was
+		// still looking at fruit learned to run from fruit for good. One stood
+		// in a corner bored for two hours, running from the fruit beside it.
 		//
 		// Reward and punishment from outside (a scratch, a slap, praise, a
 		// hurt, an act that fails) teach what to do with the thing attended
@@ -287,8 +298,11 @@ void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>
 		// that happened to land while a creature wandered taught it to
 		// wander whenever it was hungry, and it starved beside its food.
 		const int CellDrive = Cells[Idx(Cell)].Key / (KindCount + 1) - 1;
-		const bool bFeelingAlone = CellDrive >= 0 && Cells[Idx(Cell)].Key % (KindCount + 1) == 0;
-		const double Amount = Genes.LearnRate * ((bFeelingAlone ? 0.0 : Signal) + (CellDrive >= 0 ? Relief[Idx(CellDrive)] : ReliefTotal));
+		const int CellKind = Cells[Idx(Cell)].Key % (KindCount + 1) - 1;
+		const bool bFeelingAlone = CellDrive >= 0 && CellKind < 0;
+		const double ReliefHere = CellDrive >= 0 ? Relief[Idx(CellDrive)]
+			: OtherRelief + (CellKind >= 0 && bFrightening[Idx(CellKind)] ? FrightRelief : 0.0);
+		const double Amount = Genes.LearnRate * ((bFeelingAlone ? 0.0 : Signal) + ReliefHere);
 		if (Amount == 0.0)
 		{
 			continue;
@@ -707,7 +721,7 @@ const FBrainOutput& FBrain::Step(const FBrainInputs& Inputs, FSimRandom& Random)
 	LastPunishment = Punishment;
 	if (Signal != 0.0 || ReliefTotal > 0.0)
 	{
-		Learn(Signal, Relief);
+		Learn(Signal, Relief, Inputs.bFrightening);
 	}
 
 	FadeMarks();
