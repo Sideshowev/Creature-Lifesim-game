@@ -356,6 +356,8 @@ struct FWorldRules
 	double SmellNearness = 0.3;      // Nearness of a thing that is only smelled = this x the smell.
 
 	// How long one act takes before the creature can act again.
+	double PlayNeedsBoredom = 0.02;  // With less boredom than this, playing with a toy is no fun.
+	double IdlePlayShare = 0.2;      // Such play is this share of the disappointment of an act that fails.
 	double BiteSeconds = 2.0;
 	double PushSeconds = 1.5;
 	double HitSeconds = 1.5;

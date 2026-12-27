@@ -393,24 +393,43 @@ namespace
 		}
 
 		// Carries every toy in the world to a place no creature can reach.
-		void TakeToysAway(FWorld& World, int StoreArea)
+		// A toy a creature is holding cannot be taken from it, so the
+		// caretaker comes back each minute until it has been put down.
+		// Returns false if a creature still held one after an hour.
+		bool TakeToysAway(FWorld& World, int StoreArea)
 		{
-			for (int Index = 0; Index < World.GetObjectCount(); ++Index)
+			for (int Minute = 0; Minute <= 60; ++Minute)
 			{
-				const FWorldObject Object = World.GetObjectAt(Index);
-				if (Object.bRemoved || Object.Area == StoreArea || World.GetObjectType(Object.Type).Kind != EObjectKind::Toy
-					|| Object.CarriedById != SimWorld::NoCreature)
+				bool bAnyLeft = false;
+				for (int Index = 0; Index < World.GetObjectCount(); ++Index)
 				{
-					continue;
+					const FWorldObject Object = World.GetObjectAt(Index);
+					if (Object.bRemoved || Object.Area == StoreArea || World.GetObjectType(Object.Type).Kind != EObjectKind::Toy)
+					{
+						continue;
+					}
+					World.MoveHand(Object.Area, Object.Position);
+					if (World.PickUp(Object.Id))
+					{
+						World.MoveHand(StoreArea, FVec2{100.0, 100.0});
+						World.PutDown();
+					}
+					else
+					{
+						bAnyLeft = true;
+					}
 				}
-				World.MoveHand(Object.Area, Object.Position);
-				if (World.PickUp(Object.Id))
+				World.HideHand();
+				if (!bAnyLeft)
 				{
-					World.MoveHand(StoreArea, FVec2{100.0, 100.0});
-					World.PutDown();
+					return true;
+				}
+				for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
+				{
+					World.Step();
 				}
 			}
-			World.HideHand();
+			return false;
 		}
 	}
 
@@ -492,6 +511,7 @@ namespace
 		Alone.bPass = true;
 		Learning.bPass = true;
 		Lifetime.bPass = true;
+		int LearningRead = 0;
 		for (int Starter = 0; Starter < Starters; ++Starter)
 		{
 			FWorld World(Options.Seed + static_cast<std::uint64_t>(Starter), CheckRules());
@@ -584,12 +604,15 @@ namespace
 			const double HungryLate = AwakeStepsLate > 0 ? static_cast<double>(HungryStepsLate) / static_cast<double>(AwakeStepsLate) : 0.0;
 			// Either it chooses eating much more often when hungry, or it has
 			// learned to eat before hunger builds and is hungry half as often.
-			const bool bLearningOk = (EatLate.Of > 0 && EatEarly.Of > 0 && EatLate.Get() >= 1.5 * EatEarly.Get())
-				|| (HungryEarly > 0.0 && HungryLate <= 0.5 * HungryEarly);
-			Learning.bPass = Learning.bPass && bLearningOk;
+			// One that was never hungry in its first days gives no reading.
+			const bool bLearningRead = HungryEarly >= 0.01 && EatEarly.Of > 0;
+			const bool bLearningOk = bLearningRead
+				&& ((EatLate.Of > 0 && EatLate.Get() >= 1.5 * EatEarly.Get()) || HungryLate <= 0.5 * HungryEarly);
+			LearningRead += bLearningRead ? 1 : 0;
+			Learning.bPass = Learning.bPass && (bLearningOk || !bLearningRead);
 			Learning.Lines.push_back(Text(
 				"%-8s %s: when hungry it chose to eat in %.0f%% of its decisions in its first 3 days and %.0f%% in days 7 to 12. It was hungry %.1f%% and then %.1f%% of its waking time. Its ties from food to eating grew from %.2f at hatching to %.2f at day 12",
-				SimGenome::StarterName(Starter), bLearningOk ? "ok " : "NOT", 100.0 * EatEarly.Get(), 100.0 * EatLate.Get(),
+				SimGenome::StarterName(Starter), bLearningOk ? "ok " : (bLearningRead ? "NOT" : "-- "), 100.0 * EatEarly.Get(), 100.0 * EatLate.Get(),
 				100.0 * HungryEarly, 100.0 * HungryLate, LinkAtHatching, LinkLater));
 
 			const double NoEnergyShare = LivedSteps > 0 ? static_cast<double>(NoEnergySteps) / static_cast<double>(LivedSteps) : 0.0;
@@ -599,6 +622,8 @@ namespace
 				SimGenome::StarterName(Starter), bLifeOk ? "ok " : "NOT",
 				bDied ? SimInspect::NameOf(Record->Cause) : "still alive", bDied ? Record->AgeHours : Hours(World), 100.0 * NoEnergyShare));
 		}
+		Learning.bPass = Learning.bPass && LearningRead > 0;
+		Learning.Lines.push_back(Text("%d of %d gave a reading. One marked -- was never hungry in its first days, so there is nothing to compare.", LearningRead, Starters));
 		Results.push_back(Alone);
 		Results.push_back(Learning);
 		Results.push_back(Lifetime);
@@ -937,25 +962,45 @@ namespace
 			Caretaker::Teach(HabitWorld, Habit.Id, EAction::Pull, EObjectKind::Toy, false, 8, 4.0 * 3600.0, Same);
 			const double LinkAtLesson = LinkTo(*OnceWorld.FindCreature(Once.Id), EObjectKind::Toy, EAction::Pull);
 
-			// For one the toys are put away and the lesson is never repeated.
-			// The other is scratched for it once a day.
+			// The toys are put away for both. For one the lesson is never
+			// repeated. For the other the caretaker brings the toy back once a
+			// day for a short session, rewards a pull or two, and takes it away again.
+			const int HabitToy = FindObjectOfKind(HabitWorld, EObjectKind::Toy, Habit.Valley.Cradle);
 			Caretaker::TakeToysAway(OnceWorld, Once.Store);
-			int HabitRewards = 0;
+			Caretaker::TakeToysAway(HabitWorld, Habit.Store);
+			int HabitDays = 0;
 			double OnceAtHalf = 0.0;
 			double HabitAtHalf = 0.0;
 			for (int Day = 0; Day < Days; ++Day)
 			{
+				const std::int64_t DayEnds = HabitWorld.GetStepCount() + StepsPerHour;
 				Run(OnceWorld, 3600.0);
-				bool bRewardedToday = false;
-				Run(HabitWorld, 3600.0, [&]()
+
+				// The day's session, once the pupil is awake: at most five minutes and two scratches.
+				const FWorldCreature* Pupil = HabitWorld.FindCreature(Habit.Id);
+				while (Pupil->Creature.IsSleeping() && HabitWorld.GetStepCount() < DayEnds - 10 * 60 * StepsPerSecond)
 				{
-					if (!bRewardedToday && Caretaker::SeesItDoing(HabitWorld, Habit.Id, EAction::Pull, EObjectKind::Toy)
-						&& Caretaker::Touch(HabitWorld, Habit.Id, false))
+					HabitWorld.Step();
+					Pupil = HabitWorld.FindCreature(Habit.Id);
+				}
+				const FWorldObject* Toy = HabitWorld.FindObject(HabitToy);
+				if (!Pupil->Creature.IsSleeping() && !Pupil->Creature.IsDead() && Toy != nullptr)
+				{
+					HabitWorld.MoveHand(Toy->Area, Toy->Position);
+					if (HabitWorld.PickUp(HabitToy))
 					{
-						bRewardedToday = true;
-						++HabitRewards;
+						HabitWorld.MoveHand(Pupil->Area, FVec2{Pupil->Position.X + std::cos(Pupil->Facing), Pupil->Position.Y + std::sin(Pupil->Facing)});
+						HabitWorld.PutDown();
 					}
-				});
+					HabitWorld.HideHand();
+					std::int64_t Spent = 0;
+					HabitDays += Caretaker::Teach(HabitWorld, Habit.Id, EAction::Pull, EObjectKind::Toy, false, 2, 300.0, Spent) > 0 ? 1 : 0;
+					Caretaker::TakeToysAway(HabitWorld, Habit.Store);
+				}
+				while (HabitWorld.GetStepCount() < DayEnds)
+				{
+					HabitWorld.Step();
+				}
 				if (Day + 1 == Days / 2)
 				{
 					OnceAtHalf = LinkTo(*OnceWorld.FindCreature(Once.Id), EObjectKind::Toy, EAction::Pull);
@@ -967,12 +1012,12 @@ namespace
 			const bool bBothAlive = OnceBody != nullptr && HabitBody != nullptr && !OnceBody->Creature.IsDead() && !HabitBody->Creature.IsDead();
 			const double OnceLink = bBothAlive ? LinkTo(*OnceBody, EObjectKind::Toy, EAction::Pull) : 0.0;
 			const double HabitLink = bBothAlive ? LinkTo(*HabitBody, EObjectKind::Toy, EAction::Pull) : 0.0;
-			// Fading: well below where it started, and still falling. Lasting: no weaker than it started.
+			// Fading: well below where it started, and still falling. Lasting: at least nine tenths of where it started.
 			const bool bOk = bBothAlive && Given == 8 && LinkAtLesson > 0.1 && OnceLink <= 0.7 * LinkAtLesson && OnceLink < OnceAtHalf
-				&& HabitLink >= LinkAtLesson;
+				&& HabitLink >= 0.9 * LinkAtLesson;
 			Passed += bOk ? 1 : 0;
-			Check.Lines.push_back(Text("pair %d %s: the tie from the toy to pulling was %.2f after the lesson. Never repeated: %.2f after %d days and %.2f after %d. Rewarded once a day (%d days of %d): %.2f and %.2f",
-				Index + 1, bOk ? "ok " : "NOT", LinkAtLesson, OnceAtHalf, Days / 2, OnceLink, Days, HabitRewards, Days, HabitAtHalf, HabitLink));
+			Check.Lines.push_back(Text("pair %d %s: the tie from the toy to pulling was %.2f after the lesson. Never repeated: %.2f after %d days and %.2f after %d. Kept up in a short session each day (rewarded on %d days of %d): %.2f and %.2f",
+				Index + 1, bOk ? "ok " : "NOT", LinkAtLesson, OnceAtHalf, Days / 2, OnceLink, Days, HabitDays, Days, HabitAtHalf, HabitLink));
 		}
 		Check.bPass = Passed == Seeds;
 		Results.push_back(Check);

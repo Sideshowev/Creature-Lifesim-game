@@ -301,6 +301,34 @@ SIM_TEST(World_ABoredCreaturePlaysWithAToy)
 	SIM_CHECK(Gap(World.FindObject(ToyId)->Position, FVec2{3.0, 0.0}) > 0.3);
 }
 
+SIM_TEST(World_PlayWithNoBoredomToChaseOffWearsThin)
+{
+	// Born believing that pushing toys is always good, whatever it feels.
+	// Kept free of boredom, each push is a very small disappointment and the
+	// belief wears off. Kept bored, each push is fun and the belief holds.
+	double LinkAfter[2] = {0.0, 0.0};
+	for (int Pass = 0; Pass < 2; ++Pass)
+	{
+		const bool bBored = Pass == 1;
+		FWorld World(10);
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		World.AddObject(Types.Toy, Room, FVec2{1.0, 0.0});
+		const int Id = World.AddCreature(CreatureThatWill(SimBrain::NoDrive, EObjectKind::Toy, EAction::Push, 2), Room, FVec2{0.0, 0.0});
+		World.FindCreature(Id)->Facing = 0.0;
+		for (int Second = 0; Second < 10 * 60; ++Second)
+		{
+			ChemistryOf(World, Id).Set(EChemical::Boredom, bBored ? 0.15 : 0.0);
+			Run(World, StepsPerSecond);
+		}
+		LinkAfter[Pass] = World.FindCreature(Id)->Creature.GetBrain().GetLink(SimBrain::NoDrive, static_cast<int>(EObjectKind::Toy), EAction::Push);
+	}
+	SIM_CHECK(LinkAfter[0] < 0.4);    // From 0.75.
+	SIM_CHECK(LinkAfter[1] > 0.7);
+	// A fifth of the disappointment of an act that fails outright.
+	SIM_CHECK(FWorldRules().IdlePlayShare == 0.2);
+}
+
 SIM_TEST(World_ATiredCreatureWalksToTheBedAndSleepsOnIt)
 {
 	FWorld World(10);

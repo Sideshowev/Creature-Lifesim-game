@@ -2171,6 +2171,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 		if (Type.PlayValue > 0.0)
 		{
 			// Play lowers boredom, and the toy moves a little.
+			const double BoredBefore = Chemistry.Get(EChemical::Boredom);
 			Chemistry.Add(EChemical::Boredom, -Body.Creature.GetGenes().Reactions.PlayBoredomRelief * Type.PlayValue);
 			if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand)
 			{
@@ -2182,6 +2183,14 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 				Object.MovedAtStep = StepCount;
 			}
 			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+			// Play is only fun while there is boredom to chase off. With none
+			// it is a very small disappointment, a fifth of an act that fails
+			// outright. Without this, play cost nothing and a toy could take
+			// over a creature's whole day.
+			if (BoredBefore < Rules.PlayNeedsBoredom)
+			{
+				Chemistry.Add(EChemical::Punishment, Body.Creature.GetGenes().Reactions.FutileActPunishment * Rules.IdlePlayShare);
+			}
 		}
 		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0)
 		{
