@@ -44,13 +44,6 @@ Not checked anywhere: the Windows compiler, the Unreal build,
 - Pointing needs no button, because pressing on a toy picks it up, and a
   caretaker needs to point at toys to teach their names.
 
-## Found on the way
-
-The repo holds only the project's `Source` folder. There is no
-`CreaturesLifeSimGame.uproject` and no `Config` folder in it, so a machine that
-copies the repo cannot build the Unreal project. The rules in `AGENTS.md` point
-at a project file on one PC.
-
 ## Question
 
-Can the project file and the `Config` folder go into the repo too?
+None.
