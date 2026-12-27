@@ -658,25 +658,31 @@ namespace
 		FCheckResult Check;
 		Check.Name = "Punishment";
 		Check.PassesWhen = "An action slapped a handful of times becomes less likely, and a creature slapped heavily comes to avoid the hand.";
-		const int Seeds = Options.bFull ? 8 : 4;
+		Check.Lines.push_back("A pair marked -- gave no reading: its untouched twin did not do the thing either.");
+		const int Seeds = Options.bFull ? 12 : 6;
 
 		// Part one: pushing the toy, which it is born liking, slapped six times.
+		// A pair whose unslapped twin hardly pushes the toy either says nothing and is left out.
 		int Passed = 0;
+		int Read = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
 			const FTwinShares Twins = RunTouchTwins(Options.Seed + 200 + static_cast<std::uint64_t>(Index), EAction::Push, true, 6);
+			const bool bReading = Twins.Given >= 1 && Twins.Control >= 0.02;
 			// It may well stop before the sixth slap. That is the lesson working.
-			const bool bOk = Twins.Given >= 1 && Twins.Control >= 0.01 && Twins.Taught <= 0.5 * Twins.Control;
+			const bool bOk = bReading && Twins.Taught <= 0.5 * Twins.Control;
+			Read += bReading ? 1 : 0;
 			Passed += bOk ? 1 : 0;
 			Check.Lines.push_back(Text("pair %d %s: slapped %d times for pushing the toy. In the next 30 minutes it pushes the toy in %.1f%% of its decisions, its unslapped twin in %.1f%%",
-				Index + 1, bOk ? "ok " : "NOT", Twins.Given, 100.0 * Twins.Taught, 100.0 * Twins.Control));
+				Index + 1, bOk ? "ok " : (bReading ? "NOT" : "-- "), Twins.Given, 100.0 * Twins.Taught, 100.0 * Twins.Control));
 		}
-		const bool bActionOk = Passed >= Seeds - 1;
-		Check.Lines.push_back(Text("%d of %d pairs passed. The check allows one miss.", Passed, Seeds));
+		const bool bActionOk = Read >= Seeds / 2 && Passed >= Read - 1;
+		Check.Lines.push_back(Text("%d of the %d pairs that gave a reading passed. The check allows one miss.", Passed, Read));
 
 		// Part two: the hand stays in one place. One twin is slapped whenever
 		// it comes within reach, twelve times in all. Then: who stays near the hand?
 		int Avoided = 0;
+		int AvoidRead = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
 			const std::uint64_t Seed = Options.Seed + 300 + static_cast<std::uint64_t>(Index);
@@ -700,23 +706,50 @@ namespace
 			}
 			Run(ControlWorld, static_cast<double>(Steps) / StepsPerSecond);
 
-			FShare NearSlapped;
-			FShare NearControl;
-			Run(SlappedWorld, 600.0, [&]()
+			// Half an hour with the hand still there. A creature knows where
+			// the hand is only while it can see it, so the measure is what it
+			// does when it notices the hand: go to it, or get away from it.
+			struct FSeen
 			{
-				NearSlapped.Add(Distance(SlappedWorld.FindCreature(Slapped.Id)->Position, HandAt) <= 2.0);
-			});
-			Run(ControlWorld, 600.0, [&]()
+				FShare Near;
+				std::int64_t Noticed = 0;
+				std::int64_t Came = 0;
+				std::int64_t Fled = 0;
+			};
+			const auto Watch = [&HandAt](FWorld& World, int Id)
 			{
-				NearControl.Add(Distance(ControlWorld.FindCreature(Control.Id)->Position, HandAt) <= 2.0);
-			});
-			const bool bOk = Slaps >= 6 && NearControl.Get() >= 0.05 && NearSlapped.Get() <= 0.5 * NearControl.Get();
+				FSeen Seen;
+				Run(World, 1800.0, [&]()
+				{
+					const FWorldCreature* Body = World.FindCreature(Id);
+					Seen.Near.Add(Distance(Body->Position, HandAt) <= 2.0);
+					if (Body->Creature.DecidedThisStep() && Body->Creature.GetFocusKind() == K(EObjectKind::Hand))
+					{
+						++Seen.Noticed;
+						Seen.Came += Body->Creature.GetAction() == EAction::Come ? 1 : 0;
+						Seen.Fled += Body->Creature.GetAction() == EAction::Run ? 1 : 0;
+					}
+				});
+				return Seen;
+			};
+			const FSeen Hit = Watch(SlappedWorld, Slapped.Id);
+			const FSeen Not = Watch(ControlWorld, Control.Id);
+			const auto Pct = [](std::int64_t Part, std::int64_t Whole)
+			{
+				return Whole > 0 ? 100.0 * static_cast<double>(Part) / static_cast<double>(Whole) : 0.0;
+			};
+			// A reading needs a twin that does go to the hand. Avoiding: it goes
+			// to the hand, and is near it, less than half as much as its twin.
+			const bool bReading = Slaps >= 3 && Not.Noticed >= 20 && Pct(Not.Came, Not.Noticed) >= 20.0 && Not.Near.Get() >= 0.05;
+			const bool bOk = bReading && Pct(Hit.Came, Hit.Noticed) <= 0.5 * Pct(Not.Came, Not.Noticed) && Hit.Near.Get() <= 0.5 * Not.Near.Get();
+			AvoidRead += bReading ? 1 : 0;
 			Avoided += bOk ? 1 : 0;
-			Check.Lines.push_back(Text("pair %d %s: slapped %d times at the hand. In the next 10 minutes it is within 2 metres of the hand %.0f%% of the time, its unslapped twin %.0f%%",
-				Index + 1, bOk ? "ok " : "NOT", Slaps, 100.0 * NearSlapped.Get(), 100.0 * NearControl.Get()));
+			Check.Lines.push_back(Text("pair %d %s: slapped %d times at the hand. In the next 30 minutes, when it notices the hand it goes to it %.0f%% of the time and gets away %.0f%%. Its unslapped twin: %.0f%% and %.0f%%. Within 2 metres of the hand: %.0f%% of the time, its twin %.0f%%",
+				Index + 1, bOk ? "ok " : (bReading ? "NOT" : "-- "), Slaps, Pct(Hit.Came, Hit.Noticed), Pct(Hit.Fled, Hit.Noticed), Pct(Not.Came, Not.Noticed),
+				Pct(Not.Fled, Not.Noticed), 100.0 * Hit.Near.Get(), 100.0 * Not.Near.Get()));
 		}
-		const bool bAvoidOk = Avoided >= Seeds - 1;
-		Check.Lines.push_back(Text("%d of %d pairs came to avoid the hand. The check allows one miss.", Avoided, Seeds));
+		const bool bAvoidOk = AvoidRead >= Seeds / 2 && Avoided >= AvoidRead - 1;
+		Check.Lines.push_back(Text("%d of the %d pairs that gave a reading came to avoid the hand. The check allows one miss.", Avoided, AvoidRead));
 		Check.bPass = bActionOk && bAvoidOk;
 		Results.push_back(Check);
 	}

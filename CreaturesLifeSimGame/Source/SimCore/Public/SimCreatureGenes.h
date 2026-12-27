@@ -51,6 +51,16 @@ struct FReactionGenes
 	// Being hit by another creature. It never lowers health.
 	double HitPain = 0.2;
 
+	// Wariness: what has hurt a creature becomes frightening to have near.
+	// It builds with each hurt, fades over days and is eased by kindness from
+	// the same thing. A little of it does nothing, so a slap now and then
+	// among scratches never makes a creature fear the hand. Heavy slapping does.
+	double WarinessPerPain = 0.7;          // Added for each unit of pain. A slap's pain is 0.15, so about a tenth a slap.
+	double WarinessTolerated = 0.3;        // Wariness up to this causes no fear.
+	double WarinessHalfLifeHours = 24.0;   // Left alone, it halves in this many hours of play.
+	double WarinessEasedPerScratch = 0.05; // A scratch from the hand wins a little trust back.
+	double WaryPull = 0.5;                 // A creature keeps an eye on what it dreads: extra pull on its attention at full dread.
+
 	// Acting on a thing that does nothing in return is a small disappointment:
 	// eating what cannot be eaten, pushing what does not move, pushing an empty machine.
 	// Without this a creature that learned to push a toy pushes everything.

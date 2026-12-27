@@ -61,6 +61,7 @@ struct FChemistryGenes
 	double FearHalfLifeSeconds = 15.0;
 	double FearPerPain = 0.5;                     // Fear added for each unit of new pain.
 	double FearNearHazardPerSecond = 0.2;         // At nearness 1.
+	double FearOfDreadedPerSecond = 1.0;          // How fast fear climbs at the sight of what has hurt it before. A start, not a slow worry.
 
 	// The urge to mate rises in adults that are healthy and well fed, and
 	// fades at the same speed in any other creature.
@@ -120,6 +121,10 @@ struct FBodyState
 
 	// 0 when no hazard is near, up to 1 when one is right beside the creature.
 	double HazardNearness = 0.0;
+
+	// How frightening the things around it are from what they did to it
+	// before, 0 to 1. Its fear does not fall below this while they are near.
+	double Dread = 0.0;
 };
 
 class FChemistry

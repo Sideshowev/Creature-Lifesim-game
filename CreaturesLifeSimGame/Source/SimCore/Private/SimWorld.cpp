@@ -1021,6 +1021,7 @@ bool FWorld::Scratch(int CreatureId)
 	const FReactionGenes& Reactions = Body->Creature.GetGenes().Reactions;
 	Body->Creature.GetChemistry().Add(EChemical::Reward, Reactions.ScratchReward);
 	Body->Creature.GetChemistry().Add(EChemical::Boredom, -Reactions.ScratchBoredomRelief);
+	Body->Creature.SoothedBy(EObjectKind::Hand);
 	Body->HandTouchedAtStep = StepCount;
 	Body->bLastTouchWasSlap = false;
 	++Body->TimesScratched;
@@ -1043,6 +1044,10 @@ bool FWorld::Slap(int CreatureId)
 	const FReactionGenes& Reactions = Body->Creature.GetGenes().Reactions;
 	Body->Creature.GetChemistry().Add(EChemical::Punishment, Reactions.SlapPunishment);
 	Body->Creature.GetChemistry().Add(EChemical::Pain, Reactions.SlapPain);
+	// Only the hand is remembered this way for now. A creature hit by another
+	// would come to dread every creature, since it cannot tell them apart,
+	// and a hazard is frightening to it from birth.
+	Body->Creature.HurtBy(EObjectKind::Hand, Reactions.SlapPain);
 	Hurt(*Body, EObjectKind::Hand);
 	Body->HandTouchedAtStep = StepCount;
 	Body->bLastTouchWasSlap = true;
@@ -2279,14 +2284,28 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	{
 		// It runs from the thing it attends to. But a hazard it can feel close
 		// by is what it runs from, whatever it is looking at.
+		//
+		// Running turns its back on the thing, so it can no longer see it. It
+		// keeps going from where the thing was for a few seconds more. Without
+		// this a frightened creature took one step, lost sight of what scared
+		// it and stood still beside it.
 		const FSensedKind& Hazard = Body.Sensed[Idx(static_cast<int>(EObjectKind::Hazard))];
+		const bool bStillFleeing = StepCount < Body.FleeUntilStep;
 		if (Body.Danger > 0.0 && Hazard.Nearness > 0.0 && !Hazard.bSmellOnly)
 		{
-			WalkAwayFrom(Body, Hazard.Position);
+			Body.FleeFrom = Hazard.Position;
+			Body.FleeKind = static_cast<int>(EObjectKind::Hazard);
+			Body.FleeUntilStep = StepCount + StepsFor(Rules.FleeSeconds);
 		}
-		else if (bThing)
+		else if (bThing && (!bStillFleeing || Focus == Body.FleeKind))
 		{
-			WalkAwayFrom(Body, Target.Position);
+			Body.FleeFrom = Target.Position;
+			Body.FleeKind = Focus;
+			Body.FleeUntilStep = StepCount + StepsFor(Rules.FleeSeconds);
+		}
+		if (StepCount < Body.FleeUntilStep)
+		{
+			WalkAwayFrom(Body, Body.FleeFrom);
 		}
 		break;
 	}

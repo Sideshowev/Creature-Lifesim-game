@@ -431,3 +431,150 @@ SIM_TEST(Hand_CannotReachThroughAWall)
 	World.MoveHand(West, FVec2{9.8, 0.0});
 	SIM_CHECK(World.Scratch(Id));
 }
+
+SIM_TEST(Hand_AFewSlapsAreShruggedOffButHeavySlappingMakesItDreadTheHand)
+{
+	// Wariness is the creature's own, so this needs no world.
+	FCreature Creature(FCreatureGenes(), 5, 1);
+	FCreatureSenses HandNear;
+	HandNear.Nearness[static_cast<std::size_t>(EObjectKind::Hand)] = 1.0;
+	const double SlapPain = Creature.GetGenes().Reactions.SlapPain;
+
+	// Three slaps: wary, but not enough to fear the hand.
+	for (int Slap = 0; Slap < 3; ++Slap)
+	{
+		Creature.HurtBy(EObjectKind::Hand, SlapPain);
+	}
+	SIM_CHECK(Creature.GetWariness(EObjectKind::Hand) > 0.25);
+	SIM_CHECK(Creature.GetWariness(EObjectKind::Hand) <= Creature.GetGenes().Reactions.WarinessTolerated + 0.02);
+	for (int Step = 0; Step < 10 * StepsPerSecond; ++Step)
+	{
+		Creature.Step(HandNear);
+	}
+	SIM_CHECK(Creature.GetDread() < 0.05);
+	SIM_CHECK(Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.05);
+
+	// Ten slaps in all: the sight of the hand now frightens it.
+	for (int Slap = 0; Slap < 7; ++Slap)
+	{
+		Creature.HurtBy(EObjectKind::Hand, SlapPain);
+	}
+	SIM_CHECK(Creature.GetWariness(EObjectKind::Hand) > 0.95);
+	for (int Step = 0; Step < 10 * StepsPerSecond; ++Step)
+	{
+		Creature.Step(HandNear);
+	}
+	SIM_CHECK(Creature.GetDread() > 0.9);
+	SIM_CHECK(Creature.GetChemistry().GetDrive(EDrive::Fear) > 0.9);
+	// It is the hand it dreads, and nothing else.
+	SIM_CHECK(Creature.GetWariness(EObjectKind::Toy) == 0.0);
+
+	// Farther off the dread is less, and with the hand gone the fear fades.
+	FCreatureSenses HandFar;
+	HandFar.Nearness[static_cast<std::size_t>(EObjectKind::Hand)] = 0.4;
+	for (int Step = 0; Step < 120 * StepsPerSecond; ++Step)
+	{
+		Creature.Step(HandFar);
+	}
+	SIM_CHECK(std::fabs(Creature.GetChemistry().GetDrive(EDrive::Fear) - Creature.GetDread()) < 0.02);
+	SIM_CHECK(Creature.GetDread() > 0.3 && Creature.GetDread() < 0.45);
+	for (int Step = 0; Step < 120 * StepsPerSecond; ++Step)
+	{
+		Creature.Step(FCreatureSenses());
+	}
+	SIM_CHECK(Creature.GetDread() == 0.0);
+	SIM_CHECK(Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.05);
+	SIM_CHECK(Creature.GetWariness(EObjectKind::Hand) > 0.95);   // The wariness itself is still there.
+}
+
+SIM_TEST(Hand_WarinessFadesOverDaysAndScratchesWinTrustBack)
+{
+	// Fading, with the half-life shortened so the test is quick.
+	FCreatureGenes Quick;
+	Quick.Reactions.WarinessHalfLifeHours = 0.01;   // 36 seconds.
+	FCreature Fading(Quick, 5, 1);
+	for (int Slap = 0; Slap < 10; ++Slap)
+	{
+		Fading.HurtBy(EObjectKind::Hand, Quick.Reactions.SlapPain);
+	}
+	const double Before = Fading.GetWariness(EObjectKind::Hand);
+	for (int Step = 0; Step < 36 * StepsPerSecond; ++Step)
+	{
+		Fading.Step(FCreatureSenses());
+	}
+	SIM_CHECK(std::fabs(Fading.GetWariness(EObjectKind::Hand) - 0.5 * Before) < 0.01);
+	// At the real pace a day, which is an hour of play, takes off about 3%.
+	const double KeepPerHour = std::pow(0.5, 1.0 / FCreatureGenes().Reactions.WarinessHalfLifeHours);
+	SIM_CHECK(KeepPerHour > 0.96 && KeepPerHour < 0.98);
+
+	// In the world: slapped ten times, then scratched twenty.
+	FWorld World(91);
+	const int Room = AddRoom(World);
+	const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+	World.MoveHand(Room, FVec2{1.0, 0.0});
+	for (int Slap = 0; Slap < 10; ++Slap)
+	{
+		World.FindCreature(Id)->Position = FVec2{0.0, 0.0};   // Held in place for the test.
+		SIM_CHECK(World.Slap(Id));
+		Run(World, 2.5);
+	}
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetWariness(EObjectKind::Hand) > 0.95);
+	for (int Scratch = 0; Scratch < 20; ++Scratch)
+	{
+		World.MoveHand(Room, FVec2{World.FindCreature(Id)->Position.X + 0.5, World.FindCreature(Id)->Position.Y});
+		SIM_CHECK(World.Scratch(Id));
+		Run(World, 2.5);
+	}
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetWariness(EObjectKind::Hand) < 0.05);
+	Run(World, 30.0);
+	SIM_CHECK(World.FindCreature(Id)->Creature.GetDread() == 0.0);
+}
+
+SIM_TEST(Hand_AHeavilySlappedCreatureGetsAwayFromTheHandWhenItSeesIt)
+{
+	// Two creatures born drawn to the hand, as every starter is. One has been slapped twelve times.
+	for (int Pass = 0; Pass < 2; ++Pass)
+	{
+		const bool bSlapped = Pass == 1;
+		FWorld World(92);
+		const int Room = AddRoom(World);
+		FCreatureGenes Genes = BornKnowing(EObjectKind::Hand, EAction::Come);
+		FInstinct Flee;
+		Flee.Drive = static_cast<int>(EDrive::Fear);
+		Flee.Kind = SimBrain::AnyKind;
+		Flee.Action = EAction::Run;
+		Flee.Strength = 0.5;
+		Genes.Instincts.Add(Flee);
+		const int Id = AddCreatureFacing(World, Genes, Room, FVec2{0.0, 0.0}, 0.0);
+		if (bSlapped)
+		{
+			// The wariness of twelve slaps, and nothing else of them: a real
+			// slap also punishes whatever the creature was doing, which other tests cover.
+			for (int Slap = 0; Slap < 12; ++Slap)
+			{
+				World.FindCreature(Id)->Creature.HurtBy(EObjectKind::Hand, Genes.Reactions.SlapPain);
+			}
+		}
+		// Show it the hand four metres off, in plain view.
+		Run(World, 5.0);
+		FWorldCreature* Body = World.FindCreature(Id);
+		Body->Position = FVec2{0.0, 0.0};
+		Body->Facing = 0.0;
+		SIM_CHECK(Body->Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.05);
+		World.MoveHand(Room, FVec2{4.0, 0.0});
+		Run(World, 6.0);
+		Body = World.FindCreature(Id);
+		const double Away = std::fabs(Body->Position.X - 4.0) + std::fabs(Body->Position.Y);
+		if (bSlapped)
+		{
+			SIM_CHECK(Away > 8.0);                                           // It ran, and kept running with its back to the hand.
+			// The fright also taught it something: going to the hand is less tempting than it was born.
+			SIM_CHECK(Body->Creature.GetBrain().GetLink(SimBrain::NoDrive, static_cast<int>(EObjectKind::Hand), EAction::Come) < 0.7);
+		}
+		else
+		{
+			SIM_CHECK(Away < 2.0);                                           // It came over.
+			SIM_CHECK(Body->Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.05);
+		}
+	}
+}

@@ -260,6 +260,10 @@ struct FWorldCreature
 	int EggFatherId = SimWorld::NoCreature;      // The father of the egg she carries.
 
 	// Working state.
+	FVec2 FleeFrom;                  // The place it is running from.
+	int FleeKind = -1;               // The kind of thing that was there.
+	std::int64_t FleeUntilStep = -1; // It keeps running from that place until then, even with its back to it.
+
 	double Danger = 0.0;             // 0 when no hazard is close, up to 1 when it touches one.
 	double TouchPainPerSecond = 0.0; // From the hazards it touches now.
 	double TouchHealthPerSecond = 0.0;
@@ -373,6 +377,8 @@ struct FWorldRules
 	double TurnPerSecond = 1.5;      // How fast it turns to look round for something it only smells.
 
 	// A body stays this long after death, then fades.
+	double FleeSeconds = 8.0;        // A creature running from a thing keeps going this long after it last saw it.
+
 	double BodyStaysSeconds = 300.0;
 
 	// Breeding.

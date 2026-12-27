@@ -164,6 +164,30 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	Body.bMotherResting = bCarryingEgg || RestSecondsLeft > 0.0;
 	Body.HazardNearness = Senses.bInWorld ? Senses.Danger : Senses.Nearness[static_cast<std::size_t>(EObjectKind::Hazard)];
 	Body.Darkness = Senses.bInWorld ? Senses.Darkness : 0.0;
+
+	// Wariness fades slowly. What is left of it above what a creature
+	// shrugs off, times how near the thing is, is how much it dreads it.
+	const FReactionGenes& Reactions = Genes.Reactions;
+	const double WarinessKeep = Reactions.WarinessHalfLifeHours > 0.0
+		? std::pow(0.5, FSimClock::StepSeconds / (Reactions.WarinessHalfLifeHours * 3600.0))
+		: 0.0;
+	const double Room = 1.0 - Reactions.WarinessTolerated;
+	std::array<double, SimTypes::ObjectKindCount> DreadOf{};
+	Dread = 0.0;
+	for (std::size_t Kind = 0; Kind < Wariness.size(); ++Kind)
+	{
+		if (Wariness[Kind] <= 0.0)
+		{
+			continue;
+		}
+		Wariness[Kind] *= WarinessKeep;
+		if (!bSleeping && Room > 0.0 && Wariness[Kind] > Reactions.WarinessTolerated)
+		{
+			DreadOf[Kind] = (Wariness[Kind] - Reactions.WarinessTolerated) / Room * Senses.Nearness[Kind];
+			Dread = DreadOf[Kind] > Dread ? DreadOf[Kind] : Dread;
+		}
+	}
+	Body.Dread = Dread;
 	Chemistry.Step(Body);
 
 	if (Chemistry.IsDead())
@@ -180,6 +204,10 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	}
 	Inputs.Nearness = Senses.Nearness;
 	Inputs.ExtraPull = Senses.ExtraPull;
+	for (std::size_t Kind = 0; Kind < DreadOf.size(); ++Kind)
+	{
+		Inputs.ExtraPull[Kind] += Reactions.WaryPull * DreadOf[Kind];
+	}
 	Inputs.AttentionNudge = Senses.AttentionNudge;
 	Inputs.ActionNudge = Senses.ActionNudge;
 
@@ -342,6 +370,39 @@ bool FCreature::LayEgg(FGenome& OutChild, ESex& OutSex)
 	CarrySecondsLeft = 0.0;
 	RestSecondsLeft = Genes.Breeding.RestAfterLayingSeconds;
 	return true;
+}
+
+void FCreature::HurtBy(EObjectKind Kind, double Pain)
+{
+	const std::size_t At = static_cast<std::size_t>(Kind);
+	if (At >= Wariness.size() || Pain <= 0.0 || Chemistry.IsDead())
+	{
+		return;
+	}
+	const double Raised = Wariness[At] + Genes.Reactions.WarinessPerPain * Pain;
+	Wariness[At] = Raised > 1.0 ? 1.0 : Raised;
+}
+
+void FCreature::SoothedBy(EObjectKind Kind)
+{
+	const std::size_t At = static_cast<std::size_t>(Kind);
+	if (At >= Wariness.size() || Chemistry.IsDead())
+	{
+		return;
+	}
+	const double Eased = Wariness[At] - Genes.Reactions.WarinessEasedPerScratch;
+	Wariness[At] = Eased < 0.0 ? 0.0 : Eased;
+}
+
+double FCreature::GetWariness(EObjectKind Kind) const
+{
+	const std::size_t At = static_cast<std::size_t>(Kind);
+	return At < Wariness.size() ? Wariness[At] : 0.0;
+}
+
+double FCreature::GetDread() const
+{
+	return Dread;
 }
 
 FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded, bool bOwnName)

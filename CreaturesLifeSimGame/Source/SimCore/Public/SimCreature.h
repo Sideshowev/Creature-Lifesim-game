@@ -120,6 +120,14 @@ public:
 	// is in: what it attends to, what it is doing, what it feels most. The
 	// word is tied a little to each, and a word it already knows nudges it.
 	// A dead or sleeping creature hears nothing.
+	// Wariness (see FReactionGenes). The world tells the creature what hurt
+	// it and what was kind to it. Kinds of thing, not single things: a
+	// creature cannot tell one hand, or one hazard, from another.
+	void HurtBy(EObjectKind Kind, double Pain);
+	void SoothedBy(EObjectKind Kind);
+	double GetWariness(EObjectKind Kind) const;
+	double GetDread() const;               // How frightening its surroundings were to it on the last step, 0 to 1.
+
 	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false);
 
 	// What it says when it chooses to speak. With a strong need: its name, if
@@ -159,6 +167,8 @@ private:
 	FWordMemory Words;
 	FWordRules WordRules;
 	std::array<double, SimTypes::ObjectKindCount> HeardKindPull{};
+	std::array<double, SimTypes::ObjectKindCount> Wariness{};
+	double Dread = 0.0;
 	std::array<double, SimTypes::ActionCount> HeardActionNudge{};
 	int StepsSinceWordFade = 0;
 

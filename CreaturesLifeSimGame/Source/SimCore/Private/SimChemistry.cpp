@@ -244,6 +244,13 @@ void FChemistry::Step(const FBodyState& Body)
 	{
 		Fear *= FearKeepPerStep;
 	}
+	// What has hurt it before holds its fear up while it is near.
+	const double Dread = Clamp01(Body.Dread);
+	if (Fear < Dread)
+	{
+		const double Raised = Fear + Genes.FearOfDreadedPerSecond * Dt;
+		Fear = Raised < Dread ? Raised : Dread;
+	}
 	Fear = Clamp01(Fear);
 
 	// The urge to mate rises in adults that are healthy and well fed. In any
