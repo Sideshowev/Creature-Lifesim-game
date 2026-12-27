@@ -1,0 +1,318 @@
+#include "SimTest.h"
+#include "SimBrain.h"
+
+namespace
+{
+	std::size_t K(EObjectKind Kind)
+	{
+		return static_cast<std::size_t>(Kind);
+	}
+
+	std::size_t D(EDrive Drive)
+	{
+		return static_cast<std::size_t>(Drive);
+	}
+
+	int Ki(EObjectKind Kind)
+	{
+		return static_cast<int>(Kind);
+	}
+
+	int Di(EDrive Drive)
+	{
+		return static_cast<int>(Drive);
+	}
+
+	// Reward and punishment fade with a two second half-life, as in the chemistry.
+	constexpr double FadePerStep = 0.9659363289248456;
+
+	// Runs the brain for a number of decisions and counts how often it chose Target.
+	// Each time it chooses Target it is given the reward and punishment named.
+	int CountAction(FBrain& Brain, FBrainInputs Inputs, FSimRandom& Random, int Decisions,
+		EAction Target, double RewardOnTarget = 0.0, double PunishOnTarget = 0.0)
+	{
+		int Count = 0;
+		int Made = 0;
+		while (Made < Decisions)
+		{
+			Inputs.Reward *= FadePerStep;
+			Inputs.Punishment *= FadePerStep;
+			const FBrainOutput& Output = Brain.Step(Inputs, Random);
+			if (!Output.bNewDecision)
+			{
+				continue;
+			}
+			++Made;
+			if (Output.Action == Target)
+			{
+				++Count;
+				Inputs.Reward += RewardOnTarget;
+				Inputs.Punishment += PunishOnTarget;
+				if (Inputs.Reward > 1.0)
+				{
+					Inputs.Reward = 1.0;
+				}
+				if (Inputs.Punishment > 1.0)
+				{
+					Inputs.Punishment = 1.0;
+				}
+			}
+		}
+		return Count;
+	}
+
+	void StepMany(FBrain& Brain, const FBrainInputs& Inputs, FSimRandom& Random, int Steps)
+	{
+		for (int Index = 0; Index < Steps; ++Index)
+		{
+			Brain.Step(Inputs, Random);
+		}
+	}
+}
+
+SIM_TEST(Brain_BlankBrainTriesManyActions)
+{
+	FBrain Brain;
+	FSimRandom Random(1);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.5;
+
+	bool bSeen[SimTypes::ActionCount] = {};
+	for (int Made = 0; Made < 500;)
+	{
+		const FBrainOutput& Output = Brain.Step(Inputs, Random);
+		if (Output.bNewDecision)
+		{
+			++Made;
+			bSeen[static_cast<int>(Output.Action)] = true;
+		}
+	}
+	int Distinct = 0;
+	for (bool bOne : bSeen)
+	{
+		Distinct += bOne ? 1 : 0;
+	}
+	SIM_CHECK(Distinct >= 10);
+}
+
+SIM_TEST(Brain_SameSeedSameChoices)
+{
+	FBrain A;
+	FBrain B;
+	SimBrain::AddStarterInstincts(A);
+	SimBrain::AddStarterInstincts(B);
+	FSimRandom RandomA(9, 2);
+	FSimRandom RandomB(9, 2);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.6;
+	Inputs.Nearness[K(EObjectKind::Hand)] = 0.4;
+	for (int Index = 0; Index < 4000; ++Index)
+	{
+		Inputs.Drives[D(EDrive::Hunger)] = (Index % 1000) / 1000.0;
+		Inputs.Reward = (Index % 300) == 0 ? 0.5 : Inputs.Reward * FadePerStep;
+		const FBrainOutput& OutA = A.Step(Inputs, RandomA);
+		const FBrainOutput& OutB = B.Step(Inputs, RandomB);
+		SIM_CHECK(OutA.Action == OutB.Action);
+		SIM_CHECK(OutA.FocusKind == OutB.FocusKind);
+	}
+	SIM_CHECK(A.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat)
+		== B.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat));
+}
+
+SIM_TEST(Brain_NothingSensedNoFocus)
+{
+	FBrain Brain;
+	FSimRandom Random(1);
+	const FBrainOutput& Output = Brain.Step(FBrainInputs(), Random);
+	SIM_CHECK(Output.bNewDecision);
+	SIM_CHECK(Output.FocusKind == SimBrain::NoFocus);
+}
+
+SIM_TEST(Brain_AttendsToTheNearest)
+{
+	FBrain Brain;
+	FSimRandom Random(1);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Food)] = 0.3;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.9;
+	SIM_CHECK(Brain.Step(Inputs, Random).FocusKind == Ki(EObjectKind::Toy));
+}
+
+SIM_TEST(Brain_AttentionHoldsThenMoves)
+{
+	FBrain Brain;
+	FSimRandom Random(1);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.9;
+	SIM_CHECK(Brain.Step(Inputs, Random).FocusKind == Ki(EObjectKind::Toy));
+
+	// Food is now a little nearer, but attention holds for a second.
+	Inputs.Nearness[K(EObjectKind::Food)] = 0.95;
+	StepMany(Brain, Inputs, Random, 5);
+	SIM_CHECK(Brain.GetOutput().FocusKind == Ki(EObjectKind::Toy));
+	StepMany(Brain, Inputs, Random, 20);
+	SIM_CHECK(Brain.GetOutput().FocusKind == Ki(EObjectKind::Food));
+
+	// Something that just hurt takes attention at once.
+	Inputs.Nearness[K(EObjectKind::Hazard)] = 0.5;
+	Inputs.ExtraPull[K(EObjectKind::Hazard)] = 2.0;
+	StepMany(Brain, Inputs, Random, 5);
+	SIM_CHECK(Brain.GetOutput().FocusKind == Ki(EObjectKind::Hazard));
+}
+
+SIM_TEST(Brain_HungerPullsAttentionToFood)
+{
+	FBrain Brain;
+	SimBrain::AddStarterInstincts(Brain);
+	FSimRandom Random(1);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.9;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.3;
+	SIM_CHECK(Brain.Step(Inputs, Random).FocusKind == Ki(EObjectKind::Toy));
+
+	FBrain Hungry;
+	SimBrain::AddStarterInstincts(Hungry);
+	Inputs.Drives[D(EDrive::Hunger)] = 0.9;
+	SIM_CHECK(Hungry.Step(Inputs, Random).FocusKind == Ki(EObjectKind::Fruit));
+}
+
+SIM_TEST(Brain_InstinctEatsWhenHungry)
+{
+	FSimRandom Random(3);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.8;
+
+	FBrain Full;
+	SimBrain::AddStarterInstincts(Full);
+	SIM_CHECK(CountAction(Full, Inputs, Random, 200, EAction::Eat) < 50);
+
+	FBrain Hungry;
+	SimBrain::AddStarterInstincts(Hungry);
+	Inputs.Drives[D(EDrive::Hunger)] = 0.8;
+	SIM_CHECK(CountAction(Hungry, Inputs, Random, 200, EAction::Eat) > 150);
+}
+
+SIM_TEST(Brain_InstinctKeepsAwayFromHazards)
+{
+	FBrain Brain;
+	SimBrain::AddStarterInstincts(Brain);
+	FSimRandom Random(4);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Hazard)] = 0.8;
+	SIM_CHECK(CountAction(Brain, Inputs, Random, 500, EAction::Come) < 10);
+}
+
+SIM_TEST(Brain_LearnsFromReward)
+{
+	// No instincts: a blank brain finds out that eating fruit when hungry is good.
+	FBrain Brain;
+	FSimRandom Random(5);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.8;
+	Inputs.Drives[D(EDrive::Hunger)] = 0.8;
+
+	CountAction(Brain, Inputs, Random, 800, EAction::Eat, 0.5);
+	Inputs.Reward = 0.0;
+	SIM_CHECK(CountAction(Brain, Inputs, Random, 200, EAction::Eat, 0.5) > 150);
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat) > 0.5);
+
+	// The rivals in the same situation stay low.
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Hit) < 0.3);
+	SIM_CHECK(Brain.GetAttentionLink(EDrive::Hunger, EObjectKind::Fruit) > 0.0);
+}
+
+SIM_TEST(Brain_PunishmentOverturnsAnInstinct)
+{
+	// Born drawn to the hand. Heavy slapping undoes it.
+	FBrain Brain;
+	SimBrain::AddStarterInstincts(Brain);
+	FSimRandom Random(6);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Hand)] = 0.8;
+
+	SIM_CHECK(Brain.GetLink(SimBrain::NoDrive, Ki(EObjectKind::Hand), EAction::Come) > 0.4);
+	CountAction(Brain, Inputs, Random, 400, EAction::Come, 0.0, 0.5);
+	Inputs.Punishment = 0.0;
+	SIM_CHECK(CountAction(Brain, Inputs, Random, 200, EAction::Come, 0.0, 0.5) < 10);
+	SIM_CHECK(Brain.GetLink(SimBrain::NoDrive, Ki(EObjectKind::Hand), EAction::Come) < 0.0);
+}
+
+SIM_TEST(Brain_SleepMakesLessonsLast)
+{
+	FBrainInputs Lesson;
+	Lesson.Nearness[K(EObjectKind::Fruit)] = 0.8;
+	Lesson.Drives[D(EDrive::Hunger)] = 0.8;
+
+	FBrain KeptAwake;
+	FBrain Slept;
+	FSimRandom RandomA(7);
+	FSimRandom RandomB(7);
+	CountAction(KeptAwake, Lesson, RandomA, 300, EAction::Eat, 0.5);
+	CountAction(Slept, Lesson, RandomB, 300, EAction::Eat, 0.5);
+
+	const int Hunger = Di(EDrive::Hunger);
+	const int Fruit = Ki(EObjectKind::Fruit);
+	const double Learned = Slept.GetLink(Hunger, Fruit, EAction::Eat);
+	SIM_CHECK(Learned > 0.5);
+
+	// Three hours with nothing happening. One creature sleeps the first half hour.
+	FBrainInputs Idle;
+	FBrainInputs Asleep;
+	Asleep.bSleeping = true;
+	const int HalfHour = 1800 * 20;
+	StepMany(KeptAwake, Idle, RandomA, 6 * HalfHour);
+	StepMany(Slept, Asleep, RandomB, HalfHour);
+	StepMany(Slept, Idle, RandomB, 5 * HalfHour);
+
+	const double AwakeLink = KeptAwake.GetLink(Hunger, Fruit, EAction::Eat);
+	const double SleptLink = Slept.GetLink(Hunger, Fruit, EAction::Eat);
+	SIM_CHECK(AwakeLink < Learned * 0.2);
+	SIM_CHECK(SleptLink > Learned * 0.6);
+}
+
+SIM_TEST(Brain_SleepingDoesNotDecide)
+{
+	FBrain Brain;
+	FSimRandom Random(8);
+	FBrainInputs Inputs;
+	Inputs.bSleeping = true;
+	for (int Index = 0; Index < 100; ++Index)
+	{
+		const FBrainOutput& Output = Brain.Step(Inputs, Random);
+		SIM_CHECK(Output.bNewDecision == false);
+		SIM_CHECK(Output.Action == EAction::Sleep);
+	}
+	// It decides at once on waking.
+	Inputs.bSleeping = false;
+	SIM_CHECK(Brain.Step(Inputs, Random).bNewDecision);
+}
+
+SIM_TEST(Brain_HasLimitedRoom)
+{
+	FBrainGenes Genes;
+	Genes.SituationCellCount = 4;
+	FBrain Brain(Genes);
+
+	FInstinct Instinct;
+	Instinct.Drive = Di(EDrive::Hunger);
+	Instinct.Kind = Ki(EObjectKind::Food);
+	Instinct.Action = EAction::Eat;
+	SIM_CHECK(Brain.AddInstinct(Instinct));
+
+	// Many different situations, far more than there are cells.
+	FSimRandom Random(10);
+	for (int Round = 0; Round < 5; ++Round)
+	{
+		for (int Kind = 0; Kind < SimTypes::ObjectKindCount; ++Kind)
+		{
+			FBrainInputs Inputs;
+			Inputs.Nearness[static_cast<std::size_t>(Kind)] = 0.9;
+			Inputs.Drives[D(EDrive::Boredom)] = 0.8;
+			StepMany(Brain, Inputs, Random, 30);
+		}
+	}
+	SIM_CHECK(Brain.GetUsedCellCount() <= 4);
+
+	// The cell that holds an instinct is never freed.
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Food), EAction::Eat) > 0.49);
+}
