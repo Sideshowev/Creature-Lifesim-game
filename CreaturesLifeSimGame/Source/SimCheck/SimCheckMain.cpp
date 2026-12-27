@@ -1,10 +1,11 @@
 // SimCheck: runs the simulation with nothing on screen, far faster than play,
 // and checks that creatures live and learn well (scope doc, Step 11).
 //
-// It runs the design's thirteen checks, and one more on requests. Where a check needs teaching, a test
-// caretaker stands in for the hand and follows a fixed routine. The same seed
-// gives the same run, so a change can be compared fairly. Every world run
-// writes out its world graphs and its event log.
+// It runs the design's thirteen checks, one more on requests and one on
+// gates. Where a check needs teaching, a test caretaker stands in for the
+// hand and follows a fixed routine. The same seed gives the same run, so a
+// change can be compared fairly. Every world run writes out its world graphs
+// and its event log.
 //
 // This is a tool for tuning. It is never part of the game: the player has no
 // way to speed time up.
@@ -14,7 +15,7 @@
 //   --full      Longer runs and more seeds. Takes a good while.
 //   --out       Where the graphs and logs go. Default: check-output
 //   --only      Run one check: alone, reward, punishment, word, request,
-//               forgetting, sleep, breeding, population, variety,
+//               forgetting, sleep, breeding, gate, population, variety,
 //               individuals or speed.
 //               "alone" also gives "learning alone" and "a lifetime".
 //   --seed      The starting chance. Default: 1
@@ -1442,6 +1443,81 @@ namespace
 		Results.push_back(Check);
 	}
 
+	// How long one adult takes to open the gate of a sealed hall with the
+	// caretaker's hand at it, in minutes, or -1 if it has not by then. The
+	// hand stands by the gate and points at it. A teaching caretaker also
+	// scratches the pupil each time it is seen pushing the gate.
+	double MinutesToOpenAGate(std::uint64_t Seed, int Pupil, bool bTeach, double MinutesAllowed, int& OutScratches)
+	{
+		FWorld World(Seed, CheckRules());
+		const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+		const SimWorldKit::FToolTypes Types = SimWorldKit::AddToolTypes(World);
+		const SimWorldKit::FHall Hall = SimWorldKit::AddHall(World, Valley, Types);
+		const FVec2 Gate = World.FindObject(Hall.GateId)->Position;
+		const int Id = World.AddCreature(MakeAdult(Pupil % 5, Pupil % 2 == 0 ? ESex::Female : ESex::Male, Seed, 1),
+			Valley.Terraces, FVec2{Gate.X, Gate.Y - 2.0});
+		OutScratches = 0;
+		const std::int64_t Allowed = static_cast<std::int64_t>(MinutesAllowed * 60.0 * StepsPerSecond);
+		std::int64_t NextTouch = 0;
+		World.MoveHand(Valley.Terraces, FVec2{Gate.X + 0.5, Gate.Y - 0.5});
+		World.PointAtObject(Hall.GateId);
+		for (std::int64_t Step = 0; Step < Allowed; ++Step)
+		{
+			World.Step();
+			if (!World.GetLink(Hall.Link).bShut)
+			{
+				return static_cast<double>(Step + 1) / (60.0 * StepsPerSecond);
+			}
+			if (bTeach && Step >= NextTouch && Caretaker::SeesItDoing(World, Id, EAction::Push, EObjectKind::Door) && World.Scratch(Id))
+			{
+				++OutScratches;
+				NextTouch = Step + 2 * StepsPerSecond;
+			}
+		}
+		return -1.0;
+	}
+
+	// ---- A gate ---------------------------------------------------------------
+	//
+	// Scope doc, Step 10: some of the deeper tools sit behind a door only a
+	// creature can work, so reaching them takes teaching. So teaching has to
+	// be able to do it, and be what does it.
+
+	void CheckGate(const FOptions& Options, std::vector<FCheckResult>& Results)
+	{
+		FCheckResult Check;
+		Check.Name = "A gate";
+		Check.PassesWhen = "A caretaker can teach an ordinary creature to open a gate, and a creature nobody teaches seldom does.";
+		const int Pupils = Options.bFull ? 40 : 12;
+		const double MinutesAllowed = 120.0;
+		int Opened[2] = {0, 0};
+		double Minutes[2] = {0.0, 0.0};
+		double Longest = 0.0;
+		int Scratches = 0;
+		for (int Pupil = 0; Pupil < Pupils; ++Pupil)
+		{
+			for (int Taught = 0; Taught < 2; ++Taught)
+			{
+				int Given = 0;
+				const double Took = MinutesToOpenAGate(Options.Seed * 1000 + static_cast<std::uint64_t>(Pupil), Pupil, Taught == 1, MinutesAllowed, Given);
+				if (Took >= 0.0)
+				{
+					++Opened[Taught];
+					Minutes[Taught] += Took;
+					Longest = Taught == 1 && Took > Longest ? Took : Longest;
+				}
+				Scratches += Given;
+			}
+		}
+		// Nearly every pupil learns it, and teaching is what does it.
+		Check.bPass = 10 * Opened[1] >= 9 * Pupils && 2 * Opened[0] <= Opened[1];
+		Check.Lines.push_back(Text("%s: with the hand at the gate, pointing, and a scratch for each push, %d of %d opened it within two hours, after %.1f minutes on average and %.1f at most, with %.1f scratches each",
+			Check.bPass ? "ok " : "NOT", Opened[1], Pupils, Opened[1] > 0 ? Minutes[1] / Opened[1] : 0.0, Longest, static_cast<double>(Scratches) / Pupils));
+		Check.Lines.push_back(Text("     with the hand there and pointing, but no scratch, %d of %d did, after %.1f minutes on average", Opened[0], Pupils,
+			Opened[0] > 0 ? Minutes[0] / Opened[0] : 0.0));
+		Results.push_back(Check);
+	}
+
 	void CheckPopulation(const FOptions& Options, std::vector<FCheckResult>& Results)
 	{
 		FCheckResult Check;
@@ -1849,6 +1925,7 @@ int main(int ArgCount, char** Args)
 		{"forgetting", CheckForgetting},
 		{"sleep", CheckSleep},
 		{"breeding", CheckBreeding},
+		{"gate", CheckGate},
 		{"population", CheckPopulation},
 		{"variety", CheckVariety},
 		{"individuals", CheckIndividuals},
