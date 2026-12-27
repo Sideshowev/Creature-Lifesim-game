@@ -823,6 +823,7 @@ namespace
 		Check.PassesWhen = "A word taught with clear repeats is said back, and afterwards pulls the creature's attention.";
 		const int Seeds = Options.bFull ? 6 : 3;
 		int Passed = 0;
+		int Read = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
 			const std::uint64_t Seed = Options.Seed + 400 + static_cast<std::uint64_t>(Index);
@@ -831,12 +832,15 @@ namespace
 			const FLessonRoom Room = BuildLessonRoom(World, Seed, false);
 			FRunWriter Writer(Options, Text("word-%d", Index + 1));
 
-			// Ten lessons spread over two days of play, which is two hours.
+			// A lesson every twelve minutes, until the pupil says the word
+			// back. The design's aim is about ten, spread over two days of
+			// play, which is two hours. The caretaker gives up after fourteen.
 			int Lessons = 0;
 			int Tries = 0;
+			int SaidBackAfter = 0;
 			std::int64_t VeryHungrySteps = 0;
 			std::int64_t LessonSteps = 0;
-			for (int Lesson = 0; Lesson < 10; ++Lesson)
+			for (int Lesson = 0; Lesson < 14 && SaidBackAfter == 0; ++Lesson)
 			{
 				const std::int64_t Until = World.GetStepCount() + 12 * 60 * StepsPerSecond;
 				// A lesson that finds it asleep or looking away is tried again a minute later.
@@ -851,6 +855,9 @@ namespace
 					}
 				}
 				Lessons += bTaught ? 1 : 0;
+				int SaidSoFar = 0;
+				KnowsWord(World, Room.Id, "bed", EObjectKind::Bed, nullptr, &SaidSoFar);
+				SaidBackAfter = SaidSoFar > 0 ? Lessons : 0;
 				while (World.GetStepCount() < Until)
 				{
 					World.Step();
@@ -942,17 +949,21 @@ namespace
 			// about to look at the bed anyway, the word turned it there in at
 			// least three of ten, and the word never worked the other way.
 			const int NotAnyway = Trials - Both - SilentOnly;
-			const bool bPulls = Trials >= 20 && NotAnyway >= 3 && 10 * WordOnly >= 3 * NotAnyway && SilentOnly <= WordOnly / 4;
-			const bool bOk = Lessons == 10 && bKnows && TimesSaid >= 1 && bPulls && bStillKnows;
+			// A pupil that was about to look at the bed nearly every time gives no reading.
+			const bool bReading = Trials >= 20 && NotAnyway >= 3;
+			const bool bPulls = bReading && 10 * WordOnly >= 3 * NotAnyway && SilentOnly <= WordOnly / 4;
+			const bool bOk = SaidBackAfter > 0 && bKnows && TimesSaid >= 1 && bPulls && bStillKnows;
+			Read += bReading ? 1 : 0;
 			Passed += bOk ? 1 : 0;
-			Check.Lines.push_back(Text("pupil %d      during the two hours of lessons it ate %d bites and was very hungry (0.8 or more) %.0f%% of the time",
+			Check.Lines.push_back(Text("pupil %d      during its lessons it ate %d bites and was very hungry (0.8 or more) %.0f%% of the time",
 				Index + 1, BitesInLessons, LessonSteps > 0 ? 100.0 * static_cast<double>(VeryHungrySteps) / static_cast<double>(LessonSteps) : 0.0));
-			Check.Lines.push_back(Text("pupil %d %s: %d lessons over two hours (%d tries). The word is tied to the bed at %.2f%s, and it has said it %d time(s). In %d trials from the same moment with and without the word: the word alone turned its eye to the bed in %d, it looked either way in %d, and only without the word in %d. After twenty more uses of the word the tie is %.2f%s",
-				Index + 1, bOk ? "ok " : "NOT", Lessons, Tries, Strength, bKnows ? "" : " (not firm)", TimesSaid, Trials, WordOnly, Both, SilentOnly,
+			Check.Lines.push_back(Text("pupil %d %s: %s after %d lessons, one every twelve minutes (%d tries). The word is tied to the bed at %.2f%s. In %d trials from the same moment with and without the word: the word alone turned its eye to the bed in %d, it looked either way in %d, and only without the word in %d. After twenty more uses of the word the tie is %.2f%s",
+				Index + 1, bOk ? "ok " : (bReading ? "NOT" : "-- "), SaidBackAfter > 0 ? "it said the word back" : "it had not said the word back",
+				Lessons, Tries, Strength, bKnows ? "" : " (not firm)", Trials, WordOnly, Both, SilentOnly,
 				StrengthAfterUse, bStillKnows ? "" : " (no longer known)"));
 		}
-		Check.bPass = Passed >= Seeds - 1;
-		Check.Lines.push_back(Text("%d of %d pupils passed. The check allows one miss.", Passed, Seeds));
+		Check.bPass = Read >= (Seeds + 1) / 2 && Passed >= Read - 1;
+		Check.Lines.push_back(Text("%d of the %d pupils that gave a reading passed. The check allows one miss. A pupil marked -- was about to look at the bed anyway in nearly every trial.", Passed, Read));
 		Results.push_back(Check);
 	}
 
