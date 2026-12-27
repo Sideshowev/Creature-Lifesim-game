@@ -1,7 +1,7 @@
 // SimCheck: runs the simulation with nothing on screen, far faster than play,
 // and checks that creatures live and learn well (scope doc, Step 11).
 //
-// It runs the design's thirteen checks. Where a check needs teaching, a test
+// It runs the design's thirteen checks, and one more on requests. Where a check needs teaching, a test
 // caretaker stands in for the hand and follows a fixed routine. The same seed
 // gives the same run, so a change can be compared fairly. Every world run
 // writes out its world graphs and its event log.
@@ -13,8 +13,9 @@
 //
 //   --full      Longer runs and more seeds. Takes a good while.
 //   --out       Where the graphs and logs go. Default: check-output
-//   --only      Run one check: alone, reward, punishment, word, forgetting,
-//               sleep, breeding, population, variety, individuals or speed.
+//   --only      Run one check: alone, reward, punishment, word, request,
+//               forgetting, sleep, breeding, population, variety,
+//               individuals or speed.
 //               "alone" also gives "learning alone" and "a lifetime".
 //   --seed      The starting chance. Default: 1
 //   --no-files  Write nothing to disk.
