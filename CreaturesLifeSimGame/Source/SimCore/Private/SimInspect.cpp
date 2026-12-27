@@ -36,6 +36,7 @@ bool SimInspect::ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Ou
 	Card.bCarryingEgg = Creature.IsCarryingEgg();
 	Card.bReadyToMate = Creature.IsReadyToMate();
 	Card.bInTrouble = Body->bInTrouble;
+	Card.bCatchingBreath = Body->BreathStepsLeft > 0;
 	Card.Area = Body->Area;
 	Card.Position = Body->Position;
 	Card.Action = Creature.GetAction();
@@ -63,6 +64,7 @@ bool SimInspect::ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Ou
 		}
 	}
 	Card.Heeding = Creature.GetHeeding();
+	Card.Weakness = Creature.GetWeakness();
 
 	Out = Card;
 	return true;

@@ -189,6 +189,7 @@ struct FUtterance
 	int WordCount = 0;
 	bool bBabble = false;                    // A creature with a need and no word for it.
 	bool bSaidBack = false;                  // A creature saying a word back, the first time it ties firmly.
+	bool bCall = false;                      // A weak creature calling out its hunger or its pain.
 	std::int64_t Step = 0;
 	int Heard = 0;                           // How many creatures heard it.
 };
@@ -251,6 +252,13 @@ struct FWorldCreature
 	// Trouble: long without energy, or low in health.
 	int SecondsWithoutEnergy = 0;
 	bool bInTrouble = false;
+
+	// Weakness (scope doc, Step 8). The game shows a creature that is
+	// catching its breath as stopped and panting.
+	int WalkedStepsSinceBreath = 0;                 // Steps it has walked since it last stopped for breath.
+	int BreathStepsLeft = 0;                        // Above zero while it stands and catches its breath.
+	int StepsSinceCall = 0;                         // Steps it has been weak since it last called out.
+	int TimesCalled = 0;
 	int TimesSpoken = 0;
 	std::int64_t CalledUntilStep = -1;              // It was called by name and knows where the hand is until then.
 	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
@@ -538,7 +546,9 @@ private:
 	void SpawnLater(int Type, int Area, FVec2 Position, int ParentId);
 	void LetGo(FWorldCreature& Body);
 	void UpdateHand();
-	void CreatureSpeaks(FWorldCreature& Body);
+	void CreatureSpeaks(FWorldCreature& Body, bool bCall = false);
+	void UpdateWeakness(FWorldCreature& Body);
+	bool CanWalk(FWorldCreature& Body);
 	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand);
 	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;

@@ -976,3 +976,81 @@ SIM_TEST(Words_ARewardAfterFollowingARequestMakesItReadierToFollow)
 	const double Readier = PushNudge(World, Id);
 	SIM_CHECK(Readier > Plain * (1.0 + 2.0 * Slapped) * 0.95 && Readier < Plain * 3.01);
 }
+
+SIM_TEST(Words_AWeakCreatureCallsOutItsHungerOrItsPain)
+{
+	// What one creature says over two minutes, with its health and its needs held where the test wants them.
+	struct FHeard
+	{
+		int Calls = 0;
+		int Babbles = 0;
+		int Spoken = 0;
+		int StepsSpeaking = 0;
+		std::string LastWord;
+		int OtherLearned = 0;
+	};
+	const auto Listen = [](double Health, double Hunger, double Pain, bool bKnowsTheWord)
+	{
+		FWorld World(93);
+		SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		const int Id = AddCreatureFacing(World, QuietGenes(), Room, FVec2{0.0, 0.0}, 0.0);
+		const int Other = AddCreatureFacing(World, QuietGenes(), Room, FVec2{2.0, 0.0}, 0.0, 2);
+		if (bKnowsTheWord)
+		{
+			HearMany(World.FindCreature(Id)->Creature.GetWords(), "hungry", 14, [](int Time) { return Feeling(EDrive::Hunger, Time); });
+		}
+		FHeard Heard;
+		std::int64_t LastStep = -1;
+		for (int Step = 0; Step < 120 * StepsPerSecond; ++Step)
+		{
+			FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+			Chemistry.Set(EChemical::Health, Health);
+			Chemistry.Set(EChemical::Hunger, Hunger);
+			Chemistry.Set(EChemical::Pain, Pain);
+			Chemistry.Set(EChemical::Tiredness, 0.0);
+			Chemistry.Set(EChemical::Boredom, 0.0);
+			World.Step();
+			Heard.StepsSpeaking += World.FindCreature(Id)->Creature.GetAction() == EAction::Speak ? 1 : 0;
+			for (int Index = 0; Index < World.GetUtteranceCount(); ++Index)
+			{
+				const FUtterance& Said = World.GetUtteranceAt(Index);
+				if (Said.SpeakerId == Id && Said.Step > LastStep)
+				{
+					LastStep = Said.Step;
+					Heard.Calls += Said.bCall ? 1 : 0;
+					Heard.Babbles += Said.bBabble ? 1 : 0;
+					Heard.LastWord = Str(Said.Words[static_cast<std::size_t>(Said.WordCount - 1)]);
+				}
+			}
+		}
+		Heard.Spoken = World.FindCreature(Id)->TimesSpoken;
+		Heard.OtherLearned = World.FindCreature(Other)->Creature.GetWords().GetWordCount();
+		return Heard;
+	};
+
+	// In good health it says nothing of its hunger unless it chooses to speak, and this one never does.
+	const FHeard Well = Listen(1.0, 0.9, 0.0, true);
+	SIM_CHECK(Well.Calls == 0 && Well.Spoken == 0);
+
+	// Close to death it calls out every fifteen seconds: its word for hunger. It does not stop what it is doing to call.
+	const FHeard Dying = Listen(0.01, 0.9, 0.0, true);
+	SIM_CHECK(Dying.Calls >= 7 && Dying.Calls <= 8);
+	SIM_CHECK(Dying.Spoken == Dying.Calls && Dying.Babbles == 0);
+	SIM_CHECK(Dying.LastWord == "hungry");
+	SIM_CHECK(Dying.StepsSpeaking == 0);
+	// The creature beside it hears the word, as it hears any other.
+	SIM_CHECK(Dying.OtherLearned == 1);
+
+	// Half as weak, it calls half as often.
+	const FHeard Weak = Listen(0.25, 0.9, 0.0, true);
+	SIM_CHECK(Weak.Calls >= 3 && Weak.Calls <= 4);
+
+	// With no word for what it feels, it babbles.
+	const FHeard Wordless = Listen(0.01, 0.2, 0.9, false);
+	SIM_CHECK(Wordless.Calls >= 7 && Wordless.Babbles == Wordless.Calls);
+
+	// Weak and wanting nothing, it is quiet.
+	const FHeard Quiet = Listen(0.01, 0.0, 0.0, true);
+	SIM_CHECK(Quiet.Calls == 0 && Quiet.Spoken == 0);
+}

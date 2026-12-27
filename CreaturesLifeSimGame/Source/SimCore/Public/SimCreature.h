@@ -130,6 +130,10 @@ public:
 	// A dead or sleeping creature hears nothing.
 	FHeardResult HearWord(const char* Text, bool bPraised = false, bool bScolded = false, bool bOwnName = false, bool bShown = false);
 
+	// How weak it is: 0 while its health is at least WeakBelowHealth, rising
+	// to 1 as its health runs out. The game shows this in how it moves.
+	double GetWeakness() const;
+
 	// How readily it follows requests, 0 to 1. It grows when a reward comes
 	// just after it did, or looked at, what a word it knows asked for, and
 	// shrinks when a punishment does. It makes every known word nudge harder.
@@ -145,6 +149,11 @@ public:
 	// as said.
 	int ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble);
 
+	// What a weak creature calls out: its hunger or its pain, whichever is
+	// worse, when that is strong enough to speak of. Its name and its word
+	// for the need, or a babble when it has no word. Returns how many words.
+	int ComposeCall(FWordText* Out, int Max, bool& bOutBabble);
+
 	FWordMemory& GetWords();
 	const FWordMemory& GetWords() const;
 	const FWordRules& GetWordRules() const;
@@ -157,6 +166,7 @@ public:
 private:
 	void WireInstincts(const FInstinctSet& Lessons);
 	void UpdateStage();
+	int SayNeed(int Need, FWordText* Out, int Max, bool& bOutBabble);
 
 	FCreatureGenes Genes;
 	FChemistry Chemistry;

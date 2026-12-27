@@ -300,6 +300,17 @@ double FCreature::GetHeeding() const
 	return Heeding;
 }
 
+double FCreature::GetWeakness() const
+{
+	const double Below = Genes.Reactions.WeakBelowHealth;
+	const double Health = Chemistry.Get(EChemical::Health);
+	if (Chemistry.IsDead() || Below <= 0.0 || Health >= Below)
+	{
+		return 0.0;
+	}
+	return (Below - Health) / Below;
+}
+
 bool FCreature::IsFollowingRequest() const
 {
 	if (bSleeping || Chemistry.IsDead())
@@ -554,6 +565,54 @@ FHeardResult FCreature::HearWord(const char* Text, bool bPraised, bool bScolded,
 	return Words.Hear(Text, Context, WordRules);
 }
 
+int FCreature::SayNeed(int Need, FWordText* Out, int Max, bool& bOutBabble)
+{
+	int Said = 0;
+	const int NeedWord = Words.WordFor(EWordMeaning::Drive, Need, WordRules);
+	if (NeedWord >= 0)
+	{
+		for (const int WordIndex : {Words.WordFor(EWordMeaning::OwnName, 0, WordRules), NeedWord})
+		{
+			if (WordIndex >= 0 && Said < Max)
+			{
+				Out[Said++] = Words.GetWord(WordIndex).Text;
+				Words.NoteSaid(WordIndex);
+			}
+		}
+		return Said;
+	}
+	// A strong need and no word for it: it babbles, so the caretaker
+	// can see that it wants to say something.
+	static const char* const Sounds[6] = {"ba", "da", "ma", "gu", "na", "bo"};
+	FWordText Babble{};
+	const char* First = Sounds[Random.NextInt(6)];
+	const char* Second = Sounds[Random.NextInt(6)];
+	Babble[0] = First[0];
+	Babble[1] = First[1];
+	Babble[2] = Second[0];
+	Babble[3] = Second[1];
+	Out[Said++] = Babble;
+	bOutBabble = true;
+	return Said;
+}
+
+int FCreature::ComposeCall(FWordText* Out, int Max, bool& bOutBabble)
+{
+	bOutBabble = false;
+	if (Out == nullptr || Max <= 0 || Chemistry.IsDead() || IsSleeping())
+	{
+		return 0;
+	}
+	const double Hunger = Chemistry.GetDrive(EDrive::Hunger);
+	const double Pain = Chemistry.GetDrive(EDrive::Pain);
+	const EDrive Worse = Pain > Hunger ? EDrive::Pain : EDrive::Hunger;
+	if (Chemistry.GetDrive(Worse) < WordRules.SpeakDriveNeeded)
+	{
+		return 0;
+	}
+	return SayNeed(static_cast<int>(Worse), Out, Max, bOutBabble);
+}
+
 int FCreature::ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble)
 {
 	bOutBabble = false;
@@ -600,28 +659,7 @@ int FCreature::ComposeSpeech(FWordText* Out, int Max, bool& bOutBabble)
 	if (Need >= 0 && !(bSpokeOfNeedLast && bHasPlan))
 	{
 		bSpokeOfNeedLast = true;
-		const int NeedWord = Words.WordFor(EWordMeaning::Drive, Need, WordRules);
-		if (NeedWord >= 0)
-		{
-			Say(Words.WordFor(EWordMeaning::OwnName, 0, WordRules));
-			Say(NeedWord);
-		}
-		else
-		{
-			// A strong need and no word for it: it babbles, so the caretaker
-			// can see that it wants to say something.
-			static const char* const Sounds[6] = {"ba", "da", "ma", "gu", "na", "bo"};
-			FWordText Babble{};
-			const char* First = Sounds[Random.NextInt(6)];
-			const char* Second = Sounds[Random.NextInt(6)];
-			Babble[0] = First[0];
-			Babble[1] = First[1];
-			Babble[2] = Second[0];
-			Babble[3] = Second[1];
-			Out[Said++] = Babble;
-			bOutBabble = true;
-		}
-		return Said;
+		return SayNeed(Need, Out, Max, bOutBabble);
 	}
 
 	bSpokeOfNeedLast = false;

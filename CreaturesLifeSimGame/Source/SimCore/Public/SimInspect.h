@@ -35,6 +35,8 @@ struct FCreatureCard
 	int Children = 0;
 	int WordsKnown = 0;              // Words it has pinned down.
 	double Heeding = 0.0;            // How readily it follows requests, 0 to 1.
+	double Weakness = 0.0;           // 0 while its health is good, rising to 1 as it runs out. It shows in how it moves.
+	bool bCatchingBreath = false;    // A weak creature that has stopped to get its breath back.
 	int Area = SimWorld::NoArea;
 	FVec2 Position;
 	EAction Action = EAction::Rest;

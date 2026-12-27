@@ -61,6 +61,19 @@ struct FReactionGenes
 	double WarinessEasedPerScratch = 0.05; // A scratch from the hand wins a little trust back.
 	double WaryPull = 0.5;                 // A creature keeps an eye on what it dreads: extra pull on its attention at full dread.
 
+	// Weakness (scope doc, Step 8: "A creature close to death shows it: it
+	// walks slowly, rests often, and says its words for hunger or pain").
+	// A creature is weak when its health is under WeakBelowHealth, and
+	// wholly weak when it has none left. These are things its body does,
+	// whatever its brain has chosen: it walks slower, it has to stop for
+	// breath, and it calls out its hunger or its pain without stopping to.
+	// The weaker it is, the more of each.
+	double WeakBelowHealth = 0.5;
+	double WeakWalkSlowdown = 0.3;         // Of its walking speed, lost when wholly weak.
+	double WeakBreathSeconds = 3.0;        // How long it stops each time it is out of breath.
+	double WeakWalkSecondsAtWorst = 6.0;   // How long it can walk between stops when wholly weak. Half as weak, twice as long.
+	double WeakCallSecondsAtWorst = 15.0;  // The time between its calls when wholly weak. Half as weak, twice as long.
+
 	// Acting on a thing that does nothing in return is a small disappointment:
 	// eating what cannot be eaten, pushing what does not move, pushing an empty machine.
 	// Without this a creature that learned to push a toy pushes everything.

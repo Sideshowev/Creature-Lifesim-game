@@ -38,6 +38,13 @@ namespace
 		return std::sqrt(Dx * Dx + Dy * Dy);
 	}
 
+	// How fast a creature walks now, in metres a second. A weak one is slower.
+	double WalkSpeedOf(const FWorldCreature& Body)
+	{
+		const FCreatureGenes& Genes = Body.Creature.GetGenes();
+		return Genes.Body.WalkSpeed * (1.0 - Genes.Reactions.WeakWalkSlowdown * Body.Creature.GetWeakness());
+	}
+
 	// Brings an angle into the range from -Pi to Pi.
 	double WrapAngle(double Angle)
 	{
@@ -1251,10 +1258,13 @@ int FWorld::Say(const char* Text)
 	return Said.Heard;
 }
 
-void FWorld::CreatureSpeaks(FWorldCreature& Body)
+void FWorld::CreatureSpeaks(FWorldCreature& Body, bool bCall)
 {
 	FUtterance Said;
-	Said.WordCount = Body.Creature.ComposeSpeech(Said.Words.data(), SimWords::MaxWordsSaidAtOnce, Said.bBabble);
+	Said.bCall = bCall;
+	Said.WordCount = bCall
+		? Body.Creature.ComposeCall(Said.Words.data(), SimWords::MaxWordsSaidAtOnce, Said.bBabble)
+		: Body.Creature.ComposeSpeech(Said.Words.data(), SimWords::MaxWordsSaidAtOnce, Said.bBabble);
 	if (Said.WordCount <= 0)
 	{
 		// It has nothing to say. That is not an act that failed.
@@ -1266,6 +1276,7 @@ void FWorld::CreatureSpeaks(FWorldCreature& Body)
 	Said.Step = StepCount;
 	Body.SpeakWaitSteps = StepsFor(Rules.SpeakSeconds);
 	++Body.TimesSpoken;
+	Body.TimesCalled += bCall ? 1 : 0;
 
 	// Creatures pick up words from hearing each other, mistakes included.
 	// A babble is not a word, so nothing is learned from it.
@@ -1943,6 +1954,7 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	{
 		--Body.SpeakWaitSteps;
 	}
+	UpdateWeakness(Body);
 	if (!Creature.IsSleeping())
 	{
 		CarryOutAction(Body);
@@ -1970,6 +1982,58 @@ void FWorld::StepCreature(FWorldCreature& Body)
 
 // ---------------------------------------------------------------- walking
 
+// What a weak body does whatever the brain has chosen (scope doc, Step 8):
+// it stops for breath, and it calls out its hunger or its pain.
+void FWorld::UpdateWeakness(FWorldCreature& Body)
+{
+	const double Weakness = Body.Creature.GetWeakness();
+	if (Body.BreathStepsLeft > 0)
+	{
+		--Body.BreathStepsLeft;
+	}
+	if (Weakness <= 0.0)
+	{
+		Body.WalkedStepsSinceBreath = 0;
+		Body.StepsSinceCall = 0;
+		return;
+	}
+	if (Body.Creature.IsSleeping())
+	{
+		return;
+	}
+	const FReactionGenes& Reactions = Body.Creature.GetGenes().Reactions;
+	++Body.StepsSinceCall;
+	if (Body.SpeakWaitSteps <= 0 && Body.StepsSinceCall * Weakness >= Reactions.WeakCallSecondsAtWorst * FSimClock::StepsPerSecond)
+	{
+		// With no need strong enough to speak of it stays quiet, and is asked again next time.
+		Body.StepsSinceCall = 0;
+		CreatureSpeaks(Body, true);
+	}
+}
+
+// Whether its legs will carry it this step. A weak creature that has walked
+// as long as it can stands still until it has its breath back.
+bool FWorld::CanWalk(FWorldCreature& Body)
+{
+	if (Body.BreathStepsLeft > 0)
+	{
+		return false;
+	}
+	const double Weakness = Body.Creature.GetWeakness();
+	if (Weakness <= 0.0)
+	{
+		return true;
+	}
+	const FReactionGenes& Reactions = Body.Creature.GetGenes().Reactions;
+	++Body.WalkedStepsSinceBreath;
+	if (Body.WalkedStepsSinceBreath * Weakness >= Reactions.WeakWalkSecondsAtWorst * FSimClock::StepsPerSecond)
+	{
+		Body.WalkedStepsSinceBreath = 0;
+		Body.BreathStepsLeft = StepsFor(Reactions.WeakBreathSeconds);
+	}
+	return true;
+}
+
 bool FWorld::WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin)
 {
 	const double Dx = Goal.X - Body.Position.X;
@@ -1983,8 +2047,12 @@ bool FWorld::WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin)
 	{
 		return true;
 	}
+	if (!CanWalk(Body))
+	{
+		return false;
+	}
 	const double Room = Far - StopWithin;
-	double Move = Body.Creature.GetGenes().Body.WalkSpeed * Dt;
+	double Move = WalkSpeedOf(Body) * Dt;
 	if (Move > Room)
 	{
 		Move = Room;
@@ -2026,6 +2094,10 @@ bool FWorld::WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double S
 
 void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
 {
+	if (!CanWalk(Body))
+	{
+		return;
+	}
 	double Dx = Body.Position.X - Danger.X;
 	double Dy = Body.Position.Y - Danger.Y;
 	double Far = std::sqrt(Dx * Dx + Dy * Dy);
@@ -2036,7 +2108,7 @@ void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
 		Dy = std::sin(Body.Facing);
 		Far = 1.0;
 	}
-	const double Move = Body.Creature.GetGenes().Body.WalkSpeed * Dt;
+	const double Move = WalkSpeedOf(Body) * Dt;
 	FVec2 Next = Body.Position;
 	Next.X += Dx / Far * Move;
 	Next.Y += Dy / Far * Move;

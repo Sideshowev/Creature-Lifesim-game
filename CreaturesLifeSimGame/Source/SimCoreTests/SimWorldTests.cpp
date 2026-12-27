@@ -4,6 +4,7 @@
 #include "SimTest.h"
 #include "SimClock.h"
 #include "SimWorldKit.h"
+#include "SimInspect.h"
 
 #include <cmath>
 #include <cstddef>
@@ -586,4 +587,63 @@ SIM_TEST(World_ARicherValleyHasMorePlantsInsideItsAreas)
 		SIM_CHECK(std::fabs(Object.Position.X - Area.Centre.X) <= Area.HalfSize.X);
 		SIM_CHECK(std::fabs(Object.Position.Y - Area.Centre.Y) <= Area.HalfSize.Y);
 	}
+}
+
+SIM_TEST(World_AWeakCreatureWalksSlowlyAndStopsForBreath)
+{
+	// A creature that follows the hand, with its health held where the test wants it.
+	struct FWalk
+	{
+		double Metres = 0.0;
+		int StepsStopped = 0;
+		int Stops = 0;
+		bool bCardShowedIt = false;
+	};
+	const auto Walk = [](double Health, double Seconds)
+	{
+		FWorld World(92);
+		SimWorldKit::AddStandardTypes(World);
+		FAreaSetup Long;
+		Long.HalfSize = FVec2{60.0, 5.0};
+		const int Room = World.AddArea(Long);
+		const int Id = World.AddCreature(CreatureThatWill(SimBrain::NoDrive, EObjectKind::Hand, EAction::Come, 1), Room, FVec2{-55.0, 0.0});
+		World.FindCreature(Id)->Facing = 0.0;
+		FWalk Seen;
+		bool bWasStopped = false;
+		for (int Step = 0; Step < static_cast<int>(Seconds * StepsPerSecond); ++Step)
+		{
+			ChemistryOf(World, Id).Set(EChemical::Health, Health);
+			ChemistryOf(World, Id).Set(EChemical::Energy, 1.0);
+			// The hand keeps eight metres ahead of it, in plain sight.
+			World.MoveHand(Room, FVec2{World.FindCreature(Id)->Position.X + 8.0, 0.0});
+			World.Step();
+			const bool bStopped = World.FindCreature(Id)->BreathStepsLeft > 0;
+			Seen.StepsStopped += bStopped ? 1 : 0;
+			Seen.Stops += bStopped && !bWasStopped ? 1 : 0;
+			bWasStopped = bStopped;
+			FCreatureCard Card;
+			Seen.bCardShowedIt = Seen.bCardShowedIt || (bStopped && SimInspect::ReadCard(World, Id, Card) && Card.bCatchingBreath);
+		}
+		Seen.Metres = World.FindCreature(Id)->MetresWalked;
+		return Seen;
+	};
+	const FWalk Well = Walk(1.0, 60.0);
+	const FWalk Half = Walk(0.5, 60.0);
+	const FWalk Weak = Walk(0.25, 60.0);
+	const FWalk Dying = Walk(0.01, 60.0);
+	SIM_CHECK(Well.Metres > 50.0 && Well.Stops == 0);
+
+	// At half its health it is not yet weak.
+	SIM_CHECK(Half.Metres == Well.Metres && Half.Stops == 0);
+
+	// With a quarter of its health it walks at 85% of its speed, and after
+	// each twelve seconds of walking it stands for three to get its breath.
+	SIM_CHECK(Weak.Stops == 4);
+	SIM_CHECK(Weak.StepsStopped > 11 * StepsPerSecond && Weak.StepsStopped <= 12 * StepsPerSecond);
+	SIM_CHECK(Weak.Metres > Well.Metres * 0.66 && Weak.Metres < Well.Metres * 0.70);
+	SIM_CHECK(Weak.bCardShowedIt);
+
+	// Close to death it walks at 70% of its speed and stops after every six seconds: half as far in the minute.
+	SIM_CHECK(Dying.Stops >= 6 && Dying.Stops <= 7);
+	SIM_CHECK(Dying.Metres > Well.Metres * 0.45 && Dying.Metres < Well.Metres * 0.50);
 }
