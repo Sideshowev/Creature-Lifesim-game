@@ -319,6 +319,8 @@ const char* SimInspect::NameOf(EWorldEvent Event)
 		return "ToolFound";
 	case EWorldEvent::BeaconSounded:
 		return "BeaconSounded";
+	case EWorldEvent::GateOpened:
+		return "GateOpened";
 	}
 	return "Unknown";
 }

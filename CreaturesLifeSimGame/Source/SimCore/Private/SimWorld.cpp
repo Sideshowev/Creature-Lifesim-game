@@ -157,6 +157,60 @@ int FWorld::LinkAreas(int AreaA, int AreaB, FVec2 Point, double HalfWidth, bool 
 	return GetLinkCount() - 1;
 }
 
+int FWorld::AddGate(int Type, int Link)
+{
+	if (Type < 0 || Type >= GetObjectTypeCount() || !Types[Idx(Type)].bGate || Link < 0 || Link >= GetLinkCount())
+	{
+		return SimWorld::NoObject;
+	}
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.GateLink == Link)
+		{
+			return SimWorld::NoObject;
+		}
+	}
+	FAreaLink& Join = Links[Idx(Link)];
+	const double Out = 0.3;   // Each face stands this far in from the border.
+	int First = SimWorld::NoObject;
+	for (const int Area : {Join.AreaA, Join.AreaB})
+	{
+		const FVec2 Centre = Areas[Idx(Area)].Setup.Centre;
+		FVec2 Where = Join.Point;
+		if (Join.bAlongY)
+		{
+			Where.X += Centre.X > Join.Point.X ? Out : -Out;
+		}
+		else
+		{
+			Where.Y += Centre.Y > Join.Point.Y ? Out : -Out;
+		}
+		const int Face = AddObject(Type, Area, Where);
+		Objects.back().GateLink = Link;
+		First = First == SimWorld::NoObject ? Face : First;
+	}
+	Join.bShut = true;
+	bRoutesStale = true;
+	return First;
+}
+
+void FWorld::OpenGate(FWorldCreature& Body, const FWorldObject& Gate)
+{
+	FAreaLink& Join = Links[Idx(Gate.GateLink)];
+	Join.bShut = false;
+	Areas[Idx(Join.AreaA)].bUnsealed = true;
+	Areas[Idx(Join.AreaB)].bUnsealed = true;
+	RebuildRoutes();
+	Note(EWorldEvent::GateOpened, false, Body.Id, SimWorld::NoCreature, Gate.Id, Gate.Area, Gate.Position,
+		static_cast<double>(Gate.GateLink));
+}
+
+bool FWorld::IsSealed(int Area) const
+{
+	const FArea& Here = GetArea(Area);
+	return Here.Setup.bSealed && !Here.bUnsealed;
+}
+
 int FWorld::AddObjectType(const FObjectType& Type)
 {
 	Types.push_back(Type);
@@ -453,7 +507,7 @@ int FWorld::FindLink(int FromArea, int ToArea) const
 	for (int Link = 0; Link < GetLinkCount(); ++Link)
 	{
 		const FAreaLink& Join = Links[Idx(Link)];
-		if ((Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea))
+		if (!Join.bShut && ((Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea)))
 		{
 			return Link;
 		}
@@ -482,7 +536,7 @@ void FWorld::RebuildRoutes()
 			for (int Link = 0; Link < GetLinkCount(); ++Link)
 			{
 				const FAreaLink& Join = Links[Idx(Link)];
-				if (Join.AreaA != Here && Join.AreaB != Here)
+				if (Join.bShut || (Join.AreaA != Here && Join.AreaB != Here))
 				{
 					continue;
 				}
@@ -577,7 +631,7 @@ bool FWorld::CanReach(int FromArea, FVec2 From, int ToArea, FVec2 To) const
 	{
 		const FAreaLink& Join = Links[Idx(Link)];
 		const bool bJoinsThem = (Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea);
-		if (bJoinsThem && PassesThrough(Link, From, To))
+		if (bJoinsThem && !Join.bShut && PassesThrough(Link, From, To))
 		{
 			return true;
 		}
@@ -658,7 +712,7 @@ bool FWorld::CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 T
 	{
 		const FAreaLink& Join = Links[Idx(Link)];
 		const bool bJoinsThem = (Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea);
-		if (bJoinsThem && PassesThrough(Link, From, To))
+		if (bJoinsThem && !Join.bShut && PassesThrough(Link, From, To))
 		{
 			return true;
 		}
@@ -731,6 +785,10 @@ void FWorld::UpdateSmells()
 	}
 	for (const FAreaLink& Join : Links)
 	{
+		if (Join.bShut)
+		{
+			continue;
+		}
 		for (int Smell = 0; Smell < SmellCount; ++Smell)
 		{
 			const double Flow = Rules.SmellSpreadPerSecond
@@ -976,7 +1034,7 @@ const FWorldHand& FWorld::GetHand() const
 
 bool FWorld::MoveHand(int Area, FVec2 Position)
 {
-	if (Area < 0 || Area >= GetAreaCount())
+	if (Area < 0 || Area >= GetAreaCount() || IsSealed(Area))
 	{
 		return false;
 	}
@@ -1884,7 +1942,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 				for (int Link = 0; Link < GetLinkCount(); ++Link)
 				{
 					const FAreaLink& Join = Links[Idx(Link)];
-					if ((Join.AreaA == Body.Area || Join.AreaB == Body.Area)
+					if (!Join.bShut && (Join.AreaA == Body.Area || Join.AreaB == Body.Area)
 						&& GetArea(OtherSide(Link, Body.Area)).Smell[Idx(Smell)] > Level)
 					{
 						bStrongerNextDoor = true;
@@ -2256,7 +2314,7 @@ bool FWorld::Wander(FWorldCreature& Body)
 			{
 				const int Link = (Pick + Offset) % GetLinkCount();
 				const FAreaLink& Join = Links[Idx(Link)];
-				if (Join.AreaA == Body.Area || Join.AreaB == Body.Area)
+				if (!Join.bShut && (Join.AreaA == Body.Area || Join.AreaB == Body.Area))
 				{
 					Body.WanderArea = OtherSide(Link, Body.Area);
 					break;
@@ -2284,7 +2342,7 @@ void FWorld::FollowSmell(FWorldCreature& Body, ESmell Smell)
 	for (int Link = 0; Link < GetLinkCount(); ++Link)
 	{
 		const FAreaLink& Join = Links[Idx(Link)];
-		if (Join.AreaA != Body.Area && Join.AreaB != Body.Area)
+		if (Join.bShut || (Join.AreaA != Body.Area && Join.AreaB != Body.Area))
 		{
 			continue;
 		}
@@ -2318,6 +2376,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 {
 	const FObjectType& Type = Types[Idx(Object.Type)];
 	FChemistry& Chemistry = Body.Creature.GetChemistry();
+	const bool bGateIsShut = Type.bGate && Object.GateLink >= 0 && GetLink(Object.GateLink).bShut;
 
 	switch (Action)
 	{
@@ -2365,8 +2424,8 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 				Chemistry.Add(EChemical::Punishment, Body.Creature.GetGenes().Reactions.FutileActPunishment * Rules.IdlePlayShare);
 			}
 		}
-		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0
-			&& (Type.GivesAtMost <= 0 || Object.TimesGiven < Type.GivesAtMost)
+		else if (Action == EAction::Push && (bGateIsShut || (Type.DispensesType != SimWorld::NoType && Object.TimerSeconds <= 0.0
+				&& (Type.GivesAtMost <= 0 || Object.TimesGiven < Type.GivesAtMost)))
 			&& (!Type.bNeedsHand || HandCanTouch(Object.Area, Object.Position)))
 		{
 			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
@@ -2388,6 +2447,11 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 					break;
 				}
 				Object.PushesSoFar = 0;
+			}
+			if (bGateIsShut)
+			{
+				OpenGate(Body, Object);
+				break;
 			}
 			++Object.TimesGiven;
 			// A machine gives one thing when pushed, then needs time to fill again.

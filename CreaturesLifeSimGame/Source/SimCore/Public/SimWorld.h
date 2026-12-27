@@ -66,6 +66,11 @@ struct FAreaSetup
 	double Openness = 1.0;   // How much daylight reaches it: 1 under open sky, 0 deep in a cave.
 	double Warmth = 0.7;     // 0 to 1.
 	double Lamp = 0.0;       // Light of its own, day and night. 0 to 1.
+
+	// A hall the Sennow shut. The caretaker's hand cannot go in until a gate
+	// into it has been opened, so what lies inside has to be reached by
+	// teaching a creature to open the gate.
+	bool bSealed = false;
 };
 
 struct FArea
@@ -73,6 +78,7 @@ struct FArea
 	FAreaSetup Setup;
 	double Light = 0.0;      // Now. 0 dark, 1 full daylight.
 	std::array<double, SimWorld::SmellCount> Smell{};   // Now. 0 to 1 each.
+	bool bUnsealed = false;  // A gate into it has been opened.
 };
 
 // Where two areas join. A creature crosses at Point, and can see and walk
@@ -85,6 +91,7 @@ struct FAreaLink
 	double HalfWidth = 1.0;
 	bool bDoorway = false;   // A doorway in a wall, or open ground.
 	bool bAlongY = false;    // The opening runs north to south (worked out when the areas are joined).
+	bool bShut = false;      // A gate stands shut in it. Nothing is seen, smelled, reached or walked to through it.
 };
 
 // Everything that objects of one type share. Each object sets its own effects
@@ -161,6 +168,11 @@ struct FObjectType
 	// of pushing a thing keeps at it.
 	bool bNeedsHand = false;
 
+	// A gate. Pushed, it opens the join between two areas it stands in, and
+	// it stays open. It keeps the three rules above: how many pushes, how
+	// close together, and whether the hand must be at it.
+	bool bGate = false;
+
 	// A caretaker's tool. The hand can pick it up, and keeps it. A creature
 	// cannot move it, so it waits where the Sennow left it.
 	ETool Tool = ETool::None;
@@ -177,6 +189,7 @@ struct FWorldObject
 	double TimerSeconds = 0.0;       // A plant's growth toward its next fruit, or a machine's wait until it is full again.
 	int LiveFruit = 0;               // A plant's fruit that have not been eaten or rotted yet.
 	int TimesGiven = 0;              // What a machine has given so far.
+	int GateLink = -1;               // The join a gate stands in.
 	int PushesSoFar = 0;             // Pushes in a row on a stiff lever.
 	std::int64_t LastPushStep = -1;
 	int ParentId = SimWorld::NoObject;   // The plant a fruit came from.
@@ -356,7 +369,8 @@ enum class EWorldEvent : std::uint8_t
 	Spoke,         // Creature. Word: the first word it said. Value: 1 for a babble.
 	WordLearned,   // Creature: a word tied firmly for the first time. Word: the word.
 	ToolFound,     // The caretaker picked up a tool. Value: the ETool.
-	BeaconSounded  // Value: how many creatures heard.
+	BeaconSounded, // Value: how many creatures heard.
+	GateOpened     // Creature: the one that opened it. Object: the gate. Value: the join.
 };
 
 struct FWorldEvent
@@ -482,6 +496,12 @@ public:
 	// Building the world. Each returns the new thing's index or id, or -1 if it could not be added.
 	int AddArea(const FAreaSetup& Setup);
 	int LinkAreas(int AreaA, int AreaB, FVec2 Point, double HalfWidth, bool bDoorway);
+
+	// Shuts a join with a gate of this type. The gate has a face on each side,
+	// so a creature on either side can work it. Returns the object that is
+	// the face in the join's first area, or NoObject if the type is not a
+	// gate or the join already has one.
+	int AddGate(int Type, int Link);
 	int AddObjectType(const FObjectType& Type);
 	int AddObject(int Type, int Area, FVec2 Position);                      // Returns its id.
 	int AddCreature(const FGenome& Genome, ESex Sex, int Area, FVec2 Position);   // A hatchling. Returns its id.
@@ -506,6 +526,7 @@ public:
 	const FArea& GetArea(int Area) const;
 	int GetLinkCount() const;
 	const FAreaLink& GetLink(int Link) const;
+	bool IsSealed(int Area) const;   // The hand cannot go in yet.
 	int GetObjectTypeCount() const;
 	const FObjectType& GetObjectType(int Type) const;
 
@@ -525,7 +546,7 @@ public:
 	// The caretaker's hand. Each of these returns false, and does nothing, if
 	// the hand cannot do it: it is not in the world, too far away, already
 	// busy, or the thing is not one the hand may touch.
-	bool MoveHand(int Area, FVec2 Position);     // Puts the hand in the world, or moves it. What it carries goes with it.
+	bool MoveHand(int Area, FVec2 Position);     // Puts the hand in the world, or moves it. What it carries goes with it. Not into a sealed hall.
 	void HideHand();                             // Takes the hand out of the world. It puts down what it carries.
 	const FWorldHand& GetHand() const;
 	bool Scratch(int CreatureId);                // Reward. Also lowers boredom a little.
@@ -620,6 +641,7 @@ private:
 	void CreatureSpeaks(FWorldCreature& Body, bool bCall = false);
 	void UpdateWeakness(FWorldCreature& Body);
 	bool CanWalk(FWorldCreature& Body);
+	void OpenGate(FWorldCreature& Body, const FWorldObject& Gate);
 	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand, bool bBeacon = false);
 	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;

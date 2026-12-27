@@ -196,7 +196,35 @@ SimWorldKit::FToolTypes SimWorldKit::AddToolTypes(FWorld& World)
 	Case.PushesNeeded = 4;
 	Case.bNeedsHand = true;
 	Result.Case = World.AddObjectType(Case);
+
+	FObjectType Gate;
+	Gate.Kind = EObjectKind::Door;
+	Gate.Radius = 0.5;
+	Gate.bGate = true;
+	Gate.PushesNeeded = 4;
+	Gate.bNeedsHand = true;
+	Result.Gate = World.AddObjectType(Gate);
 	return Result;
+}
+
+SimWorldKit::FHall SimWorldKit::AddHall(FWorld& World, const FTestValley& Valley, const FToolTypes& Types)
+{
+	const FAreaSetup Terraces = World.GetArea(Valley.Terraces).Setup;
+	const double Border = Terraces.Centre.Y + Terraces.HalfSize.Y;
+
+	FAreaSetup Setup;
+	Setup.HalfSize = FVec2{5.0, 5.0};
+	Setup.Centre = FVec2{Terraces.Centre.X + 2.0, Border + Setup.HalfSize.Y};
+	Setup.Openness = 0.0;
+	Setup.Warmth = 0.5;
+	Setup.Lamp = 0.3;
+	Setup.bSealed = true;
+
+	FHall Hall;
+	Hall.Area = World.AddArea(Setup);
+	Hall.Link = World.LinkAreas(Valley.Terraces, Hall.Area, FVec2{Setup.Centre.X, Border}, 1.0, true);
+	Hall.GateId = World.AddGate(Types.Gate, Hall.Link);
+	return Hall;
 }
 
 SimWorldKit::FPlacedTools SimWorldKit::PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types)

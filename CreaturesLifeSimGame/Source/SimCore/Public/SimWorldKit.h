@@ -58,6 +58,9 @@ namespace SimWorldKit
 		// a creature that pushes the lever four times in a row makes it give
 		// up the brain scanner, once. Neither can open it alone.
 		int Case = SimWorld::NoType;
+
+		// An old gate. It opens the same way the case does, for good.
+		int Gate = SimWorld::NoType;
 	};
 
 	FToolTypes AddToolTypes(FWorld& World);
@@ -75,4 +78,16 @@ namespace SimWorldKit
 	// scanner in the Tangle, and the brain scanner inside its case at the far
 	// end of the Tangle.
 	FPlacedTools PlaceTools(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
+
+	struct FHall
+	{
+		int Area = SimWorld::NoArea;
+		int Link = -1;
+		int GateId = SimWorld::NoObject;   // The face of the gate on the valley's side.
+	};
+
+	// Adds a sealed hall to the test valley, behind an old gate in the north
+	// wall of the Terraces. It is dim and empty: what lies in it is for
+	// whoever adds it to choose.
+	FHall AddHall(FWorld& World, const FTestValley& Valley, const FToolTypes& Types);
 }

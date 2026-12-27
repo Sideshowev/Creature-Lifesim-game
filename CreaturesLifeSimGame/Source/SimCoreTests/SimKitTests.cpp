@@ -459,3 +459,92 @@ SIM_TEST(Kit_ACreatureCanLearnToComeToTheBeacon)
 	SIM_CHECK(Taught < 2.5);
 	SIM_CHECK(Untaught > 12.0);
 }
+
+SIM_TEST(Gate_ShutsAHallOffUntilItIsOpened)
+{
+	FWorld World(310);
+	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+	const SimWorldKit::FToolTypes Types = SimWorldKit::AddToolTypes(World);
+	const SimWorldKit::FHall Hall = SimWorldKit::AddHall(World, Valley, Types);
+	const FVec2 Middle = World.GetArea(Hall.Area).Setup.Centre;
+	const FVec2 GateAt = World.FindObject(Hall.GateId)->Position;
+	const int Tool = World.AddObject(Types.Tool[At(ETool::ChemScanner)], Hall.Area, Middle);
+	World.AddObject(Valley.Types.Fruit, Hall.Area, FVec2{Middle.X, Middle.Y - 3.0});
+	SIM_CHECK(World.GetLink(Hall.Link).bShut && World.IsSealed(Hall.Area) && !World.IsSealed(Valley.Terraces));
+	// One gate to a join, and only a gate will do.
+	SIM_CHECK(World.AddGate(Types.Gate, Hall.Link) == SimWorld::NoObject);
+	SIM_CHECK(World.AddGate(Types.Case, 0) == SimWorld::NoObject);
+
+	// The hand cannot go in, nor reach the tool from the gate.
+	World.MoveHand(Valley.Terraces, FVec2{GateAt.X, GateAt.Y - 0.5});
+	SIM_CHECK(!World.MoveHand(Hall.Area, Middle));
+	SIM_CHECK(World.GetHand().Area == Valley.Terraces);
+	SIM_CHECK(!World.PickUp(Tool) && World.CountTools() == 0);
+
+	// A creature that likes gates pushes it. With the hand away nothing comes of that.
+	const int Id = AddCreatureFacing(World, BornKnowing(SimBrain::NoDrive, EObjectKind::Door, EAction::Push),
+		Valley.Terraces, FVec2{GateAt.X, GateAt.Y - 3.0}, Pi / 2.0);
+	World.MoveHand(Valley.Terraces, FVec2{GateAt.X - 6.0, GateAt.Y - 6.0});
+	Run(World, 20.0);
+	SIM_CHECK(World.GetLink(Hall.Link).bShut);
+	SIM_CHECK(World.FindCreature(Id)->Area == Valley.Terraces);
+	// It stands at the gate, and neither sees nor smells the fruit behind it.
+	SIM_CHECK(Gap(World.FindCreature(Id)->Position, GateAt) < 1.5);
+	SIM_CHECK(World.GetArea(Hall.Area).Smell[static_cast<std::size_t>(SimWorld::SmellOfKind(EObjectKind::Fruit))] > 0.0);
+	SIM_CHECK(CountEvents(World, EWorldEvent::GateOpened) == 0);
+
+	// The hand comes to the gate and points at it, or the creature would look
+	// at the hand. The two of them open it, and it stays open.
+	World.MoveHand(Valley.Terraces, FVec2{GateAt.X + 0.6, GateAt.Y - 0.4});
+	SIM_CHECK(World.PointAtObject(Hall.GateId));
+	Run(World, 20.0);
+	SIM_CHECK(!World.GetLink(Hall.Link).bShut && !World.IsSealed(Hall.Area));
+	SIM_CHECK(CountEvents(World, EWorldEvent::GateOpened) == 1);
+	SIM_CHECK(World.MoveHand(Hall.Area, Middle));
+	SIM_CHECK(World.PickUp(Tool) && World.HasTool(ETool::ChemScanner));
+
+	// An open gate is saved as open.
+	std::vector<std::uint8_t> Saved;
+	World.Save(Saved);
+	FWorld Loaded(1);
+	SIM_CHECK(Loaded.Load(Saved.data(), Saved.size()) == ELoadResult::Ok);
+	SIM_CHECK(!Loaded.GetLink(Hall.Link).bShut && !Loaded.IsSealed(Hall.Area));
+}
+
+SIM_TEST(Gate_CreaturesWalkThroughOnlyOnceItIsOpen)
+{
+	// A hungry creature on the Terraces' side, one fruit in the hall in line with the gate.
+	const auto Try = [](bool bOpen)
+	{
+		FWorld World(311);
+		const SimWorldKit::FStandardTypes Standard = SimWorldKit::AddStandardTypes(World);
+		FObjectType Gate;
+		Gate.Kind = EObjectKind::Door;
+		Gate.bGate = true;   // One push opens it, and no hand is needed.
+		const int GateType = World.AddObjectType(Gate);
+		FAreaSetup Outside;
+		Outside.HalfSize = FVec2{5.0, 5.0};
+		FAreaSetup Inside = Outside;
+		Inside.Centre = FVec2{10.0, 0.0};
+		const int A = World.AddArea(Outside);
+		const int B = World.AddArea(Inside);
+		const int Link = World.LinkAreas(A, B, FVec2{5.0, 0.0}, 1.0, true);
+		SIM_CHECK(World.AddGate(GateType, Link) != SimWorld::NoObject);
+		World.AddObject(Standard.Fruit, B, FVec2{8.0, 0.0});
+		if (bOpen)
+		{
+			// One from inside opens it: a gate can be worked from either side.
+			AddCreatureFacing(World, BornKnowing(SimBrain::NoDrive, EObjectKind::Door, EAction::Push), B, FVec2{7.0, 1.0}, Pi, 2);
+		}
+		const int Id = AddCreatureFacing(World, BornKnowing(static_cast<int>(EDrive::Hunger), EObjectKind::Fruit, EAction::Eat), A, FVec2{2.0, 0.0}, 0.0, 1);
+		for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
+		{
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Hunger, 0.9);
+			World.Step();
+		}
+		SIM_CHECK(World.GetLink(Link).bShut == !bOpen);
+		return World.FindCreature(Id)->BitesEaten;
+	};
+	SIM_CHECK(Try(false) == 0);
+	SIM_CHECK(Try(true) > 0);
+}
