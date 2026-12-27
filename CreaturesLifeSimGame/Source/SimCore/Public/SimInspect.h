@@ -1,0 +1,100 @@
+// Readings: what the inspection views and the caretaker's tools show
+// (scope doc, Step 11 and Step 10).
+//
+// Each function reads the world and fills in a plain record. Nothing here
+// changes the world. Which of these a player may see, and when, is the
+// game's choice: the caretaker's tools are found one at a time, and the full
+// views sit behind a developer mode.
+
+#pragma once
+
+#include "SimWorld.h"
+
+#include <array>
+
+// The creature card: who it is and how it is doing.
+// With a health scanner the caretaker sees Health and AgeHours, with a drive
+// scanner the Drives, and with the family log the parents and children.
+struct FCreatureCard
+{
+	int Id = SimWorld::NoCreature;
+	std::array<char, 24> Name{};
+	ESex Sex = ESex::Female;
+	ELifeStage Stage = ELifeStage::Baby;
+	bool bDead = false;
+	double AgeHours = 0.0;
+	double Health = 0.0;
+	double Energy = 0.0;
+	std::array<double, SimTypes::DriveCount> Drives{};
+	bool bAsleep = false;
+	bool bCarryingEgg = false;
+	bool bReadyToMate = false;
+	bool bInTrouble = false;
+	int MotherId = SimWorld::NoCreature;
+	int FatherId = SimWorld::NoCreature;
+	int Children = 0;
+	int WordsKnown = 0;              // Words it has pinned down.
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	EAction Action = EAction::Rest;
+	int FocusKind = -1;              // An EObjectKind, or -1.
+};
+
+// One line of the word list: a word, what it is tied to, and how firmly.
+struct FWordLine
+{
+	FWordText Text{};
+	EWordMeaning Meaning = EWordMeaning::None;
+	int Index = -1;                  // Which kind, action or drive.
+	double Strength = 0.0;
+	bool bFirm = false;
+	int TimesHeard = 0;
+	int TimesSaid = 0;
+};
+
+// One line of the decision log: what it attended to, what it felt, whether a
+// word nudged it, and why that action won.
+struct FDecisionLine
+{
+	EAction Action = EAction::Rest;
+	int FocusKind = -1;
+	int StrongestDrive = -1;         // An EDrive, or -1 if nothing pressed.
+	double StrongestDriveLevel = 0.0;
+	bool bRandomTry = false;         // It tried something to see what would happen.
+	EAction Favourite = EAction::Rest;   // What its links favoured.
+	double FavouriteScore = 0.0;
+	EAction RunnerUp = EAction::Rest;
+	double RunnerUpScore = 0.0;
+	double WordNudge = 0.0;          // How much a word it had just heard added to the favourite.
+};
+
+// The area view.
+struct FAreaView
+{
+	double Light = 0.0;
+	double Warmth = 0.0;
+	std::array<double, SimWorld::SmellCount> Smell{};
+	int Fruit = 0;
+	int Food = 0;
+	int Eggs = 0;
+	int Creatures = 0;               // Living.
+};
+
+namespace SimInspect
+{
+	// Each returns false, and leaves Out alone, if there is no such creature or area.
+	bool ReadCard(const FWorld& World, int CreatureId, FCreatureCard& Out);
+	bool ReadDecision(const FWorld& World, int CreatureId, FDecisionLine& Out);
+	bool ReadArea(const FWorld& World, int Area, FAreaView& Out);
+
+	// Its words, the best known first. Returns how many were written, at most Max.
+	int ReadWords(const FWorld& World, int CreatureId, FWordLine* Out, int Max);
+
+	// One chemical of one creature, for the chemistry graph. -1 if there is no such creature.
+	double ReadChemical(const FWorld& World, int CreatureId, EChemical Chemical);
+
+	const char* NameOf(EWorldEvent Event);
+	const char* NameOf(ECauseOfDeath Cause);
+	const char* NameOf(ELifeStage Stage);
+	const char* NameOf(EWordMeaning Meaning);
+}

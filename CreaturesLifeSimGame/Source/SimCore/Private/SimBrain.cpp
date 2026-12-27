@@ -518,6 +518,8 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 	// The random numbers are always drawn, so the sequence stays in step.
 	int BestAction = 0;
 	double BestScore = 0.0;
+	int SecondAction = 0;
+	double SecondScore = 0.0;
 	for (int Action = 0; Action < ActionCount; ++Action)
 	{
 		double Score = Inputs.ActionNudge[Idx(Action)] + Genes.ScoreNoise * Random.NextUnit();
@@ -528,8 +530,33 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 		}
 		if (Action == 0 || Score > BestScore)
 		{
+			SecondAction = BestAction;
+			SecondScore = BestScore;
 			BestAction = Action;
 			BestScore = Score;
+		}
+		else if (Action == 1 || Score > SecondScore)
+		{
+			SecondAction = Action;
+			SecondScore = Score;
+		}
+	}
+
+	// For the decision log: what its links favoured, and what it felt most.
+	Output.Favourite = static_cast<EAction>(BestAction);
+	Output.FavouriteScore = BestScore;
+	Output.RunnerUp = static_cast<EAction>(SecondAction);
+	Output.RunnerUpScore = SecondScore;
+	Output.WordNudge = Inputs.ActionNudge[Idx(BestAction)];
+	Output.StrongestDrive = -1;
+	Output.StrongestDriveLevel = 0.0;
+	for (int Drive = 0; Drive < DriveCount; ++Drive)
+	{
+		const double Level = Clamp(Inputs.Drives[Idx(Drive)], 0.0, 1.0);
+		if (Level >= Genes.DriveThreshold && Level > Output.StrongestDriveLevel)
+		{
+			Output.StrongestDrive = Drive;
+			Output.StrongestDriveLevel = Level;
 		}
 	}
 

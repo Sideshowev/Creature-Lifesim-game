@@ -117,6 +117,16 @@ struct FBrainOutput
 	int FocusKind = SimBrain::NoFocus;     // An EObjectKind, or NoFocus.
 	bool bNewDecision = false;             // True on the steps where the brain decided.
 	bool bExplored = false;                // The last decision was a random try.
+
+	// Why the last decision came out as it did, for the decision log
+	// (scope doc, Step 11). None of this feeds back into the brain.
+	EAction Favourite = EAction::Rest;     // What its links favoured most. The same as Action unless it tried something at random.
+	double FavouriteScore = 0.0;
+	EAction RunnerUp = EAction::Rest;      // What came second.
+	double RunnerUpScore = 0.0;
+	double WordNudge = 0.0;                // How much of the favourite's score came from a word it had just heard.
+	int StrongestDrive = -1;               // The drive it felt most, if any was strong enough to matter. An EDrive, or -1.
+	double StrongestDriveLevel = 0.0;
 };
 
 class FBrain

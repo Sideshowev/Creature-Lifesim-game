@@ -802,6 +802,162 @@ void FWorld::UpdateObjectsOneSecond()
 	}
 	NoteDeaths();
 	UpdateEggsOneSecond();
+	UpdateTroubleOneSecond();
+	if (++SecondsThisHour >= 3600)
+	{
+		SecondsThisHour = 0;
+		SampleHour();
+	}
+}
+
+// ---------------------------------------------------------------- notices and logs
+
+void FWorld::Note(EWorldEvent Type, bool bNotice, int CreatureId, int OtherId, int ObjectId, int Area, FVec2 Position, double Value,
+	const FWordText* Word)
+{
+	FWorldEvent Event;
+	Event.Serial = NextEventSerial++;
+	Event.Step = StepCount;
+	Event.Type = Type;
+	Event.bNotice = bNotice;
+	Event.CreatureId = CreatureId;
+	Event.OtherId = OtherId;
+	Event.ObjectId = ObjectId;
+	Event.Area = Area;
+	Event.Position = Position;
+	Event.Value = Value;
+	if (Word != nullptr)
+	{
+		Event.Word = *Word;
+	}
+	Events.push_back(Event);
+
+	// Only the newest are kept. The oldest go a batch at a time.
+	const std::size_t Keep = Rules.EventsKept > 0 ? Idx(Rules.EventsKept) : 0;
+	if (Events.size() > Keep + Keep / 4 + 1)
+	{
+		Events.erase(Events.begin(), Events.begin() + static_cast<std::ptrdiff_t>(Events.size() - Keep));
+	}
+}
+
+int FWorld::GetEventCount() const
+{
+	return static_cast<int>(Events.size());
+}
+
+const FWorldEvent& FWorld::GetEventAt(int Index) const
+{
+	static const FWorldEvent None;
+	return (Index >= 0 && Index < GetEventCount()) ? Events[Idx(Index)] : None;
+}
+
+std::int64_t FWorld::GetLastEventSerial() const
+{
+	return NextEventSerial - 1;
+}
+
+int FWorld::FirstEventAfter(std::int64_t Serial) const
+{
+	// Serials rise along the list, so the place can be found by halving.
+	int Low = 0;
+	int High = GetEventCount();
+	while (Low < High)
+	{
+		const int Middle = Low + (High - Low) / 2;
+		if (Events[Idx(Middle)].Serial > Serial)
+		{
+			High = Middle;
+		}
+		else
+		{
+			Low = Middle + 1;
+		}
+	}
+	return Low;
+}
+
+int FWorld::GetHourSampleCount() const
+{
+	return static_cast<int>(HourSamples.size());
+}
+
+const FWorldHourSample& FWorld::GetHourSampleAt(int Index) const
+{
+	static const FWorldHourSample None;
+	return (Index >= 0 && Index < GetHourSampleCount()) ? HourSamples[Idx(Index)] : None;
+}
+
+void FWorld::UpdateTroubleOneSecond()
+{
+	for (FWorldCreature& Body : Creatures)
+	{
+		if (Body.Creature.IsDead())
+		{
+			continue;
+		}
+		const FChemistry& Chemistry = Body.Creature.GetChemistry();
+		Body.SecondsWithoutEnergy = Chemistry.Get(EChemical::Energy) <= 0.0 ? Body.SecondsWithoutEnergy + 1 : 0;
+		const double Health = Chemistry.Get(EChemical::Health);
+		const bool bTrouble = Body.SecondsWithoutEnergy >= Rules.TroubleAfterSecondsWithoutEnergy || Health < Rules.TroubleBelowHealth;
+		if (bTrouble && !Body.bInTrouble)
+		{
+			Body.bInTrouble = true;
+			Note(EWorldEvent::InTrouble, true, Body.Id, SimWorld::NoCreature, SimWorld::NoObject, Body.Area, Body.Position, Health);
+		}
+		else if (!bTrouble && Body.bInTrouble && Body.SecondsWithoutEnergy == 0 && Health >= Rules.TroubleBelowHealth + 0.1)
+		{
+			// Well clear of it, so that a creature on the edge does not flood the notices.
+			Body.bInTrouble = false;
+			Note(EWorldEvent::Recovered, false, Body.Id, SimWorld::NoCreature, SimWorld::NoObject, Body.Area, Body.Position, Health);
+		}
+	}
+}
+
+void FWorld::SampleHour()
+{
+	FWorldHourSample Sample = ThisHour;
+	Sample.Hour = static_cast<int>(std::lround(GetSeconds() / 3600.0));
+	Sample.Eggs = GetEggCount();
+	Sample.Food = CountObjectsOfKind(EObjectKind::Fruit) + CountObjectsOfKind(EObjectKind::Food);
+	double Energy = 0.0;
+	double Health = 0.0;
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (Body.Creature.IsDead())
+		{
+			continue;
+		}
+		++Sample.Living;
+		switch (Body.Creature.GetStage())
+		{
+		case ELifeStage::Baby:
+			++Sample.Babies;
+			break;
+		case ELifeStage::Child:
+			++Sample.Children;
+			break;
+		case ELifeStage::Old:
+			++Sample.Old;
+			break;
+		default:
+			++Sample.Adults;
+			break;
+		}
+		Energy += Body.Creature.GetChemistry().Get(EChemical::Energy);
+		Health += Body.Creature.GetChemistry().Get(EChemical::Health);
+	}
+	if (Sample.Living > 0)
+	{
+		Sample.MeanEnergy = Energy / Sample.Living;
+		Sample.MeanHealth = Health / Sample.Living;
+	}
+	HourSamples.push_back(Sample);
+	const std::size_t Keep = Rules.HoursKept > 0 ? Idx(Rules.HoursKept) : 0;
+	if (HourSamples.size() > Keep)
+	{
+		HourSamples.erase(HourSamples.begin(), HourSamples.begin() + static_cast<std::ptrdiff_t>(HourSamples.size() - Keep));
+	}
+	ThisHour = FWorldHourSample();
 }
 
 // ---------------------------------------------------------------- the hand
@@ -868,6 +1024,7 @@ bool FWorld::Scratch(int CreatureId)
 	Body->HandTouchedAtStep = StepCount;
 	Body->bLastTouchWasSlap = false;
 	++Body->TimesScratched;
+	Note(EWorldEvent::Scratched, false, Body->Id, SimWorld::NoCreature, SimWorld::NoObject, Body->Area, Body->Position, Reactions.ScratchReward);
 	return true;
 }
 
@@ -890,6 +1047,7 @@ bool FWorld::Slap(int CreatureId)
 	Body->HandTouchedAtStep = StepCount;
 	Body->bLastTouchWasSlap = true;
 	++Body->TimesSlapped;
+	Note(EWorldEvent::Slapped, false, Body->Id, SimWorld::NoCreature, SimWorld::NoObject, Body->Area, Body->Position, Reactions.SlapPunishment);
 	return true;
 }
 
@@ -1051,6 +1209,8 @@ void FWorld::CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool
 		Back.Step = StepCount;
 		SaidBack.push_back(Back);
 		Listener.Creature.GetWords().NoteSaid(Result.WordIndex);
+		Note(EWorldEvent::WordLearned, false, Listener.Id, SimWorld::NoCreature, SimWorld::NoObject, Listener.Area, Listener.Position,
+			Result.Strength, &Back.Words[0]);
 	}
 }
 
@@ -1079,6 +1239,8 @@ int FWorld::Say(const char* Text)
 		}
 	}
 	Utterances.push_back(Said);
+	Note(EWorldEvent::HandSpoke, false, SimWorld::NoCreature, SimWorld::NoCreature, SimWorld::NoObject, Hand.Area, Hand.Position,
+		static_cast<double>(Said.Heard), &Said.Words[0]);
 	return Said.Heard;
 }
 
@@ -1117,6 +1279,8 @@ void FWorld::CreatureSpeaks(FWorldCreature& Body)
 		}
 	}
 	Utterances.push_back(Said);
+	Note(EWorldEvent::Spoke, false, Body.Id, SimWorld::NoCreature, SimWorld::NoObject, Body.Area, Body.Position,
+		Said.bBabble ? 1.0 : 0.0, &Said.Words[0]);
 }
 
 void FWorld::UpdateHand()
@@ -1172,6 +1336,20 @@ void FWorld::NoteDeaths()
 		{
 			Record->Cause = ECauseOfDeath::Hurt;
 		}
+		switch (Record->Cause)
+		{
+		case ECauseOfDeath::Starved:
+			++ThisHour.Starved;
+			break;
+		case ECauseOfDeath::OldAge:
+			++ThisHour.DiedOld;
+			break;
+		default:
+			++ThisHour.Hurt;
+			break;
+		}
+		Note(EWorldEvent::Died, true, Body.Id, SimWorld::NoCreature, SimWorld::NoObject, Body.Area, Body.Position,
+			static_cast<double>(static_cast<int>(Record->Cause)));
 	}
 }
 
@@ -1207,6 +1385,8 @@ void FWorld::UpdateEggsOneSecond()
 				{
 					++Father->Children;
 				}
+				++ThisHour.Hatched;
+				Note(EWorldEvent::Hatched, true, ChildId, Egg.MotherId, Shell->Id, Shell->Area, Shell->Position, 0.0);
 				RemoveObject(*Shell);
 				bGone = true;
 			}
@@ -1251,7 +1431,8 @@ void FWorld::UpdateBreeding()
 			ESex ChildSex = ESex::Female;
 			if (Body.Creature.LayEgg(Child, ChildSex))
 			{
-				AddEgg(Child, ChildSex, Body.Area, Body.Position, -1.0, Body.Id, Body.EggFatherId);
+				const int EggObject = AddEgg(Child, ChildSex, Body.Area, Body.Position, -1.0, Body.Id, Body.EggFatherId);
+				Note(EWorldEvent::EggLaid, true, Body.Id, Body.EggFatherId, EggObject, Body.Area, Body.Position, 0.0);
 				++Body.EggsLaid;
 				Body.EggFatherId = SimWorld::NoCreature;
 			}
@@ -1291,6 +1472,7 @@ void FWorld::UpdateBreeding()
 				Body.EggFatherId = Partner;
 				Body.Creature.Mated();
 				Male->Creature.Mated();
+				Note(EWorldEvent::Mated, false, Body.Id, Partner, SimWorld::NoObject, Body.Area, Body.Position, 0.0);
 			}
 			Body.MatePartnerId = SimWorld::NoCreature;
 			Body.MateSteps = 0;

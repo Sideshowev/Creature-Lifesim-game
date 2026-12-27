@@ -26,6 +26,7 @@ namespace
 		const std::size_t Sizes[] = {
 			sizeof(FWorldRules), sizeof(FArea), sizeof(FAreaLink), sizeof(FObjectType), sizeof(FWorldObject),
 			sizeof(FWorldCreature), sizeof(FWorldEgg), sizeof(FLifeRecord), sizeof(FWorldHand), sizeof(FUtterance),
+			sizeof(FWorldEvent), sizeof(FWorldHourSample),
 			sizeof(FSimRandom), sizeof(double), sizeof(std::size_t)};
 		std::uint64_t Mark = 1469598103934665603ULL;
 		for (const std::size_t Size : Sizes)
@@ -175,6 +176,11 @@ void FWorld::Save(std::vector<std::uint8_t>& Out) const
 	Writer.PutList(Records);
 	Writer.PutList(Utterances);
 	Writer.PutList(SaidBack);
+	Writer.PutList(Events);
+	Writer.Put(NextEventSerial);
+	Writer.PutList(HourSamples);
+	Writer.Put(ThisHour);
+	Writer.Put(SecondsThisHour);
 
 	FHeader Header{};
 	std::memcpy(Header.Magic, Magic, sizeof(Magic));
@@ -238,7 +244,12 @@ ELoadResult FWorld::Load(const std::uint8_t* Data, std::size_t Size)
 		&& Reader.GetList(Read.Eggs)
 		&& Reader.GetList(Read.Records)
 		&& Reader.GetList(Read.Utterances)
-		&& Reader.GetList(Read.SaidBack);
+		&& Reader.GetList(Read.SaidBack)
+		&& Reader.GetList(Read.Events)
+		&& Reader.Get(Read.NextEventSerial)
+		&& Reader.GetList(Read.HourSamples)
+		&& Reader.Get(Read.ThisHour)
+		&& Reader.Get(Read.SecondsThisHour);
 	if (!bRead || !Reader.AtEnd())
 	{
 		return ELoadResult::Damaged;

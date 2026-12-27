@@ -247,6 +247,10 @@ struct FWorldCreature
 	std::int64_t HandTouchedAtStep = -1000000000;   // The last scratch or slap that counted.
 	bool bLastTouchWasSlap = false;
 	int SpeakWaitSteps = 0;                         // Steps until it can speak again.
+
+	// Trouble: long without energy, or low in health.
+	int SecondsWithoutEnergy = 0;
+	bool bInTrouble = false;
 	int TimesSpoken = 0;
 	std::int64_t CalledUntilStep = -1;              // It was called by name and knows where the hand is until then.
 	int PointedKind = -1;                           // The kind of thing the hand is showing it now, or -1.
@@ -269,6 +273,59 @@ struct FWorldCreature
 	std::array<std::int64_t, SimTypes::ObjectKindCount> HurtUntilStep{};
 
 	FWorldCreature(int InId, const FCreature& InCreature);
+};
+
+// Something that happened, with its time (scope doc, Step 11: event log).
+// The ones marked as notices are the big moments a caretaker who is not
+// watching should be told of: an egg laid, a hatching, a creature in
+// trouble, a death (Step 10).
+enum class EWorldEvent : std::uint8_t
+{
+	Hatched,       // Creature: the hatchling. Other: its mother. Notice.
+	EggLaid,       // Creature: the mother. Object: the egg. Notice.
+	Mated,         // Creature: the female. Other: the male.
+	Died,          // Creature. Value: the ECauseOfDeath. Notice.
+	InTrouble,     // Creature: long without energy, or its health is low. Value: its health. Notice.
+	Recovered,     // Creature: out of trouble again.
+	Scratched,     // Creature.
+	Slapped,       // Creature.
+	HandSpoke,     // Word: the first word typed. Value: how many creatures heard.
+	Spoke,         // Creature. Word: the first word it said. Value: 1 for a babble.
+	WordLearned    // Creature: a word tied firmly for the first time. Word: the word.
+};
+
+struct FWorldEvent
+{
+	std::int64_t Serial = 0;         // Counts up for ever, so the game can ask for what is new.
+	std::int64_t Step = 0;
+	EWorldEvent Type = EWorldEvent::Hatched;
+	bool bNotice = false;
+	int CreatureId = SimWorld::NoCreature;
+	int OtherId = SimWorld::NoCreature;
+	int ObjectId = SimWorld::NoObject;
+	int Area = SimWorld::NoArea;
+	FVec2 Position;                  // Where it happened, so that picking a notice can jump there.
+	double Value = 0.0;
+	FWordText Word{};
+};
+
+// The world at the end of one hour of play, for the world graphs (Step 11).
+struct FWorldHourSample
+{
+	int Hour = 0;                    // Hours of play since the world began.
+	int Living = 0;
+	int Babies = 0;
+	int Children = 0;
+	int Adults = 0;
+	int Old = 0;
+	int Eggs = 0;
+	int Food = 0;                    // Fruit and food lying about.
+	int Hatched = 0;                 // During the hour.
+	int Starved = 0;
+	int Hurt = 0;
+	int DiedOld = 0;
+	double MeanEnergy = 0.0;         // Of the living.
+	double MeanHealth = 0.0;
 };
 
 // What came of reading a saved world.
@@ -327,6 +384,12 @@ struct FWorldRules
 	double PointPull = 0.5;          // Extra pull of the kind of thing the hand points at, for creatures that see the hand.
 	double CallPull = 1.0;           // Extra pull of the hand for a creature called by name.
 	double CallLastsSeconds = 4.0;
+
+	// Notices and logs.
+	double TroubleAfterSecondsWithoutEnergy = 300.0;   // A creature this long without energy is in trouble.
+	double TroubleBelowHealth = 0.5;                   // So is one whose health is this low.
+	int EventsKept = 2000;                             // The event log keeps this many of the newest events.
+	int HoursKept = 2000;                              // And this many hours of world graphs.
 
 	// Words.
 	double HandVoiceRange = 8.0;     // Typed words reach only the creatures this near the hand.
@@ -421,6 +484,18 @@ public:
 	const FLifeRecord* FindRecord(int CreatureId) const;
 	bool SetName(int CreatureId, const char* Name);   // Cut to fit if it is too long.
 
+	// The event log: what has happened, oldest first. Each event has a serial
+	// number that only rises. To follow along, remember the last serial seen
+	// and ask for the events after it.
+	int GetEventCount() const;
+	const FWorldEvent& GetEventAt(int Index) const;
+	std::int64_t GetLastEventSerial() const;
+	int FirstEventAfter(std::int64_t Serial) const;   // The place of the first event newer than Serial. GetEventCount() if none is.
+
+	// The world graphs: one sample for each hour of play.
+	int GetHourSampleCount() const;
+	const FWorldHourSample& GetHourSampleAt(int Index) const;
+
 	// Saving (scope doc, Step 1: one save per world, and no going back).
 	// Save writes everything the world is into Out. A world read back with
 	// Load carries on exactly as the saved one would have: every creature,
@@ -460,6 +535,10 @@ private:
 	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;
 	void UpdateBreeding();
+	void UpdateTroubleOneSecond();
+	void SampleHour();
+	void Note(EWorldEvent Type, bool bNotice, int CreatureId, int OtherId, int ObjectId, int Area, FVec2 Position, double Value,
+		const FWordText* Word = nullptr);
 	void UpdateEggsOneSecond();
 	void NoteDeaths();
 	bool WantsToMate(const FWorldCreature& Body) const;
@@ -494,6 +573,11 @@ private:
 	FWorldHand Hand;
 	std::vector<FUtterance> Utterances;
 	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	std::vector<FWorldEvent> Events;
+	std::int64_t NextEventSerial = 1;
+	std::vector<FWorldHourSample> HourSamples;
+	FWorldHourSample ThisHour;                 // Counts gathered since the last sample.
+	int SecondsThisHour = 0;
 	std::vector<FWorldEgg> Eggs;
 	std::vector<FLifeRecord> Records;
 	int EggTypeIndex = SimWorld::NoType;
