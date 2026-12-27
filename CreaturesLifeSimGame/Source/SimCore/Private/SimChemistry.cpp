@@ -208,11 +208,15 @@ void FChemistry::Step(const FBodyState& Body)
 		{
 			Rise += Genes.TirednessMovingPerSecond * Dt;
 		}
+		Rise *= 1.0 + Genes.TirednessInDarkBoost * Clamp01(Body.Darkness);
 		Tiredness = Clamp01(Tiredness + Rise);
 	}
 
-	// Pain fades with time. Starving hurts.
+	// Pain fades with time. Starving hurts. Pain wearing off by itself is not
+	// relief the creature earned, so it brings no reward.
+	const double PainBeforeFading = Pain;
 	Pain *= PainKeepPerStep;
+	const double PainFaded = PainBeforeFading - Pain;
 	if (bStarving)
 	{
 		Pain += Genes.StarvePainPerSecond * Dt;
@@ -259,6 +263,7 @@ void FChemistry::Step(const FBodyState& Body)
 	// A falling drive is its own small reward, so a creature can learn alone.
 	// This counts falls since the last step, including ones caused by Add().
 	double DriveFall = 0.0;
+	ReliefByDrive.fill(0.0);
 	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
 	{
 		const double Before = DrivesAtLastStep[static_cast<std::size_t>(Drive)];
@@ -267,14 +272,33 @@ void FChemistry::Step(const FBodyState& Body)
 		{
 			Fall -= UrgeFaded;
 		}
+		else if (Drive == static_cast<int>(EDrive::Pain))
+		{
+			Fall -= PainFaded;
+		}
 		if (Fall > 0.0 && Before >= Genes.RewardMinDrive)
 		{
 			// Relief from a strong drive counts for more than relief from a faint one.
 			DriveFall += Fall * Before;
+			ReliefByDrive[static_cast<std::size_t>(Drive)] = Genes.RewardPerDriveFall * Fall * Before;
 		}
 	}
 	Reward = Clamp01(Reward + Genes.RewardPerDriveFall * DriveFall);
-	Punishment = Clamp01(Punishment + FullnessDiscomfort);
+
+	// Pain and fear arriving are their own punishment. This counts rises since
+	// the last step, including ones caused by Add(): a hit, a slap, a hazard.
+	double HurtRise = 0.0;
+	const EDrive HurtDrives[2] = {EDrive::Pain, EDrive::Fear};
+	for (const EDrive Drive : HurtDrives)
+	{
+		const double Now = GetDrive(Drive);
+		const double Rise = Now - DrivesAtLastStep[static_cast<std::size_t>(static_cast<int>(Drive))];
+		if (Rise > 0.0)
+		{
+			HurtRise += Rise * Now;
+		}
+	}
+	Punishment = Clamp01(Punishment + FullnessDiscomfort + Genes.PunishmentPerHurtRise * HurtRise);
 
 	RememberDrives();
 }
@@ -327,6 +351,16 @@ bool FChemistry::IsDead() const
 bool FChemistry::MustSleep() const
 {
 	return Get(EChemical::Tiredness) >= Genes.ForceSleepAt;
+}
+
+double FChemistry::GetRelief(EDrive Drive) const
+{
+	const int Index = static_cast<int>(Drive);
+	if (Index < 0 || Index >= SimTypes::DriveCount)
+	{
+		return 0.0;
+	}
+	return ReliefByDrive[static_cast<std::size_t>(Index)];
 }
 
 FChemistry::FSavedState FChemistry::GetSavedState() const

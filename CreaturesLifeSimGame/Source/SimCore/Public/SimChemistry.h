@@ -48,6 +48,7 @@ struct FChemistryGenes
 	double TirednessSleepPerSecond = 1.0 / 1200.0;  // Falls fast when asleep.
 	double BedSleepMultiplier = 1.5;                // Faster still on a bed.
 	double ForceSleepAt = 0.95;                     // At this level the creature falls asleep whatever its brain wants.
+	double TirednessInDarkBoost = 0.5;              // Awake in full dark it tires this much faster, so creatures tire toward night.
 
 	// Pain fades with time. Starving hurts.
 	double PainHalfLifeSeconds = 20.0;
@@ -80,6 +81,11 @@ struct FChemistryGenes
 	// creature learns to rest all day from the tiny relief of not being tired.
 	double RewardMinDrive = 0.2;
 
+	// Pain and fear arriving are their own punishment, the mirror of relief:
+	// punishment added = this number x the rise x the level it rose to.
+	// Without this a creature can earn reward by stepping in and out of danger.
+	double PunishmentPerHurtRise = 2.0;
+
 	// Food eaten when the creature is already full is uncomfortable, so it
 	// learns to eat when hungry and to leave food alone when full.
 	// Punishment added = this number x the food eaten x how full it is.
@@ -99,6 +105,9 @@ struct FBodyState
 
 	// 0 until old age starts, then rising to 1 at the end of a full life.
 	double OldAge = 0.0;
+
+	// 0 in full light, 1 in the dark.
+	double Darkness = 0.0;
 
 	// 0 when no hazard is near, up to 1 when one is right beside the creature.
 	double HazardNearness = 0.0;
@@ -137,6 +146,11 @@ public:
 	// True when tiredness is so high that the creature must fall asleep.
 	bool MustSleep() const;
 
+	// How much of the last step's new reward came from this drive falling.
+	// The brain uses it so that relief from hunger teaches what the creature
+	// did about hunger, and not what it happened to do while bored.
+	double GetRelief(EDrive Drive) const;
+
 	// The state that must be saved with a creature, besides its genes.
 	struct FSavedState
 	{
@@ -163,6 +177,9 @@ private:
 	// Stored food added through Add() since the last step, including any there
 	// was no room for. Eating while full is felt on the next step.
 	double FoodEatenSinceLastStep = 0.0;
+
+	// Reward added in the last step for each drive that fell. Not saved: it lasts one step.
+	std::array<double, SimTypes::DriveCount> ReliefByDrive{};
 
 	// How much of each fading chemical is left after one step. Worked out from the genes.
 	double PainKeepPerStep = 1.0;

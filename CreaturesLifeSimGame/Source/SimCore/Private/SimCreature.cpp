@@ -131,7 +131,8 @@ void FCreature::Step(const FCreatureSenses& Senses)
 		TiredRestSteps = (bTired && Action == EAction::Rest) ? TiredRestSteps + 1 : 0;
 		const bool bDozedOff = TiredRestSteps >= static_cast<int>(Genes.RestToSleepSeconds * FSimClock::StepsPerSecond);
 
-		if (Chemistry.MustSleep() || bDozedOff || (bTired && Action == EAction::Sleep))
+		const bool bChoseSleep = bTired && Action == EAction::Sleep && (!Senses.bInWorld || Senses.bMaySleep);
+		if (Chemistry.MustSleep() || bDozedOff || bChoseSleep)
 		{
 			bSleeping = true;
 			TiredRestSteps = 0;
@@ -142,11 +143,14 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	FBodyState Body;
 	Body.bSleeping = bSleeping;
 	Body.bResting = !bSleeping && Action == EAction::Rest;
-	Body.bMoving = !bSleeping && (Action == EAction::Come || Action == EAction::Run || Action == EAction::Wander);
+	Body.bMoving = !bSleeping && (Senses.bInWorld
+		? Senses.bWalked
+		: (Action == EAction::Come || Action == EAction::Run || Action == EAction::Wander));
 	Body.bOnBed = Senses.bOnBed;
 	Body.bAdult = bHasGenome ? Stage == ELifeStage::Adult : Maturity >= 1.0;
 	Body.OldAge = OldAge;
-	Body.HazardNearness = Senses.Nearness[static_cast<std::size_t>(EObjectKind::Hazard)];
+	Body.HazardNearness = Senses.bInWorld ? Senses.Danger : Senses.Nearness[static_cast<std::size_t>(EObjectKind::Hazard)];
+	Body.Darkness = Senses.bInWorld ? Senses.Darkness : 0.0;
 	Chemistry.Step(Body);
 
 	if (Chemistry.IsDead())
@@ -159,6 +163,7 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	for (int Drive = 0; Drive < SimTypes::DriveCount; ++Drive)
 	{
 		Inputs.Drives[static_cast<std::size_t>(Drive)] = Chemistry.GetDrive(static_cast<EDrive>(Drive));
+		Inputs.DriveRelief[static_cast<std::size_t>(Drive)] = Chemistry.GetRelief(static_cast<EDrive>(Drive));
 	}
 	Inputs.Nearness = Senses.Nearness;
 	Inputs.ExtraPull = Senses.ExtraPull;

@@ -33,6 +33,15 @@ struct FCreatureSenses
 
 	bool bOnBed = false;
 
+	// Set by the world. Without it the creature goes by its own action: it
+	// counts as walking whenever it chooses to come, run or wander, and fears
+	// a hazard by how near it looks.
+	bool bInWorld = false;
+	bool bWalked = false;      // It walked during the last step.
+	bool bMaySleep = true;     // False while it is still on its way to the bed it chose to sleep on.
+	double Danger = 0.0;       // 0 when no hazard is close, up to 1 when it touches one.
+	double Darkness = 0.0;     // 0 in full light, 1 in the dark.
+
 	// Only for a creature made without a genome, which does not grow by
 	// itself: 0 for a hatchling, 1 for an adult. A creature made from a
 	// genome works out its own maturity from its age and ignores this.

@@ -56,6 +56,7 @@ struct FBrainGenes
 	double ExploreBase = 0.02;             // Chance that a decision is a random action.
 	double ExploreWhenBored = 0.2;         // Added at full boredom.
 	double ExploreWhenYoung = 0.1;         // Added for a hatchling, falling to nothing in an adult.
+	double ExploreHoldSeconds = 1.5;       // It keeps a random try up this long, so the try can come to something.
 	double ScoreNoise = 0.02;              // Breaks ties between equal actions.
 
 	double DriveThreshold = 0.2;           // A drive below this does not light any cell.
@@ -95,6 +96,13 @@ struct FBrainInputs
 	// The reward and punishment chemicals.
 	double Reward = 0.0;
 	double Punishment = 0.0;
+
+	// How much of this step's new reward came from each drive falling. Relief
+	// from a drive teaches only the situations that drive is part of, and the
+	// ones no drive is part of. Reward from anywhere else (a scratch, a word of
+	// praise) and all punishment teach every link that was just used.
+	// Left at zero, all reward counts as coming from somewhere else.
+	std::array<double, SimTypes::DriveCount> DriveRelief{};
 
 	// 0 for a hatchling, 1 for an adult.
 	double Maturity = 1.0;
@@ -168,7 +176,7 @@ private:
 	int FindOrMakeCell(int Key);
 	void FreeCell(int Cell);
 
-	void Learn(double Signal);
+	void Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief);
 	void FadeMarks();
 	void FadeLinksOneSecond(bool bSleeping);
 	void ChooseFocus(const FBrainInputs& Inputs);
@@ -197,6 +205,8 @@ private:
 	std::int64_t StepNow = 0;
 	int LastActionIndex = -1;
 	int StepsUntilDecision = 0;
+	int ExploreDecisionsLeft = 0;          // Decisions for which it still keeps up its random try.
+	int ExploreAction = 0;
 	int StepsUntilFade = 0;
 	int AttentionHoldSteps = 0;
 	double LastReward = 0.0;

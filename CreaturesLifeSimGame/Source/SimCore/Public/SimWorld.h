@@ -1,0 +1,321 @@
+// The world creatures live in (scope doc, Step 9: World and ecology, and
+// Step 4: Senses and attention).
+//
+// The world is made of areas, each about the size of a room, joined by open
+// ground or by doorways. Objects and creatures stand on flat ground inside
+// an area. Every area is simulated all the time, watched or not.
+//
+// Each step the world tells every creature what it can sense, lets the
+// creature's own brain choose an action, and then carries that action out:
+// it moves the creature's body and applies what the action does. The world
+// never chooses for a creature.
+//
+// This is the simulation's own simple picture of the world: flat rectangles,
+// no heights. The real layout is drawn later, with the art, and the game will
+// place things by these positions.
+//
+// Distances are in metres, times in seconds of play, angles in radians.
+// The numbers in FWorldRules and FObjectType are starting values for tuning.
+
+#pragma once
+
+#include "SimCreature.h"
+#include "SimGenome.h"
+#include "SimRandom.h"
+#include "SimTypes.h"
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+struct FVec2
+{
+	double X = 0.0;
+	double Y = 0.0;
+};
+
+// What an area can smell of. Smell spreads from area to area, so it reaches round corners.
+enum class ESmell : std::uint8_t
+{
+	Food,
+	Fruit,
+	Creature,
+	Hazard,
+
+	Count = 4
+};
+
+namespace SimWorld
+{
+	constexpr int SmellCount = static_cast<int>(ESmell::Count);
+	constexpr int NoObject = -1;
+	constexpr int NoCreature = -1;
+	constexpr int NoArea = -1;
+	constexpr int NoType = -1;
+
+	// The smell an object of this kind gives off, or -1 if it has none.
+	int SmellOfKind(EObjectKind Kind);
+}
+
+// One area: a rectangle of flat ground.
+struct FAreaSetup
+{
+	FVec2 Centre;
+	FVec2 HalfSize{5.0, 5.0};
+	double Openness = 1.0;   // How much daylight reaches it: 1 under open sky, 0 deep in a cave.
+	double Warmth = 0.7;     // 0 to 1.
+	double Lamp = 0.0;       // Light of its own, day and night. 0 to 1.
+};
+
+struct FArea
+{
+	FAreaSetup Setup;
+	double Light = 0.0;      // Now. 0 dark, 1 full daylight.
+	std::array<double, SimWorld::SmellCount> Smell{};   // Now. 0 to 1 each.
+};
+
+// Where two areas join. A creature crosses at Point, and can see and walk
+// through an opening this wide to each side of it.
+struct FAreaLink
+{
+	int AreaA = SimWorld::NoArea;
+	int AreaB = SimWorld::NoArea;
+	FVec2 Point;
+	double HalfWidth = 1.0;
+	bool bDoorway = false;   // A doorway in a wall, or open ground.
+	bool bAlongY = false;    // The opening runs north to south (worked out when the areas are joined).
+};
+
+// Everything that objects of one type share. Each object sets its own effects
+// (scope doc, Step 3): these are the dials. A type uses only the parts that
+// fit it and leaves the rest at zero.
+struct FObjectType
+{
+	EObjectKind Kind = EObjectKind::Something;
+	double Radius = 0.2;             // How big it is.
+	bool bLoose = false;             // Can be picked up and carried.
+
+	// Food and fruit.
+	int Bites = 0;                   // Bites in a fresh one. 0 if it cannot be eaten.
+	double FoodPerBite = 0.0;        // Stored food each bite gives.
+	double RotSeconds = 0.0;         // It rots away after this long. 0 for never.
+
+	// Toys. Pushing or pulling one lowers boredom by the creature's own
+	// PlayBoredomRelief times this.
+	double PlayValue = 0.0;
+
+	// Hazards. While a creature touches it:
+	double TouchPainPerSecond = 0.0;
+	double TouchHealthPerSecond = 0.0;   // Health lost.
+	double DangerRange = 0.0;            // A creature this close starts to fear it.
+
+	// Plants. A plant bears fruit of BearsType at intervals while it has light
+	// and warmth, up to MaxFruit at a time, dropped within DropRadius.
+	int BearsType = SimWorld::NoType;
+	double BearSeconds = 0.0;        // Time for one fruit in full light and warmth.
+	int MaxFruit = 0;
+	double DropRadius = 1.0;
+
+	// Machines. Pushing it gives one object of DispensesType. Then it needs RefillSeconds.
+	int DispensesType = SimWorld::NoType;
+	double RefillSeconds = 0.0;
+};
+
+struct FWorldObject
+{
+	int Id = SimWorld::NoObject;     // Never reused in one world.
+	int Type = SimWorld::NoType;
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	int BitesLeft = 0;
+	double AgeSeconds = 0.0;
+	double TimerSeconds = 0.0;       // A plant's growth toward its next fruit, or a machine's wait until it is full again.
+	int LiveFruit = 0;               // A plant's fruit that have not been eaten or rotted yet.
+	int ParentId = SimWorld::NoObject;   // The plant a fruit came from.
+	int CarriedById = SimWorld::NoCreature;
+	std::int64_t MovedAtStep = -1;   // The last step it moved, for attention.
+	bool bRemoved = false;
+};
+
+// What a creature senses of one kind of object right now.
+struct FSensedKind
+{
+	double Nearness = 0.0;           // 0 not sensed, up to 1 right beside it.
+	int ObjectId = SimWorld::NoObject;       // The nearest object of this kind it senses, if it is an object.
+	int CreatureId = SimWorld::NoCreature;   // Or the nearest other creature.
+	bool bSmellOnly = false;         // It smells it but cannot see or touch one.
+	bool bTouching = false;          // Within reach.
+	FVec2 Position;                  // Where that nearest one is.
+};
+
+struct FWorldCreature
+{
+	int Id = SimWorld::NoCreature;   // Never reused in one world.
+	FCreature Creature;
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	double Facing = 0.0;             // The way it looks, as an angle.
+	int CarryingId = SimWorld::NoObject;
+	bool bWalkedLastStep = false;
+	double DeadSeconds = 0.0;        // How long it has been dead. The body stays a short while.
+
+	// What it senses now, for each kind of object.
+	std::array<FSensedKind, SimTypes::ObjectKindCount> Sensed{};
+
+	// Counted by the world, for tests and the inspection tools.
+	int BitesEaten = 0;
+	double MetresWalked = 0.0;
+
+	// Working state.
+	double Danger = 0.0;             // 0 when no hazard is close, up to 1 when it touches one.
+	double TouchPainPerSecond = 0.0; // From the hazards it touches now.
+	double TouchHealthPerSecond = 0.0;
+	bool bHasCompany = false;        // Another living creature is close.
+	int ActWaitSteps = 0;            // Steps until it can bite, push or hit again.
+	bool bHasWanderGoal = false;
+	int WanderArea = SimWorld::NoArea;
+	FVec2 WanderGoal;
+	std::array<std::int64_t, SimTypes::ObjectKindCount> LastSensedStep{};
+	std::array<std::int64_t, SimTypes::ObjectKindCount> NewUntilStep{};
+	std::array<std::int64_t, SimTypes::ObjectKindCount> HurtUntilStep{};
+
+	FWorldCreature(int InId, const FCreature& InCreature);
+};
+
+// The world's own numbers.
+struct FWorldRules
+{
+	// Day and night. A day lasts about an hour of play, and a world starts at dawn.
+	double DayLengthSeconds = 3600.0;
+
+	// Smell. Each second every source adds to its area, each area passes some
+	// on to the areas it joins, and all of it fades.
+	double SmellPerSourcePerSecond = 0.05;
+	double SmellSpreadPerSecond = 0.1;
+	double SmellFadePerSecond = 0.1;
+	double SmellNearness = 0.3;      // Nearness of a thing that is only smelled = this x the smell.
+
+	// How long one act takes before the creature can act again.
+	double BiteSeconds = 2.0;
+	double PushSeconds = 1.5;
+	double HitSeconds = 1.5;
+
+	// Attention.
+	double MovingPull = 0.15;        // Extra pull of a kind that is moving.
+	double NewPull = 0.3;            // Extra pull of a kind that has just come into its senses.
+	double NewAfterSeconds = 30.0;   // A kind is new again after this long unsensed.
+	double NewLastsSeconds = 3.0;
+	double HurtPull = 1.0;           // Whatever just hurt it takes its attention at once.
+	double HurtLastsSeconds = 2.0;
+	double DangerPull = 1.0;         // Extra pull of a hazard it is right beside, falling to nothing at the edge of its danger range.
+
+	// Other creatures.
+	double CompanyRange = 3.0;       // Another creature this close is company.
+
+	// Wandering.
+	double WanderLeaveChance = 0.3;  // Chance that the next wander goal is in a neighbouring area.
+	double TurnPerSecond = 1.5;      // How fast it turns to look round for something it only smells.
+
+	// A body stays this long after death, then fades.
+	double BodyStaysSeconds = 300.0;
+};
+
+class FWorld
+{
+public:
+	explicit FWorld(std::uint64_t InSeed = 0, const FWorldRules& InRules = FWorldRules());
+
+	// Building the world. Each returns the new thing's index or id, or -1 if it could not be added.
+	int AddArea(const FAreaSetup& Setup);
+	int LinkAreas(int AreaA, int AreaB, FVec2 Point, double HalfWidth, bool bDoorway);
+	int AddObjectType(const FObjectType& Type);
+	int AddObject(int Type, int Area, FVec2 Position);                      // Returns its id.
+	int AddCreature(const FGenome& Genome, ESex Sex, int Area, FVec2 Position);   // A hatchling. Returns its id.
+	int AddCreature(const FCreature& Creature, int Area, FVec2 Position);   // Any creature. Returns its id.
+
+	// Runs one simulation step for everything in the world.
+	void Step();
+
+	// Reading the world.
+	std::uint64_t GetSeed() const;
+	std::int64_t GetStepCount() const;
+	double GetSeconds() const;
+	double GetDaylight() const;      // 0 at night, 1 in full day.
+	const FWorldRules& GetRules() const;
+
+	int GetAreaCount() const;
+	const FArea& GetArea(int Area) const;
+	int GetLinkCount() const;
+	const FAreaLink& GetLink(int Link) const;
+	int GetObjectTypeCount() const;
+	const FObjectType& GetObjectType(int Type) const;
+
+	// Objects and creatures are listed in the order they were added. A place in
+	// the list can change when something is removed, so keep ids, not places.
+	int GetObjectCount() const;
+	const FWorldObject& GetObjectAt(int Index) const;
+	const FWorldObject* FindObject(int Id) const;
+	int CountObjectsOfKind(EObjectKind Kind) const;
+
+	int GetCreatureCount() const;                 // Living, and dead ones whose body is still there.
+	int GetLivingCreatureCount() const;
+	const FWorldCreature& GetCreatureAt(int Index) const;
+	FWorldCreature* FindCreature(int Id);
+	const FWorldCreature* FindCreature(int Id) const;
+
+	// Can a creature standing at From, in FromArea, looking along Facing, see the point To in ToArea?
+	bool CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const;
+
+private:
+	void UpdateLight();
+	void UpdateSmells();
+	void UpdateObjectsOneSecond();
+	void UpdateSenses(FWorldCreature& Body);
+	void StepCreature(FWorldCreature& Body);
+	void CarryOutAction(FWorldCreature& Body);
+	bool WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin);
+	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
+	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
+	bool Wander(FWorldCreature& Body);   // True when it has just reached the place it set out for.
+	void FollowSmell(FWorldCreature& Body, ESmell Smell);
+	void ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Object);
+	void ActOnCreature(FWorldCreature& Body, EAction Action, FWorldCreature& Other);
+	void Hurt(FWorldCreature& Body, EObjectKind ByKind);
+	void NothingHappened(FWorldCreature& Body);
+	void RemoveObject(FWorldObject& Object);
+	void SweepRemoved();
+	void RebuildRoutes();
+	void SpawnLater(int Type, int Area, FVec2 Position, int ParentId);
+	void LetGo(FWorldCreature& Body);
+	FVec2 CrossingPoint(int Link, FVec2 From, FVec2 To) const;
+	bool PassesThrough(int Link, FVec2 From, FVec2 To) const;
+
+	int FindLink(int FromArea, int ToArea) const;         // A link that joins the two, or -1.
+	bool CanReach(int FromArea, FVec2 From, int ToArea, FVec2 To) const;   // No wall between two points close together.
+	int NextLinkToward(int FromArea, int ToArea) const;   // The first link on the shortest way, or -1.
+	int OtherSide(int Link, int Area) const;
+	FVec2 ClampToArea(int Area, FVec2 Position) const;
+	FVec2 RandomPointIn(int Area);
+	FWorldObject* FindObjectMutable(int Id);
+
+	std::uint64_t Seed = 0;
+	FWorldRules Rules;
+	FSimRandom Random;               // The world's own chance. Each creature has its own.
+	std::int64_t StepCount = 0;
+	double Daylight = 0.0;
+	int NextObjectId = 0;
+	int NextCreatureId = 0;
+	int StepsUntilSecond = 0;
+
+	std::vector<FArea> Areas;
+	std::vector<FAreaLink> Links;
+	std::vector<FObjectType> Types;
+	std::vector<FWorldObject> Objects;
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	std::vector<FWorldCreature> Creatures;
+
+	// For every pair of areas, the first link on the shortest way from one to the other. -1 if there is no way.
+	std::vector<int> Routes;
+	bool bRoutesStale = true;
+	std::vector<double> SmellScratch;
+};

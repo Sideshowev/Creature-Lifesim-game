@@ -316,3 +316,105 @@ SIM_TEST(Brain_HasLimitedRoom)
 	// The cell that holds an instinct is never freed.
 	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Food), EAction::Eat) > 0.49);
 }
+
+SIM_TEST(Brain_PunishmentNeverTeachesLookingAway)
+{
+	// Hungry, with fruit in front of it, and punished every time it eats.
+	// It learns not to eat. It does not learn to stop looking at fruit when hungry.
+	FBrain Brain;
+	SimBrain::AddStarterInstincts(Brain);
+	FSimRandom Random(21);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Fruit)] = 0.8;
+	Inputs.Drives[D(EDrive::Hunger)] = 0.8;
+
+	const double Before = Brain.GetAttentionLink(EDrive::Hunger, EObjectKind::Fruit);
+	const double EatBefore = Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat);
+	SIM_CHECK(Before > 0.0);
+	SIM_CHECK(EatBefore > 0.4);
+	CountAction(Brain, Inputs, Random, 400, EAction::Eat, 0.0, 0.5);
+	Inputs.Punishment = 0.0;
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Fruit), EAction::Eat) < EatBefore * 0.5);
+	SIM_CHECK(CountAction(Brain, Inputs, Random, 200, EAction::Eat) < 40);
+	const double After = Brain.GetAttentionLink(EDrive::Hunger, EObjectKind::Fruit);
+	SIM_CHECK(After > 0.0);
+	SIM_CHECK(After > Before * 0.9);   // Only the slow fading of any link.
+}
+
+SIM_TEST(Brain_ReliefTeachesOnlyItsOwnDrive)
+{
+	// Hungry and bored at once, with a toy in front of it. Pushing the toy
+	// lowers boredom. That teaches "bored, toy: push", and teaches nothing
+	// about what to do with a toy when hungry.
+	FBrain Brain;
+	FSimRandom Random(22);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.8;
+	Inputs.Drives[D(EDrive::Hunger)] = 0.8;
+	Inputs.Drives[D(EDrive::Boredom)] = 0.8;
+
+	double Reward = 0.0;
+	int Made = 0;
+	while (Made < 800)
+	{
+		Reward *= FadePerStep;
+		Inputs.Reward = Reward;
+		const FBrainOutput& Output = Brain.Step(Inputs, Random);
+		Inputs.DriveRelief[D(EDrive::Boredom)] = 0.0;
+		if (!Output.bNewDecision)
+		{
+			continue;
+		}
+		++Made;
+		if (Output.Action == EAction::Push)
+		{
+			// The reward that arrives next step is all relief from boredom.
+			Reward = Reward + 0.2 > 1.0 ? 1.0 : Reward + 0.2;
+			Inputs.DriveRelief[D(EDrive::Boredom)] = 0.2;
+		}
+	}
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Boredom), Ki(EObjectKind::Toy), EAction::Push) > 0.4);
+	SIM_CHECK(Brain.GetLink(Di(EDrive::Hunger), Ki(EObjectKind::Toy), EAction::Push) == 0.0);
+	SIM_CHECK(Brain.GetAttentionLink(EDrive::Boredom, EObjectKind::Toy) > 0.0);
+	SIM_CHECK(Brain.GetAttentionLink(EDrive::Hunger, EObjectKind::Toy) == 0.0);
+}
+
+SIM_TEST(Brain_ARandomTryIsKeptUpForAMoment)
+{
+	// With nothing pulling it any way, its random tries come in runs: the same
+	// action for about a second and a half, long enough to come to something.
+	FBrainGenes Genes;
+	Genes.ExploreBase = 0.1;
+	Genes.ScoreNoise = 0.0;
+	FBrain Brain(Genes);
+	FSimRandom Random(23);
+	FBrainInputs Inputs;
+	Inputs.Nearness[K(EObjectKind::Toy)] = 0.8;
+
+	int Decisions = 0;
+	int Explored = 0;
+	int Runs = 0;
+	bool bWasExploring = false;
+	while (Decisions < 8000)
+	{
+		const FBrainOutput& Output = Brain.Step(Inputs, Random);
+		if (!Output.bNewDecision)
+		{
+			continue;
+		}
+		++Decisions;
+		if (Output.bExplored)
+		{
+			++Explored;
+			if (!bWasExploring)
+			{
+				++Runs;
+			}
+		}
+		bWasExploring = Output.bExplored;
+	}
+	// About a tenth of its time goes on random tries, as the gene says.
+	SIM_CHECK(Explored > 600 && Explored < 1000);
+	// And each try lasts several decisions.
+	SIM_CHECK(Runs > 0 && Explored / Runs >= 3);
+}

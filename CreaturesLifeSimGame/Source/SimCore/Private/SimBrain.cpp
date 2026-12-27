@@ -225,14 +225,27 @@ void FBrain::AddAttentionInstinct(EDrive Drive, EObjectKind Kind, double Strengt
 	AttentionSlow[Link] = Clamp(AttentionSlow[Link] + Strength, -1.0, 1.0);
 }
 
-void FBrain::Learn(double Signal)
+void FBrain::Learn(double Signal, const std::array<double, SimTypes::DriveCount>& Relief)
 {
-	const double Amount = Genes.LearnRate * Signal;
+	double ReliefTotal = 0.0;
+	for (int Drive = 0; Drive < DriveCount; ++Drive)
+	{
+		ReliefTotal += Relief[Idx(Drive)];
+	}
 
 	for (int Cell = 0; Cell < UsedLimit; ++Cell)
 	{
 		// Only links marked as just used can learn.
 		if (Cells[Idx(Cell)].Key < 0 || !Cells[Idx(Cell)].bMarked)
+		{
+			continue;
+		}
+
+		// Relief from a drive teaches the cells that drive is part of. A cell
+		// for the focus alone learns from any relief.
+		const int CellDrive = Cells[Idx(Cell)].Key / (KindCount + 1) - 1;
+		const double Amount = Genes.LearnRate * (Signal + (CellDrive >= 0 ? Relief[Idx(CellDrive)] : ReliefTotal));
+		if (Amount == 0.0)
 		{
 			continue;
 		}
@@ -271,11 +284,17 @@ void FBrain::Learn(double Signal)
 		}
 	}
 
-	// The links that steered attention learn the same way.
+	// The links that steered attention learn from good outcomes only: relief of
+	// their own drive, and reward. Punishment teaches a creature what not to do
+	// with a thing, never to stop looking at it. If it did, a hungry creature
+	// that was hurt or disappointed near food would learn to look away from
+	// food, and the hungrier it grew the less it would look.
+	const double GoodSignal = Signal > 0.0 ? Signal : 0.0;
 	for (int Link = 0; bAttentionMarked && Link < DriveCount * KindCount; ++Link)
 	{
 		if (AttentionMark[Idx(Link)] >= MarkFloor)
 		{
+			const double Amount = Genes.LearnRate * (GoodSignal + Relief[Idx(Link / KindCount)]);
 			AttentionQuick[Idx(Link)] = Clamp(AttentionQuick[Idx(Link)] + Amount * AttentionMark[Idx(Link)], -1.0, 1.0);
 		}
 	}
@@ -515,14 +534,31 @@ void FBrain::Decide(const FBrainInputs& Inputs, FSimRandom& Random)
 	}
 
 	// Sometimes it tries something at random, more often when bored or young.
+	// ExploreChance is the share of its time spent on random tries. A try is
+	// kept up for a moment, so that it can come to something: a bite, a push.
 	const double ExploreChance = Genes.ExploreBase
 		+ Genes.ExploreWhenBored * Boredom
 		+ Genes.ExploreWhenYoung * (1.0 - Clamp(Inputs.Maturity, 0.0, 1.0));
-	const bool bExplore = Random.NextChance(ExploreChance);
-	const int RandomAction = Random.NextInt(ActionCount);
-	if (bExplore)
+	int HoldDecisions = static_cast<int>(std::lround(Genes.ExploreHoldSeconds * FSimClock::StepsPerSecond / Genes.DecisionIntervalSteps));
+	if (HoldDecisions < 1)
 	{
+		HoldDecisions = 1;
+	}
+	const bool bStartTry = Random.NextChance(ExploreChance / HoldDecisions);
+	const int RandomAction = Random.NextInt(ActionCount);
+	bool bExplore = false;
+	if (ExploreDecisionsLeft > 0)
+	{
+		--ExploreDecisionsLeft;
+		BestAction = ExploreAction;
+		bExplore = true;
+	}
+	else if (bStartTry)
+	{
+		ExploreAction = RandomAction;
+		ExploreDecisionsLeft = HoldDecisions - 1;
 		BestAction = RandomAction;
+		bExplore = true;
 	}
 
 	// Switching to another action dims the older marks, so a reward that follows
@@ -569,10 +605,18 @@ const FBrainOutput& FBrain::Step(const FBrainInputs& Inputs, FSimRandom& Random)
 	// scratch teaches one lesson however long the chemical takes to fade.
 	const double Reward = Clamp(Inputs.Reward, 0.0, 1.0);
 	const double Punishment = Clamp(Inputs.Punishment, 0.0, 1.0);
-	double Signal = 0.0;
-	if (Reward > LastReward)
+	std::array<double, DriveCount> Relief{};
+	double ReliefTotal = 0.0;
+	for (int Drive = 0; Drive < DriveCount; ++Drive)
 	{
-		Signal += Reward - LastReward;
+		Relief[Idx(Drive)] = Clamp(Inputs.DriveRelief[Idx(Drive)], 0.0, 1.0);
+		ReliefTotal += Relief[Idx(Drive)];
+	}
+	// What is left of the new reward once relief is taken out came from somewhere else.
+	double Signal = 0.0;
+	if (Reward - LastReward > ReliefTotal)
+	{
+		Signal += Reward - LastReward - ReliefTotal;
 	}
 	if (Punishment > LastPunishment)
 	{
@@ -580,9 +624,9 @@ const FBrainOutput& FBrain::Step(const FBrainInputs& Inputs, FSimRandom& Random)
 	}
 	LastReward = Reward;
 	LastPunishment = Punishment;
-	if (Signal != 0.0)
+	if (Signal != 0.0 || ReliefTotal > 0.0)
 	{
-		Learn(Signal);
+		Learn(Signal, Relief);
 	}
 
 	FadeMarks();
@@ -604,6 +648,7 @@ const FBrainOutput& FBrain::Step(const FBrainInputs& Inputs, FSimRandom& Random)
 		Output.Action = EAction::Sleep;
 		Output.bExplored = false;
 		StepsUntilDecision = 0;
+		ExploreDecisionsLeft = 0;
 		return Output;
 	}
 

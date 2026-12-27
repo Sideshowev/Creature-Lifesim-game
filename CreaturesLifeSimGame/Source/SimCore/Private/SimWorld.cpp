@@ -1,0 +1,1483 @@
+#include "SimWorld.h"
+
+#include "SimClock.h"
+
+#include <cmath>
+#include <cstddef>
+
+namespace
+{
+	constexpr double Pi = 3.14159265358979323846;
+	constexpr double Dt = FSimClock::StepSeconds;
+
+	// A creature's body is about this wide from the middle. Used for touching a hazard.
+	constexpr double BodyRadius = 0.3;
+
+	// A thing that is sensed at all has at least this nearness.
+	constexpr double FaintestNearness = 0.02;
+
+	std::size_t Idx(int Index)
+	{
+		return static_cast<std::size_t>(Index);
+	}
+
+	double Clamp(double Value, double Low, double High)
+	{
+		if (!(Value > Low))
+		{
+			return Low; // Also catches NaN.
+		}
+		return Value > High ? High : Value;
+	}
+
+	double Distance(FVec2 A, FVec2 B)
+	{
+		const double Dx = B.X - A.X;
+		const double Dy = B.Y - A.Y;
+		return std::sqrt(Dx * Dx + Dy * Dy);
+	}
+
+	// Brings an angle into the range from -Pi to Pi.
+	double WrapAngle(double Angle)
+	{
+		return std::remainder(Angle, 2.0 * Pi);
+	}
+
+	int StepsFor(double Seconds)
+	{
+		const double Steps = Seconds * FSimClock::StepsPerSecond;
+		return Steps > 0.0 ? static_cast<int>(std::lround(Steps)) : 0;
+	}
+
+	EObjectKind KindOfSmell(int Smell)
+	{
+		switch (static_cast<ESmell>(Smell))
+		{
+		case ESmell::Food:
+			return EObjectKind::Food;
+		case ESmell::Fruit:
+			return EObjectKind::Fruit;
+		case ESmell::Creature:
+			return EObjectKind::Creature;
+		case ESmell::Hazard:
+			return EObjectKind::Hazard;
+		case ESmell::Count:
+			break;
+		}
+		return EObjectKind::Something;
+	}
+
+	const FArea BlankArea;
+	const FAreaLink BlankLink;
+	const FObjectType BlankType;
+	const FWorldObject BlankObject;
+}
+
+int SimWorld::SmellOfKind(EObjectKind Kind)
+{
+	switch (Kind)
+	{
+	case EObjectKind::Food:
+		return static_cast<int>(ESmell::Food);
+	case EObjectKind::Fruit:
+		return static_cast<int>(ESmell::Fruit);
+	case EObjectKind::Creature:
+		return static_cast<int>(ESmell::Creature);
+	case EObjectKind::Hazard:
+		return static_cast<int>(ESmell::Hazard);
+	default:
+		return -1;
+	}
+}
+
+FWorldCreature::FWorldCreature(int InId, const FCreature& InCreature)
+	: Id(InId)
+	, Creature(InCreature)
+{
+	// Nothing has been sensed yet, so everything is new the first time.
+	LastSensedStep.fill(-1000000000);
+	NewUntilStep.fill(-1);
+	HurtUntilStep.fill(-1);
+}
+
+FWorld::FWorld(std::uint64_t InSeed, const FWorldRules& InRules)
+	: Seed(InSeed)
+	, Rules(InRules)
+	, Random(InSeed, 0)
+{
+	StepsUntilSecond = FSimClock::StepsPerSecond;
+	UpdateLight();
+}
+
+// ---------------------------------------------------------------- building
+
+int FWorld::AddArea(const FAreaSetup& Setup)
+{
+	if (!(Setup.HalfSize.X > 0.0) || !(Setup.HalfSize.Y > 0.0))
+	{
+		return SimWorld::NoArea;
+	}
+	FArea Area;
+	Area.Setup = Setup;
+	Areas.push_back(Area);
+	bRoutesStale = true;
+	UpdateLight();
+	return GetAreaCount() - 1;
+}
+
+int FWorld::LinkAreas(int AreaA, int AreaB, FVec2 Point, double HalfWidth, bool bDoorway)
+{
+	if (AreaA < 0 || AreaA >= GetAreaCount() || AreaB < 0 || AreaB >= GetAreaCount() || AreaA == AreaB || !(HalfWidth > 0.0))
+	{
+		return -1;
+	}
+	FAreaLink Link;
+	Link.AreaA = AreaA;
+	Link.AreaB = AreaB;
+	Link.Point = Point;
+	Link.HalfWidth = HalfWidth;
+	Link.bDoorway = bDoorway;
+
+	// The opening lies on a border of area A. Find out which way that border runs.
+	const FAreaSetup& A = Areas[Idx(AreaA)].Setup;
+	const double FromEastWestBorder = std::fabs(std::fabs(Point.X - A.Centre.X) - A.HalfSize.X);
+	const double FromNorthSouthBorder = std::fabs(std::fabs(Point.Y - A.Centre.Y) - A.HalfSize.Y);
+	Link.bAlongY = FromEastWestBorder <= FromNorthSouthBorder;
+
+	Links.push_back(Link);
+	bRoutesStale = true;
+	return GetLinkCount() - 1;
+}
+
+int FWorld::AddObjectType(const FObjectType& Type)
+{
+	Types.push_back(Type);
+	return GetObjectTypeCount() - 1;
+}
+
+int FWorld::AddObject(int Type, int Area, FVec2 Position)
+{
+	if (Type < 0 || Type >= GetObjectTypeCount() || Area < 0 || Area >= GetAreaCount())
+	{
+		return SimWorld::NoObject;
+	}
+	FWorldObject Object;
+	Object.Id = NextObjectId++;
+	Object.Type = Type;
+	Object.Area = Area;
+	Object.Position = ClampToArea(Area, Position);
+	Object.BitesLeft = Types[Idx(Type)].Bites;
+	Objects.push_back(Object);
+	return Object.Id;
+}
+
+void FWorld::SpawnLater(int Type, int Area, FVec2 Position, int ParentId)
+{
+	if (Type < 0 || Type >= GetObjectTypeCount() || Area < 0 || Area >= GetAreaCount())
+	{
+		return;
+	}
+	FWorldObject Object;
+	Object.Id = NextObjectId++;
+	Object.Type = Type;
+	Object.Area = Area;
+	Object.Position = ClampToArea(Area, Position);
+	Object.BitesLeft = Types[Idx(Type)].Bites;
+	Object.ParentId = ParentId;
+	NewObjects.push_back(Object);
+}
+
+int FWorld::AddCreature(const FGenome& Genome, ESex Sex, int Area, FVec2 Position)
+{
+	// Each creature gets its own stream of chance. Stream 0 is the world's.
+	const FCreature Creature(Genome, Sex, Seed, static_cast<std::uint64_t>(NextCreatureId) + 1);
+	return AddCreature(Creature, Area, Position);
+}
+
+int FWorld::AddCreature(const FCreature& Creature, int Area, FVec2 Position)
+{
+	if (Area < 0 || Area >= GetAreaCount())
+	{
+		return SimWorld::NoCreature;
+	}
+	FWorldCreature Body(NextCreatureId++, Creature);
+	Body.Area = Area;
+	Body.Position = ClampToArea(Area, Position);
+	Body.Facing = WrapAngle(Random.NextUnit() * 2.0 * Pi);
+	Creatures.push_back(Body);
+	return Body.Id;
+}
+
+// ---------------------------------------------------------------- reading
+
+std::uint64_t FWorld::GetSeed() const
+{
+	return Seed;
+}
+
+std::int64_t FWorld::GetStepCount() const
+{
+	return StepCount;
+}
+
+double FWorld::GetSeconds() const
+{
+	return static_cast<double>(StepCount) * Dt;
+}
+
+double FWorld::GetDaylight() const
+{
+	return Daylight;
+}
+
+const FWorldRules& FWorld::GetRules() const
+{
+	return Rules;
+}
+
+int FWorld::GetAreaCount() const
+{
+	return static_cast<int>(Areas.size());
+}
+
+const FArea& FWorld::GetArea(int Area) const
+{
+	return (Area >= 0 && Area < GetAreaCount()) ? Areas[Idx(Area)] : BlankArea;
+}
+
+int FWorld::GetLinkCount() const
+{
+	return static_cast<int>(Links.size());
+}
+
+const FAreaLink& FWorld::GetLink(int Link) const
+{
+	return (Link >= 0 && Link < GetLinkCount()) ? Links[Idx(Link)] : BlankLink;
+}
+
+int FWorld::GetObjectTypeCount() const
+{
+	return static_cast<int>(Types.size());
+}
+
+const FObjectType& FWorld::GetObjectType(int Type) const
+{
+	return (Type >= 0 && Type < GetObjectTypeCount()) ? Types[Idx(Type)] : BlankType;
+}
+
+int FWorld::GetObjectCount() const
+{
+	return static_cast<int>(Objects.size());
+}
+
+const FWorldObject& FWorld::GetObjectAt(int Index) const
+{
+	return (Index >= 0 && Index < GetObjectCount()) ? Objects[Idx(Index)] : BlankObject;
+}
+
+const FWorldObject* FWorld::FindObject(int Id) const
+{
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.Id == Id && !Object.bRemoved)
+		{
+			return &Object;
+		}
+	}
+	return nullptr;
+}
+
+FWorldObject* FWorld::FindObjectMutable(int Id)
+{
+	for (FWorldObject& Object : Objects)
+	{
+		if (Object.Id == Id && !Object.bRemoved)
+		{
+			return &Object;
+		}
+	}
+	return nullptr;
+}
+
+int FWorld::CountObjectsOfKind(EObjectKind Kind) const
+{
+	int Count = 0;
+	for (const FWorldObject& Object : Objects)
+	{
+		if (!Object.bRemoved && Types[Idx(Object.Type)].Kind == Kind)
+		{
+			++Count;
+		}
+	}
+	return Count;
+}
+
+int FWorld::GetCreatureCount() const
+{
+	return static_cast<int>(Creatures.size());
+}
+
+int FWorld::GetLivingCreatureCount() const
+{
+	int Count = 0;
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead())
+		{
+			++Count;
+		}
+	}
+	return Count;
+}
+
+const FWorldCreature& FWorld::GetCreatureAt(int Index) const
+{
+	static const FWorldCreature Blank(SimWorld::NoCreature, FCreature(FCreatureGenes(), 0, 0));
+	return (Index >= 0 && Index < GetCreatureCount()) ? Creatures[Idx(Index)] : Blank;
+}
+
+FWorldCreature* FWorld::FindCreature(int Id)
+{
+	for (FWorldCreature& Body : Creatures)
+	{
+		if (Body.Id == Id)
+		{
+			return &Body;
+		}
+	}
+	return nullptr;
+}
+
+const FWorldCreature* FWorld::FindCreature(int Id) const
+{
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (Body.Id == Id)
+		{
+			return &Body;
+		}
+	}
+	return nullptr;
+}
+
+// ---------------------------------------------------------------- geometry
+
+FVec2 FWorld::ClampToArea(int Area, FVec2 Position) const
+{
+	const FAreaSetup& Setup = GetArea(Area).Setup;
+	FVec2 Result;
+	Result.X = Clamp(Position.X, Setup.Centre.X - Setup.HalfSize.X, Setup.Centre.X + Setup.HalfSize.X);
+	Result.Y = Clamp(Position.Y, Setup.Centre.Y - Setup.HalfSize.Y, Setup.Centre.Y + Setup.HalfSize.Y);
+	return Result;
+}
+
+FVec2 FWorld::RandomPointIn(int Area)
+{
+	// Kept a little way in from the edges.
+	const FAreaSetup& Setup = GetArea(Area).Setup;
+	const double MarginX = Setup.HalfSize.X > 1.0 ? 0.5 : Setup.HalfSize.X * 0.5;
+	const double MarginY = Setup.HalfSize.Y > 1.0 ? 0.5 : Setup.HalfSize.Y * 0.5;
+	FVec2 Result;
+	Result.X = Setup.Centre.X + (Random.NextUnit() * 2.0 - 1.0) * (Setup.HalfSize.X - MarginX);
+	Result.Y = Setup.Centre.Y + (Random.NextUnit() * 2.0 - 1.0) * (Setup.HalfSize.Y - MarginY);
+	return Result;
+}
+
+int FWorld::OtherSide(int Link, int Area) const
+{
+	const FAreaLink& Join = GetLink(Link);
+	return Join.AreaA == Area ? Join.AreaB : Join.AreaA;
+}
+
+int FWorld::FindLink(int FromArea, int ToArea) const
+{
+	for (int Link = 0; Link < GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = Links[Idx(Link)];
+		if ((Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea))
+		{
+			return Link;
+		}
+	}
+	return -1;
+}
+
+void FWorld::RebuildRoutes()
+{
+	// For every pair of areas, the first link on the shortest way between them,
+	// counted in areas passed through. Worked out from each area in turn.
+	const int Count = GetAreaCount();
+	Routes.assign(Idx(Count) * Idx(Count), -1);
+	std::vector<int> Queue;
+	std::vector<int> FirstLink;
+	for (int From = 0; From < Count; ++From)
+	{
+		FirstLink.assign(Idx(Count), -1);
+		Queue.clear();
+		Queue.push_back(From);
+		std::vector<bool> bReached(Idx(Count), false);
+		bReached[Idx(From)] = true;
+		for (std::size_t Next = 0; Next < Queue.size(); ++Next)
+		{
+			const int Here = Queue[Next];
+			for (int Link = 0; Link < GetLinkCount(); ++Link)
+			{
+				const FAreaLink& Join = Links[Idx(Link)];
+				if (Join.AreaA != Here && Join.AreaB != Here)
+				{
+					continue;
+				}
+				const int There = OtherSide(Link, Here);
+				if (bReached[Idx(There)])
+				{
+					continue;
+				}
+				bReached[Idx(There)] = true;
+				FirstLink[Idx(There)] = Here == From ? Link : FirstLink[Idx(Here)];
+				Queue.push_back(There);
+			}
+		}
+		for (int To = 0; To < Count; ++To)
+		{
+			Routes[Idx(From) * Idx(Count) + Idx(To)] = FirstLink[Idx(To)];
+		}
+	}
+	bRoutesStale = false;
+}
+
+int FWorld::NextLinkToward(int FromArea, int ToArea) const
+{
+	const int Count = GetAreaCount();
+	if (bRoutesStale || FromArea < 0 || FromArea >= Count || ToArea < 0 || ToArea >= Count)
+	{
+		return -1;
+	}
+	return Routes[Idx(FromArea) * Idx(Count) + Idx(ToArea)];
+}
+
+bool FWorld::PassesThrough(int Link, FVec2 From, FVec2 To) const
+{
+	// Does the straight line from one point to the other go through the opening?
+	const FAreaLink& Join = GetLink(Link);
+	const double FromAcross = Join.bAlongY ? From.X : From.Y;
+	const double ToAcross = Join.bAlongY ? To.X : To.Y;
+	const double FromAlong = Join.bAlongY ? From.Y : From.X;
+	const double ToAlong = Join.bAlongY ? To.Y : To.X;
+	const double Border = Join.bAlongY ? Join.Point.X : Join.Point.Y;
+	const double Middle = Join.bAlongY ? Join.Point.Y : Join.Point.X;
+
+	double Along = FromAlong;
+	const double Span = ToAcross - FromAcross;
+	if (std::fabs(Span) > 1e-9)
+	{
+		const double Share = (Border - FromAcross) / Span;
+		if (Share < 0.0 || Share > 1.0)
+		{
+			return false; // The line does not reach the border.
+		}
+		Along = FromAlong + Share * (ToAlong - FromAlong);
+	}
+	return std::fabs(Along - Middle) <= Join.HalfWidth;
+}
+
+FVec2 FWorld::CrossingPoint(int Link, FVec2 From, FVec2 To) const
+{
+	// Where to cross: on the straight line to the goal if that goes through
+	// the opening, otherwise the nearest part of the opening to it.
+	const FAreaLink& Join = GetLink(Link);
+	const double FromAcross = Join.bAlongY ? From.X : From.Y;
+	const double ToAcross = Join.bAlongY ? To.X : To.Y;
+	const double FromAlong = Join.bAlongY ? From.Y : From.X;
+	const double ToAlong = Join.bAlongY ? To.Y : To.X;
+	const double Border = Join.bAlongY ? Join.Point.X : Join.Point.Y;
+	const double Middle = Join.bAlongY ? Join.Point.Y : Join.Point.X;
+
+	double Along = ToAlong;
+	const double Span = ToAcross - FromAcross;
+	if (std::fabs(Span) > 1e-9)
+	{
+		const double Share = Clamp((Border - FromAcross) / Span, 0.0, 1.0);
+		Along = FromAlong + Share * (ToAlong - FromAlong);
+	}
+	const double Margin = Join.HalfWidth > 0.6 ? 0.3 : Join.HalfWidth * 0.5;
+	Along = Clamp(Along, Middle - (Join.HalfWidth - Margin), Middle + (Join.HalfWidth - Margin));
+
+	FVec2 Result;
+	Result.X = Join.bAlongY ? Border : Along;
+	Result.Y = Join.bAlongY ? Along : Border;
+	return Result;
+}
+
+bool FWorld::CanReach(int FromArea, FVec2 From, int ToArea, FVec2 To) const
+{
+	if (FromArea == ToArea)
+	{
+		return true;
+	}
+	for (int Link = 0; Link < GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = Links[Idx(Link)];
+		const bool bJoinsThem = (Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea);
+		if (bJoinsThem && PassesThrough(Link, From, To))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FWorld::CanSee(int FromArea, FVec2 From, double Facing, int ToArea, FVec2 To, double Range, double HalfAngle) const
+{
+	const double Far = Distance(From, To);
+	if (Far > Range)
+	{
+		return false;
+	}
+	if (Far > 1e-6)
+	{
+		// Sight is a cone in front of the creature.
+		const double Bearing = std::atan2(To.Y - From.Y, To.X - From.X);
+		if (std::fabs(WrapAngle(Bearing - Facing)) > HalfAngle)
+		{
+			return false;
+		}
+	}
+	if (FromArea == ToArea)
+	{
+		return true;
+	}
+	// Walls block sight. It sees into an area next door only through an opening.
+	for (int Link = 0; Link < GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = Links[Idx(Link)];
+		const bool bJoinsThem = (Join.AreaA == FromArea && Join.AreaB == ToArea) || (Join.AreaA == ToArea && Join.AreaB == FromArea);
+		if (bJoinsThem && PassesThrough(Link, From, To))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------- the world's own life
+
+void FWorld::UpdateLight()
+{
+	// A day runs dawn, noon, dusk, midnight. Light rises and falls in straight
+	// lines: full from a twelfth of the day to five twelfths, dark from seven to eleven.
+	double Wave = 1.0;
+	if (Rules.DayLengthSeconds > 0.0)
+	{
+		const double Phase = std::fmod(GetSeconds(), Rules.DayLengthSeconds) / Rules.DayLengthSeconds;
+		Wave = Phase < 0.25 ? 4.0 * Phase : (Phase < 0.75 ? 2.0 - 4.0 * Phase : 4.0 * Phase - 4.0);
+	}
+	Daylight = Clamp(0.5 + 1.5 * Wave, 0.0, 1.0);
+
+	for (FArea& Area : Areas)
+	{
+		const double Sky = Daylight * Clamp(Area.Setup.Openness, 0.0, 1.0);
+		const double Lamp = Clamp(Area.Setup.Lamp, 0.0, 1.0);
+		Area.Light = Sky > Lamp ? Sky : Lamp;
+	}
+}
+
+void FWorld::UpdateSmells()
+{
+	const int AreaCount = GetAreaCount();
+	const int SmellCount = SimWorld::SmellCount;
+	SmellScratch.assign(Idx(AreaCount) * Idx(SmellCount), 0.0);
+
+	// Count the sources in each area.
+	for (const FWorldObject& Object : Objects)
+	{
+		const int Smell = Object.bRemoved ? -1 : SimWorld::SmellOfKind(Types[Idx(Object.Type)].Kind);
+		if (Smell >= 0)
+		{
+			SmellScratch[Idx(Object.Area * SmellCount + Smell)] += 1.0;
+		}
+	}
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead())
+		{
+			SmellScratch[Idx(Body.Area * SmellCount + static_cast<int>(ESmell::Creature))] += 1.0;
+		}
+	}
+
+	// Each source adds to its area. The stronger the smell already, the less one more adds.
+	for (int Area = 0; Area < AreaCount; ++Area)
+	{
+		for (int Smell = 0; Smell < SmellCount; ++Smell)
+		{
+			double& Level = Areas[Idx(Area)].Smell[Idx(Smell)];
+			Level = Clamp(Level + Rules.SmellPerSourcePerSecond * SmellScratch[Idx(Area * SmellCount + Smell)] * (1.0 - Level), 0.0, 1.0);
+		}
+	}
+
+	// Smell passes from the stronger side of every opening to the weaker.
+	for (int Area = 0; Area < AreaCount; ++Area)
+	{
+		for (int Smell = 0; Smell < SmellCount; ++Smell)
+		{
+			SmellScratch[Idx(Area * SmellCount + Smell)] = Areas[Idx(Area)].Smell[Idx(Smell)];
+		}
+	}
+	for (const FAreaLink& Join : Links)
+	{
+		for (int Smell = 0; Smell < SmellCount; ++Smell)
+		{
+			const double Flow = Rules.SmellSpreadPerSecond
+				* (SmellScratch[Idx(Join.AreaA * SmellCount + Smell)] - SmellScratch[Idx(Join.AreaB * SmellCount + Smell)]);
+			Areas[Idx(Join.AreaA)].Smell[Idx(Smell)] -= Flow;
+			Areas[Idx(Join.AreaB)].Smell[Idx(Smell)] += Flow;
+		}
+	}
+
+	// And all of it fades.
+	for (FArea& Area : Areas)
+	{
+		for (double& Level : Area.Smell)
+		{
+			Level = Clamp(Level * (1.0 - Rules.SmellFadePerSecond), 0.0, 1.0);
+		}
+	}
+}
+
+void FWorld::UpdateObjectsOneSecond()
+{
+	const std::size_t Count = Objects.size();
+	for (std::size_t Index = 0; Index < Count; ++Index)
+	{
+		FWorldObject& Object = Objects[Index];
+		if (Object.bRemoved)
+		{
+			continue;
+		}
+		const FObjectType& Type = Types[Idx(Object.Type)];
+		Object.AgeSeconds += 1.0;
+
+		// Fruit that nobody eats rots away.
+		if (Type.RotSeconds > 0.0 && Object.AgeSeconds >= Type.RotSeconds)
+		{
+			RemoveObject(Object);
+			continue;
+		}
+
+		if (Type.BearsType != SimWorld::NoType && Type.MaxFruit > 0)
+		{
+			// A plant grows toward its next fruit while it has light and warmth.
+			// One that is carrying all it can waits until a fruit is taken.
+			if (Object.LiveFruit >= Type.MaxFruit)
+			{
+				Object.TimerSeconds = 0.0;
+			}
+			else
+			{
+				const FArea& Area = Areas[Idx(Object.Area)];
+				Object.TimerSeconds += Area.Light * Clamp(Area.Setup.Warmth, 0.0, 1.0);
+				if (Object.TimerSeconds >= Type.BearSeconds)
+				{
+					Object.TimerSeconds = 0.0;
+					++Object.LiveFruit;
+					FVec2 Where = Object.Position;
+					Where.X += (Random.NextUnit() * 2.0 - 1.0) * Type.DropRadius;
+					Where.Y += (Random.NextUnit() * 2.0 - 1.0) * Type.DropRadius;
+					SpawnLater(Type.BearsType, Object.Area, Where, Object.Id);
+				}
+			}
+		}
+		else if (Type.DispensesType != SimWorld::NoType && Object.TimerSeconds > 0.0)
+		{
+			// A machine fills up again.
+			Object.TimerSeconds = Object.TimerSeconds > 1.0 ? Object.TimerSeconds - 1.0 : 0.0;
+		}
+	}
+
+	for (FWorldCreature& Body : Creatures)
+	{
+		if (Body.Creature.IsDead())
+		{
+			Body.DeadSeconds += 1.0;
+		}
+	}
+}
+
+void FWorld::RemoveObject(FWorldObject& Object)
+{
+	if (Object.bRemoved)
+	{
+		return;
+	}
+	Object.bRemoved = true;
+	if (Object.ParentId != SimWorld::NoObject)
+	{
+		FWorldObject* Parent = FindObjectMutable(Object.ParentId);
+		if (Parent != nullptr && Parent->LiveFruit > 0)
+		{
+			--Parent->LiveFruit;
+		}
+	}
+	if (Object.CarriedById != SimWorld::NoCreature)
+	{
+		FWorldCreature* Carrier = FindCreature(Object.CarriedById);
+		if (Carrier != nullptr && Carrier->CarryingId == Object.Id)
+		{
+			Carrier->CarryingId = SimWorld::NoObject;
+		}
+		Object.CarriedById = SimWorld::NoCreature;
+	}
+}
+
+void FWorld::SweepRemoved()
+{
+	std::size_t Kept = 0;
+	for (std::size_t Index = 0; Index < Objects.size(); ++Index)
+	{
+		if (!Objects[Index].bRemoved)
+		{
+			if (Kept != Index)
+			{
+				Objects[Kept] = Objects[Index];
+			}
+			++Kept;
+		}
+	}
+	Objects.resize(Kept);
+	for (const FWorldObject& Object : NewObjects)
+	{
+		Objects.push_back(Object);
+	}
+	NewObjects.clear();
+
+	// A body stays for a short while and then fades.
+	std::size_t KeptBodies = 0;
+	for (std::size_t Index = 0; Index < Creatures.size(); ++Index)
+	{
+		const bool bGone = Creatures[Index].Creature.IsDead() && Creatures[Index].DeadSeconds >= Rules.BodyStaysSeconds;
+		if (!bGone)
+		{
+			if (KeptBodies != Index)
+			{
+				Creatures[KeptBodies] = Creatures[Index];
+			}
+			++KeptBodies;
+		}
+	}
+	while (Creatures.size() > KeptBodies)
+	{
+		Creatures.pop_back();
+	}
+}
+
+void FWorld::Step()
+{
+	++StepCount;
+	if (bRoutesStale)
+	{
+		RebuildRoutes();
+	}
+	UpdateLight();
+
+	if (--StepsUntilSecond <= 0)
+	{
+		StepsUntilSecond = FSimClock::StepsPerSecond;
+		UpdateObjectsOneSecond();
+		UpdateSmells();
+	}
+
+	// Creatures act in the order they were added, so a run can be repeated exactly.
+	const std::size_t Count = Creatures.size();
+	for (std::size_t Index = 0; Index < Count; ++Index)
+	{
+		StepCreature(Creatures[Index]);
+	}
+
+	SweepRemoved();
+}
+
+// ---------------------------------------------------------------- senses
+
+void FWorld::UpdateSenses(FWorldCreature& Body)
+{
+	const FCreatureGenes& Genes = Body.Creature.GetGenes();
+	const bool bAsleep = Body.Creature.IsSleeping();
+	const double SightRange = Genes.Senses.SightRange > 0.1 ? Genes.Senses.SightRange : 0.1;
+	const double HalfAngle = Genes.Senses.SightHalfAngleDegrees * Pi / 180.0;
+	const double Reach = Genes.Body.Reach;
+
+	for (FSensedKind& Sense : Body.Sensed)
+	{
+		Sense = FSensedKind();
+	}
+	Body.Danger = 0.0;
+	Body.TouchPainPerSecond = 0.0;
+	Body.TouchHealthPerSecond = 0.0;
+	Body.bHasCompany = false;
+
+	const auto Notice = [&Body, SightRange](EObjectKind Kind, double Far, bool bTouching, int ObjectId, int CreatureId, FVec2 Where)
+	{
+		double Nearness = 1.0 - Far / SightRange;
+		if (Nearness < FaintestNearness)
+		{
+			Nearness = FaintestNearness;
+		}
+		FSensedKind& Sense = Body.Sensed[Idx(static_cast<int>(Kind))];
+		if (Nearness > Sense.Nearness)
+		{
+			Sense.Nearness = Nearness;
+			Sense.ObjectId = ObjectId;
+			Sense.CreatureId = CreatureId;
+			Sense.bTouching = bTouching;
+			Sense.bSmellOnly = false;
+			Sense.Position = Where;
+		}
+	};
+
+	// Objects: touch reaches whatever is within arm's length, sight whatever is in view.
+	// A sleeping creature senses by touch alone.
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.bRemoved)
+		{
+			continue;
+		}
+		const FObjectType& Type = Types[Idx(Object.Type)];
+		const bool bHolding = Object.CarriedById == Body.Id;
+		const double Far = bHolding ? 0.0 : Distance(Body.Position, Object.Position);
+		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Object.Area, Object.Position);
+
+		if (Type.DangerRange > 0.0 && bNextDoor)
+		{
+			const double Gap = Far - Type.Radius - BodyRadius;
+			const double Closeness = Clamp(1.0 - Gap / Type.DangerRange, 0.0, 1.0);
+			if (Closeness > Body.Danger)
+			{
+				Body.Danger = Closeness;
+			}
+			if (Gap <= 0.0)
+			{
+				Body.TouchPainPerSecond += Type.TouchPainPerSecond;
+				Body.TouchHealthPerSecond += Type.TouchHealthPerSecond;
+			}
+			// A hazard this close is felt, in view or not, asleep or awake.
+			if (Closeness > 0.0)
+			{
+				Notice(Type.Kind, Far, bNextDoor && Far <= Reach + Type.Radius, Object.Id, SimWorld::NoCreature, Object.Position);
+			}
+		}
+
+		const bool bTouching = bHolding || (bNextDoor && Far <= Reach + Type.Radius);
+		const bool bSeen = !bAsleep && Object.CarriedById != Body.Id
+			&& CanSee(Body.Area, Body.Position, Body.Facing, Object.Area, Object.Position, SightRange, HalfAngle);
+		if (bTouching || bSeen)
+		{
+			Notice(Type.Kind, Far, bTouching, Object.Id, SimWorld::NoCreature, Object.Position);
+		}
+	}
+
+	// Other creatures.
+	for (const FWorldCreature& Other : Creatures)
+	{
+		if (Other.Id == Body.Id || Other.Creature.IsDead())
+		{
+			continue;
+		}
+		const double Far = Distance(Body.Position, Other.Position);
+		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Other.Area, Other.Position);
+		const bool bTouching = bNextDoor && Far <= Reach + BodyRadius;
+		const bool bSeen = !bAsleep && CanSee(Body.Area, Body.Position, Body.Facing, Other.Area, Other.Position, SightRange, HalfAngle);
+		if (bTouching || bSeen)
+		{
+			Notice(EObjectKind::Creature, Far, bTouching, SimWorld::NoObject, Other.Id, Other.Position);
+		}
+		if (bNextDoor && Far <= Rules.CompanyRange)
+		{
+			Body.bHasCompany = true;
+		}
+	}
+
+	// Smell: what it cannot see or touch but the air carries.
+	if (!bAsleep)
+	{
+		const FArea& Here = GetArea(Body.Area);
+		for (int Smell = 0; Smell < SimWorld::SmellCount; ++Smell)
+		{
+			FSensedKind& Sense = Body.Sensed[Idx(static_cast<int>(KindOfSmell(Smell)))];
+			const double Level = Here.Smell[Idx(Smell)];
+			if (Sense.Nearness > 0.0 || Level < Genes.Senses.SmellThreshold)
+			{
+				continue;
+			}
+			if (Smell == static_cast<int>(ESmell::Creature))
+			{
+				// Its own area always smells of itself. It smells other creatures
+				// only where the smell is stronger next door.
+				bool bStrongerNextDoor = false;
+				for (int Link = 0; Link < GetLinkCount(); ++Link)
+				{
+					const FAreaLink& Join = Links[Idx(Link)];
+					if ((Join.AreaA == Body.Area || Join.AreaB == Body.Area)
+						&& GetArea(OtherSide(Link, Body.Area)).Smell[Idx(Smell)] > Level)
+					{
+						bStrongerNextDoor = true;
+					}
+				}
+				if (!bStrongerNextDoor)
+				{
+					continue;
+				}
+			}
+			const double Nearness = Rules.SmellNearness * Level;
+			Sense.Nearness = Nearness > FaintestNearness ? Nearness : FaintestNearness;
+			Sense.bSmellOnly = true;
+			Sense.Position = Body.Position;
+		}
+	}
+
+	// A kind that comes into its senses after a while away is new for a moment.
+	const std::int64_t NewAfter = StepsFor(Rules.NewAfterSeconds);
+	for (int Kind = 0; Kind < SimTypes::ObjectKindCount; ++Kind)
+	{
+		if (Body.Sensed[Idx(Kind)].Nearness > 0.0)
+		{
+			if (StepCount - Body.LastSensedStep[Idx(Kind)] > NewAfter)
+			{
+				Body.NewUntilStep[Idx(Kind)] = StepCount + StepsFor(Rules.NewLastsSeconds);
+			}
+			Body.LastSensedStep[Idx(Kind)] = StepCount;
+		}
+	}
+}
+
+void FWorld::Hurt(FWorldCreature& Body, EObjectKind ByKind)
+{
+	Body.HurtUntilStep[Idx(static_cast<int>(ByKind))] = StepCount + StepsFor(Rules.HurtLastsSeconds);
+}
+
+void FWorld::LetGo(FWorldCreature& Body)
+{
+	if (Body.CarryingId == SimWorld::NoObject)
+	{
+		return;
+	}
+	FWorldObject* Held = FindObjectMutable(Body.CarryingId);
+	if (Held != nullptr)
+	{
+		Held->CarriedById = SimWorld::NoCreature;
+		Held->Position = Body.Position;
+		Held->Area = Body.Area;
+	}
+	Body.CarryingId = SimWorld::NoObject;
+}
+
+// ---------------------------------------------------------------- one creature's step
+
+void FWorld::StepCreature(FWorldCreature& Body)
+{
+	FCreature& Creature = Body.Creature;
+	if (Creature.IsDead())
+	{
+		// However it died, what it carried is left where it fell.
+		LetGo(Body);
+		return;
+	}
+
+	UpdateSenses(Body);
+
+	// What the world tells the creature.
+	FCreatureSenses Senses;
+	Senses.bInWorld = true;
+	for (int Kind = 0; Kind < SimTypes::ObjectKindCount; ++Kind)
+	{
+		const FSensedKind& Sense = Body.Sensed[Idx(Kind)];
+		Senses.Nearness[Idx(Kind)] = Sense.Nearness;
+		if (!(Sense.Nearness > 0.0))
+		{
+			continue;
+		}
+
+		// Attention: a thing pulls harder when it is moving, new, or has just hurt the creature.
+		double Pull = 0.0;
+		bool bMoving = false;
+		if (Sense.ObjectId != SimWorld::NoObject)
+		{
+			const FWorldObject* Object = FindObject(Sense.ObjectId);
+			bMoving = Object != nullptr && Object->MovedAtStep >= StepCount - 1;
+		}
+		else if (Sense.CreatureId != SimWorld::NoCreature)
+		{
+			const FWorldCreature* Other = FindCreature(Sense.CreatureId);
+			bMoving = Other != nullptr && Other->bWalkedLastStep;
+		}
+		if (bMoving)
+		{
+			Pull += Rules.MovingPull;
+		}
+		if (StepCount < Body.NewUntilStep[Idx(Kind)])
+		{
+			Pull += Rules.NewPull;
+		}
+		if (StepCount < Body.HurtUntilStep[Idx(Kind)])
+		{
+			Pull += Rules.HurtPull;
+		}
+		if (Kind == static_cast<int>(EObjectKind::Hazard))
+		{
+			Pull += Rules.DangerPull * Body.Danger;
+		}
+		Senses.ExtraPull[Idx(Kind)] = Pull;
+	}
+
+	const FSensedKind& Bed = Body.Sensed[Idx(static_cast<int>(EObjectKind::Bed))];
+	Senses.bOnBed = Bed.Nearness > 0.0 && Bed.bTouching;
+	Senses.bWalked = Body.bWalkedLastStep;
+	Senses.Danger = Body.Danger;
+	Senses.Darkness = 1.0 - GetArea(Body.Area).Light;
+
+	// A creature that chose to sleep on a bed it can see walks to the bed first.
+	const bool bHeadingForBed = Creature.GetAction() == EAction::Sleep
+		&& Creature.GetFocusKind() == static_cast<int>(EObjectKind::Bed)
+		&& Bed.Nearness > 0.0 && !Bed.bSmellOnly && !Bed.bTouching;
+	Senses.bMaySleep = !bHeadingForBed;
+
+	// Touching a hazard hurts.
+	if (Body.TouchPainPerSecond > 0.0 || Body.TouchHealthPerSecond > 0.0)
+	{
+		Creature.GetChemistry().Add(EChemical::Pain, Body.TouchPainPerSecond * Dt);
+		Creature.GetChemistry().Add(EChemical::Health, -Body.TouchHealthPerSecond * Dt);
+		Hurt(Body, EObjectKind::Hazard);
+	}
+
+	// Company lowers boredom a little.
+	if (Body.bHasCompany)
+	{
+		Creature.GetChemistry().Add(EChemical::Boredom, -Creature.GetGenes().Reactions.CompanyBoredomReliefPerSecond * Dt);
+	}
+
+	Creature.Step(Senses);
+
+	Body.bWalkedLastStep = false;
+	if (Creature.IsDead())
+	{
+		LetGo(Body);
+		return;
+	}
+	if (Body.ActWaitSteps > 0)
+	{
+		--Body.ActWaitSteps;
+	}
+	if (!Creature.IsSleeping())
+	{
+		CarryOutAction(Body);
+	}
+
+	// What it carries goes where it goes.
+	if (Body.CarryingId != SimWorld::NoObject)
+	{
+		FWorldObject* Held = FindObjectMutable(Body.CarryingId);
+		if (Held == nullptr)
+		{
+			Body.CarryingId = SimWorld::NoObject;
+		}
+		else
+		{
+			if (Body.bWalkedLastStep)
+			{
+				Held->MovedAtStep = StepCount;
+			}
+			Held->Position = Body.Position;
+			Held->Area = Body.Area;
+		}
+	}
+}
+
+// ---------------------------------------------------------------- walking
+
+bool FWorld::WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin)
+{
+	const double Dx = Goal.X - Body.Position.X;
+	const double Dy = Goal.Y - Body.Position.Y;
+	const double Far = std::sqrt(Dx * Dx + Dy * Dy);
+	if (Far > 1e-6)
+	{
+		Body.Facing = std::atan2(Dy, Dx);
+	}
+	if (Far <= StopWithin)
+	{
+		return true;
+	}
+	const double Room = Far - StopWithin;
+	double Move = Body.Creature.GetGenes().Body.WalkSpeed * Dt;
+	if (Move > Room)
+	{
+		Move = Room;
+	}
+	if (Move > 0.0)
+	{
+		FVec2 Next = Body.Position;
+		Next.X += Dx / Far * Move;
+		Next.Y += Dy / Far * Move;
+		Body.Position = ClampToArea(Body.Area, Next);
+		Body.MetresWalked += Move;
+		Body.bWalkedLastStep = true;
+	}
+	return Room - Move <= 1e-9;
+}
+
+bool FWorld::WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin)
+{
+	if (GoalArea == Body.Area || GoalArea < 0 || GoalArea >= GetAreaCount())
+	{
+		return WalkStraight(Body, Goal, StopWithin);
+	}
+	// Already close enough, across an opening.
+	if (Distance(Body.Position, Goal) <= StopWithin && FindLink(Body.Area, GoalArea) >= 0)
+	{
+		return true;
+	}
+	const int Link = NextLinkToward(Body.Area, GoalArea);
+	if (Link < 0)
+	{
+		return false; // There is no way there.
+	}
+	if (WalkStraight(Body, CrossingPoint(Link, Body.Position, Goal), 0.02))
+	{
+		Body.Area = OtherSide(Link, Body.Area);
+	}
+	return false;
+}
+
+void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
+{
+	double Dx = Body.Position.X - Danger.X;
+	double Dy = Body.Position.Y - Danger.Y;
+	double Far = std::sqrt(Dx * Dx + Dy * Dy);
+	if (Far < 1e-6)
+	{
+		// Right on top of it: go the way it is facing.
+		Dx = std::cos(Body.Facing);
+		Dy = std::sin(Body.Facing);
+		Far = 1.0;
+	}
+	const double Move = Body.Creature.GetGenes().Body.WalkSpeed * Dt;
+	FVec2 Next = Body.Position;
+	Next.X += Dx / Far * Move;
+	Next.Y += Dy / Far * Move;
+	Next = ClampToArea(Body.Area, Next);
+
+	// Against a wall it slides along it, away from the danger.
+	const double Moved = Distance(Body.Position, Next);
+	if (Moved < Move * 0.5)
+	{
+		const FAreaSetup& Setup = GetArea(Body.Area).Setup;
+		const bool bPinnedX = std::fabs(Next.X - Setup.Centre.X) >= Setup.HalfSize.X - 1e-9;
+		FVec2 Slide = Body.Position;
+		if (bPinnedX)
+		{
+			Slide.Y += (Dy >= 0.0 ? Move : -Move);
+		}
+		else
+		{
+			Slide.X += (Dx >= 0.0 ? Move : -Move);
+		}
+		Next = ClampToArea(Body.Area, Slide);
+	}
+
+	const double Walked = Distance(Body.Position, Next);
+	if (Walked > 1e-9)
+	{
+		Body.Facing = std::atan2(Next.Y - Body.Position.Y, Next.X - Body.Position.X);
+		Body.Position = Next;
+		Body.MetresWalked += Walked;
+		Body.bWalkedLastStep = true;
+	}
+}
+
+bool FWorld::Wander(FWorldCreature& Body)
+{
+	if (!Body.bHasWanderGoal)
+	{
+		// Somewhere in this area, or now and then in one next door.
+		Body.WanderArea = Body.Area;
+		const bool bLeave = Random.NextChance(Rules.WanderLeaveChance);
+		const int Pick = Random.NextInt(GetLinkCount() > 0 ? GetLinkCount() : 1);
+		if (bLeave)
+		{
+			// The first link from here, counting on from a random one.
+			for (int Offset = 0; Offset < GetLinkCount(); ++Offset)
+			{
+				const int Link = (Pick + Offset) % GetLinkCount();
+				const FAreaLink& Join = Links[Idx(Link)];
+				if (Join.AreaA == Body.Area || Join.AreaB == Body.Area)
+				{
+					Body.WanderArea = OtherSide(Link, Body.Area);
+					break;
+				}
+			}
+		}
+		Body.WanderGoal = RandomPointIn(Body.WanderArea);
+		Body.bHasWanderGoal = true;
+	}
+	const bool bArrived = WalkToward(Body, Body.WanderArea, Body.WanderGoal, 0.3);
+	const bool bNoWay = Body.Area != Body.WanderArea && NextLinkToward(Body.Area, Body.WanderArea) < 0;
+	if (bArrived || bNoWay)
+	{
+		Body.bHasWanderGoal = false;
+	}
+	return bArrived;
+}
+
+void FWorld::FollowSmell(FWorldCreature& Body, ESmell Smell)
+{
+	// Toward the area next door where the smell is strongest, if it is stronger than here.
+	const std::size_t Which = Idx(static_cast<int>(Smell));
+	double Best = GetArea(Body.Area).Smell[Which];
+	int BestArea = SimWorld::NoArea;
+	for (int Link = 0; Link < GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = Links[Idx(Link)];
+		if (Join.AreaA != Body.Area && Join.AreaB != Body.Area)
+		{
+			continue;
+		}
+		const int There = OtherSide(Link, Body.Area);
+		const double Level = GetArea(There).Smell[Which];
+		if (Level > Best)
+		{
+			Best = Level;
+			BestArea = There;
+		}
+	}
+	if (BestArea != SimWorld::NoArea)
+	{
+		WalkToward(Body, BestArea, GetArea(BestArea).Setup.Centre, 0.5);
+		return;
+	}
+	// It is strongest here, so the source is close but out of view: look round for it.
+	Body.Facing = WrapAngle(Body.Facing + Rules.TurnPerSecond * Dt);
+}
+
+// ---------------------------------------------------------------- acting
+
+void FWorld::NothingHappened(FWorldCreature& Body)
+{
+	// The creature acted on a thing and nothing came of it.
+	Body.Creature.GetChemistry().Add(EChemical::Punishment, Body.Creature.GetGenes().Reactions.FutileActPunishment);
+	Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+}
+
+void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Object)
+{
+	const FObjectType& Type = Types[Idx(Object.Type)];
+	FChemistry& Chemistry = Body.Creature.GetChemistry();
+
+	switch (Action)
+	{
+	case EAction::Eat:
+		if (Object.BitesLeft > 0)
+		{
+			Chemistry.Add(EChemical::StoredFood, Type.FoodPerBite);
+			--Object.BitesLeft;
+			++Body.BitesEaten;
+			Body.ActWaitSteps = StepsFor(Rules.BiteSeconds);
+			if (Object.BitesLeft <= 0)
+			{
+				RemoveObject(Object);
+			}
+		}
+		else
+		{
+			NothingHappened(Body);
+		}
+		break;
+
+	case EAction::Push:
+	case EAction::Pull:
+		if (Type.PlayValue > 0.0)
+		{
+			// Play lowers boredom, and the toy moves a little.
+			Chemistry.Add(EChemical::Boredom, -Body.Creature.GetGenes().Reactions.PlayBoredomRelief * Type.PlayValue);
+			if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature)
+			{
+				const double Shove = Action == EAction::Push ? 0.5 : -0.3;
+				FVec2 Next = Object.Position;
+				Next.X += std::cos(Body.Facing) * Shove;
+				Next.Y += std::sin(Body.Facing) * Shove;
+				Object.Position = ClampToArea(Object.Area, Next);
+				Object.MovedAtStep = StepCount;
+			}
+			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+		}
+		else if (Type.DispensesType != SimWorld::NoType && Action == EAction::Push && Object.TimerSeconds <= 0.0)
+		{
+			// A machine gives one thing when pushed, then needs time to fill again.
+			FVec2 Where = Object.Position;
+			Where.X += (Body.Position.X - Object.Position.X) * 0.5;
+			Where.Y += (Body.Position.Y - Object.Position.Y) * 0.5;
+			SpawnLater(Type.DispensesType, Object.Area, Where, SimWorld::NoObject);
+			Object.TimerSeconds = Type.RefillSeconds;
+			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+		}
+		else
+		{
+			NothingHappened(Body);
+		}
+		break;
+
+	case EAction::Get:
+		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && Body.CarryingId == SimWorld::NoObject)
+		{
+			Object.CarriedById = Body.Id;
+			Body.CarryingId = Object.Id;
+			Object.MovedAtStep = StepCount;
+			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
+		}
+		else if (Object.CarriedById != Body.Id)
+		{
+			NothingHappened(Body);
+		}
+		break;
+
+	case EAction::Hit:
+		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature)
+		{
+			FVec2 Next = Object.Position;
+			Next.X += std::cos(Body.Facing) * 0.5;
+			Next.Y += std::sin(Body.Facing) * 0.5;
+			Object.Position = ClampToArea(Object.Area, Next);
+			Object.MovedAtStep = StepCount;
+			Body.ActWaitSteps = StepsFor(Rules.HitSeconds);
+		}
+		else
+		{
+			NothingHappened(Body);
+		}
+		break;
+
+	default:
+		break;
+	}
+}
+
+void FWorld::ActOnCreature(FWorldCreature& Body, EAction Action, FWorldCreature& Other)
+{
+	if (Action == EAction::Hit)
+	{
+		// Being hit raises pain, and fear with it. It never lowers health.
+		Other.Creature.GetChemistry().Add(EChemical::Pain, Other.Creature.GetGenes().Reactions.HitPain);
+		Hurt(Other, EObjectKind::Creature);
+		Body.ActWaitSteps = StepsFor(Rules.HitSeconds);
+	}
+	else
+	{
+		// Another creature cannot be eaten, picked up or worked like a toy.
+		NothingHappened(Body);
+	}
+}
+
+void FWorld::CarryOutAction(FWorldCreature& Body)
+{
+	const EAction Action = Body.Creature.GetAction();
+	const int Focus = Body.Creature.GetFocusKind();
+	const bool bHasFocus = Focus >= 0 && Focus < SimTypes::ObjectKindCount && Body.Sensed[Idx(Focus)].Nearness > 0.0;
+	const FSensedKind Target = bHasFocus ? Body.Sensed[Idx(Focus)] : FSensedKind();
+	const double Reach = Body.Creature.GetGenes().Body.Reach;
+
+	// Where the thing it attends to is, if it is a thing it can see or touch.
+	FWorldObject* Object = (bHasFocus && Target.ObjectId != SimWorld::NoObject) ? FindObjectMutable(Target.ObjectId) : nullptr;
+	FWorldCreature* Other = (bHasFocus && Target.CreatureId != SimWorld::NoCreature) ? FindCreature(Target.CreatureId) : nullptr;
+	const bool bThing = Object != nullptr || Other != nullptr;
+	const int ThingArea = Object != nullptr ? Object->Area : (Other != nullptr ? Other->Area : Body.Area);
+	const double ThingRadius = Object != nullptr ? Types[Idx(Object->Type)].Radius : BodyRadius;
+	const bool bSmellOnly = bHasFocus && Target.bSmellOnly;
+	const int SmellKind = bHasFocus ? SimWorld::SmellOfKind(static_cast<EObjectKind>(Focus)) : -1;
+
+	switch (Action)
+	{
+	case EAction::Wander:
+	{
+		// Exploring lowers boredom a little, each time it gets somewhere.
+		if (Wander(Body))
+		{
+			Body.Creature.GetChemistry().Add(EChemical::Boredom, -Body.Creature.GetGenes().Reactions.WanderBoredomRelief);
+		}
+		break;
+	}
+
+	case EAction::Run:
+	{
+		// It runs from the thing it attends to. But a hazard it can feel close
+		// by is what it runs from, whatever it is looking at.
+		const FSensedKind& Hazard = Body.Sensed[Idx(static_cast<int>(EObjectKind::Hazard))];
+		if (Body.Danger > 0.0 && Hazard.Nearness > 0.0 && !Hazard.bSmellOnly)
+		{
+			WalkAwayFrom(Body, Hazard.Position);
+		}
+		else if (bThing)
+		{
+			WalkAwayFrom(Body, Target.Position);
+		}
+		break;
+	}
+
+	case EAction::Come:
+		if (bThing)
+		{
+			WalkToward(Body, ThingArea, Target.Position, Reach * 0.8 + ThingRadius);
+		}
+		else if (bSmellOnly && SmellKind >= 0)
+		{
+			FollowSmell(Body, static_cast<ESmell>(SmellKind));
+		}
+		break;
+
+	case EAction::Sleep:
+		// Still awake, so it is on its way to the bed it chose.
+		if (bThing && Focus == static_cast<int>(EObjectKind::Bed) && !Target.bTouching)
+		{
+			WalkToward(Body, ThingArea, Target.Position, Reach * 0.8 + ThingRadius);
+		}
+		break;
+
+	case EAction::Drop:
+		LetGo(Body);
+		break;
+
+	case EAction::Eat:
+	case EAction::Push:
+	case EAction::Pull:
+	case EAction::Get:
+	case EAction::Hit:
+		// An action aimed at a thing out of reach takes the creature to it first.
+		if (bThing)
+		{
+			if (Target.bTouching)
+			{
+				if (Body.ActWaitSteps <= 0)
+				{
+					if (Object != nullptr)
+					{
+						ActOnObject(Body, Action, *Object);
+					}
+					else
+					{
+						ActOnCreature(Body, Action, *Other);
+					}
+				}
+			}
+			else
+			{
+				WalkToward(Body, ThingArea, Target.Position, Reach * 0.8 + ThingRadius);
+			}
+		}
+		else if (bSmellOnly && SmellKind >= 0)
+		{
+			FollowSmell(Body, static_cast<ESmell>(SmellKind));
+		}
+		break;
+
+	default:
+		// Rest and Speak: it stays where it is.
+		break;
+	}
+}

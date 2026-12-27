@@ -1,5 +1,6 @@
 #include "SimTest.h"
 #include "SimChemistry.h"
+#include "SimClock.h"
 
 #include <cmath>
 #include <string>
@@ -509,4 +510,44 @@ SIM_TEST(Chem_OldAgeWearsHealthAwayFasterAndFaster)
 	// At the very end of old age a creature that does nothing else lasts three and a half hours.
 	StepMany(AtTheEnd, Late, 12600 * StepsPerSecond);
 	SIM_CHECK(AtTheEnd.IsDead());
+}
+
+SIM_TEST(Chem_BeingHurtIsItsOwnPunishment)
+{
+	FChemistry Chemistry;
+	Chemistry.Step(FBodyState());
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) == 0.0);
+
+	// A knock: pain arrives from outside.
+	Chemistry.Add(EChemical::Pain, 0.3);
+	Chemistry.Step(FBodyState());
+	const double AfterKnock = Chemistry.Get(EChemical::Punishment);
+	// About 2 x the rise (0.3) x the level it rose to (0.3), plus a little for the fear that comes with pain.
+	SIM_CHECK(AfterKnock > 0.15);
+	SIM_CHECK(AfterKnock < 0.25);
+
+	// The pain wearing off afterwards is neither punishment nor reward.
+	for (int Step = 0; Step < 20 * FSimClock::StepsPerSecond; ++Step)
+	{
+		Chemistry.Step(FBodyState());
+	}
+	SIM_CHECK(Chemistry.GetDrive(EDrive::Pain) < 0.3);
+	SIM_CHECK(Chemistry.Get(EChemical::Punishment) < 0.01);
+	SIM_CHECK(Chemistry.Get(EChemical::Reward) < 0.02);
+}
+
+SIM_TEST(Chem_DarknessMakesACreatureSleepier)
+{
+	FChemistry Day;
+	FChemistry Night;
+	FBodyState Dark;
+	Dark.Darkness = 1.0;
+	for (int Step = 0; Step < 600 * FSimClock::StepsPerSecond; ++Step)
+	{
+		Day.Step(FBodyState());
+		Night.Step(Dark);
+	}
+	// Half as fast again in full darkness.
+	const double Ratio = Night.Get(EChemical::Tiredness) / Day.Get(EChemical::Tiredness);
+	SIM_CHECK(Ratio > 1.45 && Ratio < 1.55);
 }

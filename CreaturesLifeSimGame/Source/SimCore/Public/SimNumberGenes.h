@@ -86,7 +86,7 @@
 	X(ScoldPunishment, Reactions, Reactions.ScoldPunishment, 0.12, 0.3) \
 	X(HitPain, Reactions, Reactions.HitPain, 0.14, 0.28) \
 	X(PlayBoredomRelief, Reactions, Reactions.PlayBoredomRelief, 0.1, 0.22) \
-	X(WanderBoredomReliefPerSecond, Reactions, Reactions.WanderBoredomReliefPerSecond, 0.7 / 300.0, 1.4 / 300.0) \
+	X(WanderBoredomRelief, Reactions, Reactions.WanderBoredomRelief, 0.06, 0.15) \
 	X(CompanyBoredomReliefPerSecond, Reactions, Reactions.CompanyBoredomReliefPerSecond, 0.7 / 1200.0, 1.4 / 1200.0) \
 	/* Senses */ \
 	X(SightRange, Senses, Senses.SightRange, 9.0, 16.0) \
@@ -115,7 +115,11 @@
 	X(AntennaLength, Looks, Looks.AntennaLength, 0.5, 1.6) \
 	X(Build, Looks, Looks.Build, 0.1, 0.9) \
 	/* Added after the first list: keep new numbers at the end */ \
-	X(AgeingHealthPerSecond, Chemistry, Chemistry.AgeingHealthPerSecond, 0.8 / 12600.0, 1.25 / 12600.0)
+	X(AgeingHealthPerSecond, Chemistry, Chemistry.AgeingHealthPerSecond, 0.8 / 12600.0, 1.25 / 12600.0) \
+	X(TirednessInDarkBoost, Chemistry, Chemistry.TirednessInDarkBoost, 0.3, 0.7) \
+	X(ExploreHoldSeconds, Brain, Brain.ExploreHoldSeconds, 1.0, 2.2) \
+	X(FutileActPunishment, Reactions, Reactions.FutileActPunishment, 0.03, 0.08) \
+	X(PunishmentPerHurtRise, Chemistry, Chemistry.PunishmentPerHurtRise, 1.5, 2.6)
 
 enum class ENumberGene : std::uint16_t
 {

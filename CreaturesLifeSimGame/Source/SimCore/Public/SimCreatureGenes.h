@@ -51,9 +51,14 @@ struct FReactionGenes
 	// Being hit by another creature. It never lowers health.
 	double HitPain = 0.2;
 
+	// Acting on a thing that does nothing in return is a small disappointment:
+	// eating what cannot be eaten, pushing what does not move, pushing an empty machine.
+	// Without this a creature that learned to push a toy pushes everything.
+	double FutileActPunishment = 0.05;
+
 	// Play, exploring and company lower boredom.
 	double PlayBoredomRelief = 0.15;                       // For each push or pull of a toy.
-	double WanderBoredomReliefPerSecond = 1.0 / 300.0;
+	double WanderBoredomRelief = 0.1;                      // Each time it reaches the place it set out to wander to.
 	double CompanyBoredomReliefPerSecond = 1.0 / 1200.0;   // While another creature is close.
 };
 
