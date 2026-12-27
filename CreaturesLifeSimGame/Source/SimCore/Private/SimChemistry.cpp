@@ -309,7 +309,23 @@ void FChemistry::Step(const FBodyState& Body)
 			HurtRise += Rise * Now;
 		}
 	}
-	Punishment = Clamp01(Punishment + FullnessDiscomfort + Genes.PunishmentPerHurtRise * HurtRise);
+	double HungerPang = 0.0;
+	const double HungerNow = GetDrive(EDrive::Hunger);
+	if (!Body.bSleeping && Genes.HungerPangFrom < 1.0 && HungerNow > Genes.HungerPangFrom)
+	{
+		// In pangs, not a steady ache: the brain learns from punishment arriving.
+		SecondsSincePang += Dt;
+		if (SecondsSincePang >= Genes.HungerPangEverySeconds)
+		{
+			SecondsSincePang = 0.0;
+			HungerPang = Genes.HungerPangPunishment * (HungerNow - Genes.HungerPangFrom) / (1.0 - Genes.HungerPangFrom);
+		}
+	}
+	else
+	{
+		SecondsSincePang = 0.0;
+	}
+	Punishment = Clamp01(Punishment + FullnessDiscomfort + HungerPang + Genes.PunishmentPerHurtRise * HurtRise);
 
 	RememberDrives();
 }

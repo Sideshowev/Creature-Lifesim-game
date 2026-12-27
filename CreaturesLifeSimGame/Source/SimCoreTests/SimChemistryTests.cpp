@@ -551,3 +551,50 @@ SIM_TEST(Chem_DarknessMakesACreatureSleepier)
 	const double Ratio = Night.Get(EChemical::Tiredness) / Day.Get(EChemical::Tiredness);
 	SIM_CHECK(Ratio > 1.45 && Ratio < 1.55);
 }
+
+SIM_TEST(Chem_GoingVeryHungryComesInPangs)
+{
+	// Counts the pangs: each one is a sudden rise in punishment.
+	const auto CountPangs = [](double Hunger, bool bSleeping, double* OutSharpest)
+	{
+		FChemistry Chemistry;
+		FBodyState Body;
+		Body.bSleeping = bSleeping;
+		int Pangs = 0;
+		double Sharpest = 0.0;
+		for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
+		{
+			// Held at one level of hunger, with no pain to add punishment of its own.
+			Chemistry.Set(EChemical::Hunger, Hunger);
+			Chemistry.Set(EChemical::Pain, 0.0);
+			Chemistry.Set(EChemical::Fear, 0.0);
+			const double Before = Chemistry.Get(EChemical::Punishment);
+			Chemistry.Step(Body);
+			const double Rise = Chemistry.Get(EChemical::Punishment) - Before;
+			if (Rise > 0.001)
+			{
+				++Pangs;
+				Sharpest = Rise > Sharpest ? Rise : Sharpest;
+			}
+		}
+		if (OutSharpest != nullptr)
+		{
+			*OutSharpest = Sharpest;
+		}
+		return Pangs;
+	};
+
+	// Starving and awake: a pang every five seconds, each as sharp as an act that fails.
+	double Sharpest = 0.0;
+	const int AtFull = CountPangs(1.0, false, &Sharpest);
+	SIM_CHECK(AtFull == 11 || AtFull == 12);   // In one minute.
+	SIM_CHECK(Sharpest > 0.045 && Sharpest <= 0.05);
+	// Less hungry, milder pangs.
+	const int AtNineTenths = CountPangs(0.9, false, &Sharpest);
+	SIM_CHECK(AtNineTenths == 11 || AtNineTenths == 12);
+	SIM_CHECK(Sharpest > 0.02 && Sharpest < 0.03);
+	// Merely hungry: none. A creature with enough food never feels one.
+	SIM_CHECK(CountPangs(0.75, false, nullptr) == 0);
+	// Asleep: none.
+	SIM_CHECK(CountPangs(1.0, true, nullptr) == 0);
+}

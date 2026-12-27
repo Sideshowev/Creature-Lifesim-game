@@ -521,3 +521,50 @@ SIM_TEST(World_SameSeedSameWorld)
 	SIM_CHECK(EnergyA == EnergyB && XA == XB && BitesA == BitesB && FruitA == FruitB);
 	SIM_CHECK(EnergyA != EnergyC || XA != XC);
 }
+
+SIM_TEST(World_HungerPangsBreakAHabitThatKeepsACreatureFromEating)
+{
+	// Born knowing to eat fruit when hungry, as every starter is, but with a
+	// stronger habit of resting whenever it looks at fruit. The habit wins,
+	// so it sits beside its food and goes hungry.
+	const auto BitesInTwentyMinutes = [](bool bPangs)
+	{
+		FCreatureGenes Genes;
+		Genes.Brain.ExploreBase = 0.0;
+		Genes.Brain.ExploreWhenBored = 0.0;
+		Genes.Brain.ExploreWhenYoung = 0.0;
+		FInstinct Eat;
+		Eat.Drive = static_cast<int>(EDrive::Hunger);
+		Eat.Kind = static_cast<int>(EObjectKind::Fruit);
+		Eat.Action = EAction::Eat;
+		Eat.Strength = 0.5;
+		Genes.Instincts.Add(Eat);
+		FInstinct Habit = Eat;
+		Habit.Action = EAction::Rest;
+		Habit.Strength = 0.75;
+		Genes.Instincts.Add(Habit);
+		Habit.Drive = SimBrain::NoDrive;
+		Genes.Instincts.Add(Habit);
+		if (!bPangs)
+		{
+			Genes.Chemistry.HungerPangFrom = 1.0;   // Switched off.
+		}
+
+		FWorld World(13);
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World, 0.0, 0.0);
+		for (int Fruit = 0; Fruit < 4; ++Fruit)
+		{
+			World.AddObject(Types.Fruit, Room, FVec2{1.0, -0.6 + 0.4 * Fruit});
+		}
+		const int Id = World.AddCreature(FCreature(Genes, 99, 3), Room, FVec2{0.0, 0.0});
+		World.FindCreature(Id)->Facing = 0.0;
+		ChemistryOf(World, Id).Set(EChemical::Energy, 0.15);
+		ChemistryOf(World, Id).Set(EChemical::StoredFood, 0.0);
+		ChemistryOf(World, Id).Set(EChemical::Hunger, 1.0);
+		Run(World, 20 * StepsPerMinute);
+		return World.FindCreature(Id)->BitesEaten;
+	};
+	SIM_CHECK(BitesInTwentyMinutes(false) == 0);
+	SIM_CHECK(BitesInTwentyMinutes(true) >= 3);
+}

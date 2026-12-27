@@ -69,6 +69,17 @@ struct FChemistryGenes
 	double UrgeMinHealth = 0.7;
 	double UrgeMinEnergy = 0.5;
 
+	// Going very hungry is unpleasant in itself. While awake and this hungry
+	// or more, a creature feels a pang every few seconds, sharper the
+	// hungrier it is. Each pang is a small punishment, so whatever it keeps
+	// doing instead of eating, it learns to do less. Without this a habit
+	// picked up by accident could outrank eating for hours, because nothing
+	// ever told the creature that the habit was the trouble. A creature in a
+	// world with enough food never gets this hungry.
+	double HungerPangFrom = 0.8;
+	double HungerPangEverySeconds = 5.0;
+	double HungerPangPunishment = 0.05;           // At full hunger. The same as an act that fails. A slap is 0.6.
+
 	// Reward and punishment fade within seconds, so they attach to what the creature just did.
 	double RewardHalfLifeSeconds = 2.0;
 	double PunishmentHalfLifeSeconds = 2.0;
@@ -194,6 +205,7 @@ private:
 
 	// Reward added in the last step for each drive that fell. Not saved: it lasts one step.
 	std::array<double, SimTypes::DriveCount> ReliefByDrive{};
+	double SecondsSincePang = 0.0;
 
 	// How much of each fading chemical is left after one step. Worked out from the genes.
 	double PainKeepPerStep = 1.0;
