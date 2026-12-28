@@ -18,9 +18,11 @@ public:
 	ASimValleyActor();
 	virtual void Tick(float DeltaSeconds) override;
 
-	// One metre in the simulation is 100 Unreal units. X stays X and Y stays Y.
+	// One metre in the simulation is 100 Unreal units. East is X in both. North is
+	// Y in the simulation and -Y in Unreal, or the valley would be a mirror image.
 	static FVector ToUnreal(FVec2 Place, double HeightMetres);
 	static FVec2 ToSim(const FVector& Place);
+	static double ToYaw(double Facing); // From radians to degrees.
 
 	FWorld* GetSimWorld() const { return SimWorld.Get(); }
 	FPlaySession* GetSession() const { return Session.Get(); }

@@ -25,7 +25,7 @@ void ASimGameMode::BeginPlay()
 
 	const FVector OriginLocation = FVector::ZeroVector;
 	const FRotator OriginRotation = FRotator::ZeroRotator;
-	const FVector PlayerSpawnLocation(0.0f, -1200.0f, 900.0f);
+	const FVector PlayerSpawnLocation(0.0f, 1200.0f, 900.0f); // South of the Cradle.
 
 	// The valley, and the sky that shows its hour
 	ASimValleyActor* Valley = World->SpawnActor<ASimValleyActor>(OriginLocation, OriginRotation);

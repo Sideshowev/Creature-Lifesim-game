@@ -286,7 +286,7 @@ void ASimValleyActor::DrawThings()
 		bool bLyingDown = Creature.Creature.IsSleeping() || Creature.Creature.IsDead();
 		const double Flatten = bLyingDown ? 0.5 : 1.0;
 		FVector BodyPlaceUnreal = ToUnreal(Spot.Position, Table[Body].Height * Size * Flatten);
-		FRotator BodyRotation(0.0f, FMath::RadiansToDegrees(Spot.Facing), 0.0f);
+		FRotator BodyRotation(0.0f, ToYaw(Spot.Facing), 0.0f);
 
 		// Add body
 		Looks[Body]->AddInstance(FTransform(BodyRotation, BodyPlaceUnreal, FVector(Table[Body].Size.X * Size, Table[Body].Size.Y * Size, Table[Body].Size.Z * Size * Flatten)), true);
@@ -296,7 +296,7 @@ void ASimValleyActor::DrawThings()
 		FVec2 NosePlace(Spot.Position.X + FMath::Cos(Spot.Facing) * NoseDistance,
 			Spot.Position.Y + FMath::Sin(Spot.Facing) * NoseDistance);
 		FVector NosePlaceUnreal = ToUnreal(NosePlace, Table[Nose].Height * Size);
-		FRotator NoseRotation(-90.0f, FMath::RadiansToDegrees(Spot.Facing), 0.0f);
+		FRotator NoseRotation(-90.0f, ToYaw(Spot.Facing), 0.0f);
 
 		Looks[Nose]->AddInstance(FTransform(NoseRotation, NosePlaceUnreal, Table[Nose].Size * Size), true);
 	}
@@ -319,7 +319,7 @@ void ASimValleyActor::DrawThings()
 		const ELook Row = LookOf(SimWorld->GetObjectType(Object.Type).Kind);
 
 		FVector PlaceUnreal = ToUnreal(Spot.Position, Table[Row].Height);
-		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, FMath::RadiansToDegrees(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
+		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
 	}
 
 	const FWorldHand& Hand = SimWorld->GetHand();
@@ -357,10 +357,15 @@ void ASimValleyActor::EndPlay(const EEndPlayReason::Type Reason)
 
 FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 {
-	return FVector(Place.X * 100.0, Place.Y * 100.0, HeightMetres * 100.0);
+	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
 }
 
 FVec2 ASimValleyActor::ToSim(const FVector& Place)
 {
-	return FVec2{ Place.X / 100.0, Place.Y / 100.0 };
+	return FVec2{ Place.X / 100.0, -Place.Y / 100.0 };
+}
+
+double ASimValleyActor::ToYaw(double Facing)
+{
+	return -FMath::RadiansToDegrees(Facing);
 }

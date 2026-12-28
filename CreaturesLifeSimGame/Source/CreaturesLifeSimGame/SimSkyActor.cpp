@@ -77,14 +77,14 @@ void ASimSkyActor::ShowHour(double DayPart, double Daylight)
 {
 	const double Angle = DayPart * 2.0 * UE_DOUBLE_PI;
 
-	// Rises at +X, leans towards -Y at noon, sets at -X.
-	const FVector ToSun(FMath::Cos(Angle), -0.5 * FMath::Sin(Angle), 0.866 * FMath::Sin(Angle));
+	// Rises in the east (+X), leans to the south (+Y) at noon, sets in the west.
+	const FVector ToSun(FMath::Cos(Angle), 0.5 * FMath::Sin(Angle), 0.866 * FMath::Sin(Angle));
 
 	Sun->SetWorldRotation((-ToSun).Rotation());
 	Sun->SetIntensity(SunStrength * static_cast<float>(Daylight));
 
 	// On the other side from the sun, and already well up at dusk, or the valley would go black in between.
-	const FVector ToMoon(-FMath::Cos(Angle), 0.5, 0.6 - 0.5 * FMath::Sin(Angle));
+	const FVector ToMoon(-FMath::Cos(Angle), -0.5, 0.6 - 0.5 * FMath::Sin(Angle));
 	Moon->SetWorldRotation((-ToMoon).Rotation());
 	Moon->SetIntensity(MoonStrength * static_cast<float>(1.0 - Daylight));
 }

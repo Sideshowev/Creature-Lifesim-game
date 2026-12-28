@@ -198,7 +198,7 @@ void ASimPlayerController::KeepFollowing(const FPlaySession& Session, float Delt
 	}
 
 	const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
-	const FVector Ahead(FMath::Cos(Spot.Facing), FMath::Sin(Spot.Facing), 0.0);
+	const FVector Ahead = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing), 0.0).Vector();
 	const FVector Wanted = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
 	// Eased, or the camera would swing about each time the wembit turns.
 	const FVector Place = FMath::VInterpTo(GetPawn()->GetActorLocation(), Wanted, DeltaTime, FollowEase);
