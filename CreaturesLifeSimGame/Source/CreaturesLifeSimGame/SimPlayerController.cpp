@@ -1,5 +1,6 @@
 #include "SimPlayerController.h"
 #include "SimCaretakerPawn.h"
+#include "SimSettingsPage.h"
 #include "SimValleyActor.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
@@ -63,6 +64,10 @@ namespace
 		if (Key == EKeys::M)
 		{
 			return ESimPage::Brain;
+		}
+		if (Key == EKeys::O)
+		{
+			return ESimPage::Settings;
 		}
 		return ESimPage::None;
 	}
@@ -445,6 +450,14 @@ bool ASimPlayerController::UsePageKey(const FKey& Key)
 	{
 		GoToMarked();
 	}
+	else if ((Key == EKeys::Left || Key == EKeys::Right) && Page == ESimPage::Settings)
+	{
+		ASimValleyActor* Valley = FindValley();
+		if (MarkedLine == SimSettingsPage::LimitLine && Valley && Valley->GetSimWorld())
+		{
+			SimSettingsPage::ChangeLimit(*Valley->GetSimWorld(), Key == EKeys::Right);
+		}
+	}
 	else
 	{
 		return false;
@@ -479,6 +492,10 @@ void ASimPlayerController::KeepMarkInside()
 	{
 		FWordLine Lines[MostWordsCounted];
 		Count = SimInspect::ReadCaretakerWords(*Valley->GetSimWorld(), ChosenId, Lines, MostWordsCounted);
+	}
+	else if (Page == ESimPage::Settings)
+	{
+		Count = SimSettingsPage::ReadLines(*Valley->GetSimWorld()).Num();
 	}
 	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
 }

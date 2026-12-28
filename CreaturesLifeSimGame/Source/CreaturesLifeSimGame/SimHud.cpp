@@ -1,5 +1,6 @@
 #include "SimHud.h"
 #include "SimPlayerController.h"
+#include "SimSettingsPage.h"
 #include "SimValleyActor.h"
 #include "SimInspect.h"
 #include "Engine/Canvas.h"
@@ -204,6 +205,10 @@ void ASimHud::DrawHUD()
 	else if (PlayerController->GetPage() == ESimPage::Kit)
 	{
 		DrawKit(*World, PlayerController->GetMarkedLine());
+	}
+	else if (PlayerController->GetPage() == ESimPage::Settings)
+	{
+		DrawPage(TEXT("World settings"), SimSettingsPage::ReadLines(*World), PlayerController->GetMarkedLine(), TEXT("Left, Right: change   Up, Down: move   O: close"));
 	}
 	else if (PlayerController->GetPage() != ESimPage::None)
 	{
@@ -466,7 +471,7 @@ void ASimHud::DrawTyping(const ASimPlayerController& PlayerController)
 	}
 	else
 	{
-		DrawLine(TEXT("Enter: speak   L: wembits   R: records   K: tools   F5: worlds"), Margin, Canvas->ClipY - Margin - LineHeight);
+		DrawLine(TEXT("Enter: speak   L: wembits   R: records   K: tools   O: settings   F5: worlds"), Margin, Canvas->ClipY - Margin - LineHeight);
 	}
 }
 

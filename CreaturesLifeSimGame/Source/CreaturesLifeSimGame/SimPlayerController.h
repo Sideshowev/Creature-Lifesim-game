@@ -18,7 +18,8 @@ enum class ESimPage : uint8
 	Kit,
 	Words,
 	Chemicals,
-	Brain
+	Brain,
+	Settings
 };
 
 // Tells the session where the mouse is, what its button does and what is typed,
