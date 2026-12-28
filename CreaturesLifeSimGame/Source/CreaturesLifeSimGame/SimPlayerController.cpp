@@ -32,6 +32,8 @@ namespace
 		}
 		return TEXT("None");
 	}
+
+	constexpr int MostWorldsShown = 9; // One for each number key.
 }
 
 ASimPlayerController::ASimPlayerController()
@@ -280,6 +282,84 @@ void ASimPlayerController::FinishTyping()
 	}
 }
 
+void ASimPlayerController::ShowWorlds(bool bShow)
+{
+	ASimValleyActor* Valley = FindValley();
+	if (!Valley || !Valley->GetSession() || bShow == bShowingWorlds)
+	{
+		return;
+	}
+
+	bShowingWorlds = bShow;
+	if (!bShow)
+	{
+		Valley->GetSession()->SetPaused(bPausedBefore);
+		return;
+	}
+
+	bPausedBefore = Valley->GetSession()->IsPaused();
+	Valley->GetSession()->SetPaused(true);
+
+	Worlds = Valley->ReadWorlds();
+	if (Worlds.size() > MostWorldsShown)
+	{
+		// The newest ones.
+		Worlds.erase(Worlds.begin(), Worlds.end() - MostWorldsShown);
+	}
+	for (FWorldCard& Card : Worlds)
+	{
+		if (Card.Id == Valley->GetWorldId())
+		{
+			// The file holds the last save. This world has gone on since.
+			Card.HoursPlayed = Valley->GetSimWorld()->GetSeconds() / 3600.0;
+			Card.Living = Valley->GetSimWorld()->GetLivingCreatureCount();
+		}
+	}
+}
+
+void ASimPlayerController::PickWorld(const FKey& Key)
+{
+	static const TArray<FKey> NumberKeys =
+	{
+		EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine
+	};
+
+	ASimValleyActor* Valley = FindValley();
+	if (!Valley)
+	{
+		return;
+	}
+
+	bool bChanged = false;
+	const int Before = Valley->GetWorldId();
+
+	if (Key == EKeys::Zero)
+	{
+		bChanged = Valley->StartNewWorld();
+	}
+	else
+	{
+		for (int Index = 0; Index < NumberKeys.Num() && Index < static_cast<int>(Worlds.size()); ++Index)
+		{
+			if (Key == NumberKeys[Index] && !Worlds[Index].bBroken)
+			{
+				bChanged = Valley->OpenWorld(Worlds[Index].Id);
+			}
+		}
+	}
+
+	if (bChanged)
+	{
+		if (Valley->GetWorldId() != Before)
+		{
+			ChosenId = SimWorld::NoCreature;
+			bPausedBefore = false; // Another world: nobody chosen, and time runs.
+		}
+		ShowWorlds(false);
+	}
+}
+
 FVector ASimPlayerController::ReadFlyKeys() const
 {
 	if (bTyping)
@@ -327,6 +407,24 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 
 	if (!bTyping)
 	{
+		if (Params.Key == EKeys::F5)
+		{
+			// Unreal has its own use for F5 in a development build, so the parent never sees it.
+			if (Params.Event == IE_Pressed)
+			{
+				ShowWorlds(!bShowingWorlds);
+			}
+			return true;
+		}
+		if (bShowingWorlds)
+		{
+			if (Params.Event == IE_Pressed)
+			{
+				PickWorld(Params.Key);
+			}
+			return true;
+		}
+
 		if (Params.Key == EKeys::Enter && Params.Event == IE_Pressed)
 		{
 			bTyping = true;

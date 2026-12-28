@@ -51,6 +51,15 @@ void ASimHud::DrawHUD()
 	{
 		DrawCentred(TEXT("Paused"), Canvas->ClipX / 2.0f, Margin);
 	}
+
+	if (PlayerController->IsShowingWorlds())
+	{
+		DrawWorlds(*PlayerController, Valley->GetWorldId());
+	}
+	if (Valley->DidLastSaveFail())
+	{
+		DrawCentred(TEXT("The world could not be saved. Is the disk full?"), Canvas->ClipX / 2.0f, Canvas->ClipY - Margin - LineHeight);
+	}
 }
 
 void ASimHud::DrawLine(const FString& Text, float X, float Y)
@@ -297,4 +306,31 @@ void ASimHud::DrawTyping(const ASimPlayerController& PlayerController)
 	{
 		DrawLine(TEXT("Enter: speak"), Margin, Canvas->ClipY - Margin - LineHeight);
 	}
+}
+
+void ASimHud::DrawWorlds(const ASimPlayerController& PlayerController, int WorldInPlay)
+{
+	const std::vector<FWorldCard>& Worlds = PlayerController.GetWorlds();
+	int Count = static_cast<int>(Worlds.size());
+	for (int Index = 0; Index < Count; ++Index)
+	{
+		const FWorldCard& World = Worlds[Index];
+		float Y = Canvas->ClipY / 2.0f - (Count + 1) * LineHeight / 2.0f + Index * LineHeight;
+		FString Name = UTF8_TO_TCHAR(World.Name.c_str());
+		FString Text;
+		if (World.bBroken)
+		{
+			Text = FString::Printf(TEXT("%d: %s, cannot be read"), Index + 1, *Name);
+		}
+		else
+		{
+			Text = FString::Printf(TEXT("%d: %s, %.1f hours, %d living"), Index + 1, *Name, World.HoursPlayed, World.Living);
+			if (World.Id == WorldInPlay)
+			{
+				Text += TEXT(" (this one)");
+			}
+		}
+		DrawCentred(Text, Canvas->ClipX / 2.0f, Y);
+	}
+	DrawCentred(TEXT("0: a new world"), Canvas->ClipX / 2.0f, Canvas->ClipY / 2.0f + (Count - 1) * LineHeight / 2.0f);
 }

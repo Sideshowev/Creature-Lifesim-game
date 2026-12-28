@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SimPlay.h"
+#include "SimShelf.h"
 #include "GameFramework/PlayerController.h"
 #include "SimPlayerController.generated.h"
 
@@ -25,6 +26,8 @@ public:
 	const FString& GetTypedLine() const { return TypedLine; }
 	bool IsTyping() const { return bTyping; }
 	int GetChosenId() const { return ChosenId; }
+	bool IsShowingWorlds() const { return bShowingWorlds; }
+	const std::vector<FWorldCard>& GetWorlds() const { return Worlds; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -32,6 +35,8 @@ protected:
 private:
 	void TypeKey(const FKey& Key);
 	void FinishTyping();
+	void ShowWorlds(bool bShow);
+	void PickWorld(const FKey& Key);
 
 	FVector ReadFlyKeys() const;
 	void LookAround(const FVector2D& MouseMoved);
@@ -53,4 +58,9 @@ private:
 	FString TypedLine;
 	bool bTyping = false;
 	int ChosenId = SimWorld::NoCreature;
+
+	// The list of worlds, read once when it is opened.
+	bool bShowingWorlds = false;
+	bool bPausedBefore = false;
+	std::vector<FWorldCard> Worlds;
 };

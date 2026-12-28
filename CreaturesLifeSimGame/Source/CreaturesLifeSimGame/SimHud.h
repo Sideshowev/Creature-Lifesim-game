@@ -26,4 +26,5 @@ private:
 	void DrawCard(const FWorld& World, int ChosenId);
 	void DrawNotices(const FWorld& World, const FPlaySession& Session);
 	void DrawTyping(const ASimPlayerController& PlayerController);
+	void DrawWorlds(const ASimPlayerController& PlayerController, int WorldInPlay);
 };

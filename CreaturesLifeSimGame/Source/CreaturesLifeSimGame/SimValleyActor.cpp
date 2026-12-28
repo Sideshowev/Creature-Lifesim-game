@@ -6,6 +6,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -91,14 +92,9 @@ void ASimValleyActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SimWorld = MakeUnique<FWorld>(1);
-	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(*SimWorld);
-	SimWorldKit::PlantMore(*SimWorld, Valley, 9);
-
-	const int Starters[] = { 0, 1, 2, 3, 4, 0 };
-	SimPlay::LayFirstEggs(*SimWorld, Valley.Cradle, SimWorld->GetArea(Valley.Cradle).Setup.Centre, Starters, UE_ARRAY_COUNT(Starters));
-
-	Session = MakeUnique<FPlaySession>(*SimWorld);
+	bShotRun = FParse::Param(FCommandLine::Get(), TEXT("SimShot"));
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+	Shelf = MakeUnique<FWorldShelf>(std::string(TCHAR_TO_UTF8(*Folder)));
 
 	for (int Row = 0; Row < LookCount; ++Row)
 	{
@@ -106,11 +102,107 @@ void ASimValleyActor::BeginPlay()
 		DynamicMat->SetVectorParameterValue(TEXT("Color"), Table[Row].Colour);
 	}
 
+	// The newest world that can be opened, or else a new one.
+	if (!bShotRun)
+	{
+		const std::vector<FWorldCard> Worlds = Shelf->List();
+		for (int Index = static_cast<int>(Worlds.size()) - 1; Index >= 0 && !SimWorld; --Index)
+		{
+			if (!Worlds[Index].bBroken)
+			{
+				OpenWorld(Worlds[Index].Id);
+			}
+		}
+	}
+	if (!SimWorld)
+	{
+		StartNewWorld();
+	}
+}
+
+TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld() const
+{
+	TUniquePtr<FWorld> NewWorld = MakeUnique<FWorld>(bShotRun ? 1u : FMath::Rand32());
+	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(*NewWorld);
+	SimWorldKit::PlantMore(*NewWorld, Valley, 9);
+
+	const int Starters[] = { 0, 1, 2, 3, 4, 0 };
+	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Starters, UE_ARRAY_COUNT(Starters));
+
+	return MoveTemp(NewWorld);
+}
+
+void ASimValleyActor::PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId)
+{
+	Session.Reset(); // It points at the old world.
+	SimWorld = MoveTemp(NewWorld);
+	Session = MakeUnique<FPlaySession>(*SimWorld);
+	WorldId = NewId;
 	DrawGround();
+}
+
+bool ASimValleyActor::OpenWorld(int Id)
+{
+	if (SimWorld && Id == WorldId)
+	{
+		return true;
+	}
+	if (SimWorld && !SaveNow())
+	{
+		return false;
+	}
+
+	TUniquePtr<FWorld> Opened = MakeUnique<FWorld>();
+	if (Shelf->Load(Id, *Opened) != EShelfResult::Ok)
+	{
+		return false;
+	}
+
+	PutInPlay(MoveTemp(Opened), Id);
+	return true;
+}
+
+bool ASimValleyActor::StartNewWorld()
+{
+	if (SimWorld && !SaveNow())
+	{
+		return false;
+	}
+
+	PutInPlay(MakeNewWorld(), 0);
+	SaveNow(); // Puts it on the shelf.
+	return true;
+}
+
+bool ASimValleyActor::SaveNow()
+{
+	if (bShotRun || !SimWorld || !Session || !Shelf)
+	{
+		return true;
+	}
+
+	EShelfResult Result = EShelfResult::Ok;
+	if (WorldId == 0)
+	{
+		Result = Shelf->Add(std::string(), *SimWorld, WorldId);
+	}
+	else
+	{
+		Result = Shelf->Save(WorldId, *SimWorld);
+	}
+	Session->NoteSaved(); // Whatever the answer, or a full disk would make it try in every frame.
+
+	bSaveFailed = Result != EShelfResult::Ok;
+	if (bSaveFailed)
+	{
+		UE_LOG(LogSimValley, Warning, TEXT("World %d could not be saved, reason %d"), WorldId, static_cast<int>(Result));
+	}
+	return !bSaveFailed;
 }
 
 void ASimValleyActor::DrawGround()
 {
+	Looks[Ground]->ClearInstances();
 	const int AreaCount = SimWorld->GetAreaCount();
 	for (int AreaIndex = 0; AreaIndex < AreaCount; ++AreaIndex)
 	{
@@ -147,7 +239,7 @@ void ASimValleyActor::Tick(float DeltaSeconds)
 			SimWorld->GetEggCount());
 	}
 
-	if (FParse::Param(FCommandLine::Get(), TEXT("SimShot")))
+	if (bShotRun)
 	{
 		if (!bShotAsked && SecondsPlayed >= 150.0)
 		{
@@ -159,6 +251,11 @@ void ASimValleyActor::Tick(float DeltaSeconds)
 			FPlatformMisc::RequestExit(false);
 			bExitAsked = true;
 		}
+	}
+
+	if (Session->IsSaveDue())
+	{
+		SaveNow();
 	}
 }
 
@@ -246,6 +343,7 @@ void ASimValleyActor::DrawThings()
 
 void ASimValleyActor::EndPlay(const EEndPlayReason::Type Reason)
 {
+	SaveNow();
 	Session.Reset();
 	SimWorld.Reset();
 	Super::EndPlay(Reason);
