@@ -173,6 +173,20 @@ void ASimPlayerController::KeepFollowing(const FPlaySession& Session, float Delt
 	GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
 }
 
+void ASimPlayerController::GoTo(FPlaySession& Session, const FPlaySpot& Spot)
+{
+	if (!GetPawn())
+	{
+		return;
+	}
+
+	Session.StopFollowing();
+	const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
+	const FVector Ahead = FRotator(0.0, GetPawn()->GetActorRotation().Yaw, 0.0).Vector();
+	const FVector Place = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
+	GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
+}
+
 void ASimPlayerController::GoToOldestNotice(FPlaySession& Session)
 {
 	if (!GetPawn())
@@ -187,11 +201,7 @@ void ASimPlayerController::GoToOldestNotice(FPlaySession& Session)
 			FPlaySpot Spot;
 			if (Session.PickNotice(Index, Spot))
 			{
-				Session.StopFollowing();
-				const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
-				const FVector Ahead = FRotator(0.0, GetPawn()->GetActorRotation().Yaw, 0.0).Vector();
-				const FVector Place = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
-				GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
+				GoTo(Session, Spot);
 			}
 			return;
 		}
@@ -360,6 +370,81 @@ void ASimPlayerController::PickWorld(const FKey& Key)
 	}
 }
 
+void ASimPlayerController::TurnTo(ESimPage NewPage)
+{
+	Page = NewPage;
+	MarkedLine = 0;
+}
+
+bool ASimPlayerController::UsePageKey(const FKey& Key)
+{
+	if (Key == EKeys::Up)
+	{
+		--MarkedLine;
+	}
+	else if (Key == EKeys::Down)
+	{
+		++MarkedLine;
+	}
+	else if (Key == EKeys::Escape)
+	{
+		TurnTo(ESimPage::None);
+	}
+	else if (Key == EKeys::Enter && Page == ESimPage::Wembits)
+	{
+		GoToMarked();
+	}
+	else
+	{
+		return false;
+	}
+	KeepMarkInside();
+	return true;
+}
+
+void ASimPlayerController::KeepMarkInside()
+{
+	ASimValleyActor* Valley = FindValley();
+	if (Page == ESimPage::None || !Valley || !Valley->GetSession())
+	{
+		return;
+	}
+
+	int Count = 0;
+	if (Page == ESimPage::Wembits)
+	{
+		FRosterLine Lines[MostRosterLines];
+		Count = Valley->GetSession()->ReadRoster(Lines, MostRosterLines);
+	}
+	else
+	{
+		Count = Valley->GetSimWorld()->GetRecordCount();
+	}
+	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
+}
+
+void ASimPlayerController::GoToMarked()
+{
+	ASimValleyActor* Valley = FindValley();
+	if (!Valley || !Valley->GetSession())
+	{
+		return;
+	}
+
+	FRosterLine Lines[MostRosterLines];
+	const int Count = Valley->GetSession()->ReadRoster(Lines, MostRosterLines);
+	if (MarkedLine < Count)
+	{
+		const FRosterLine& Marked = Lines[MarkedLine];
+		if (!Marked.bEgg)
+		{
+			ChosenId = Marked.Id;
+		}
+		GoTo(*Valley->GetSession(), Marked.Where);
+		TurnTo(ESimPage::None);
+	}
+}
+
 FVector ASimPlayerController::ReadFlyKeys() const
 {
 	if (bTyping)
@@ -412,6 +497,7 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			// Unreal has its own use for F5 in a development build, so the parent never sees it.
 			if (Params.Event == IE_Pressed)
 			{
+				TurnTo(ESimPage::None);
 				ShowWorlds(!bShowingWorlds);
 			}
 			return true;
@@ -422,6 +508,20 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			{
 				PickWorld(Params.Key);
 			}
+			return true;
+		}
+
+		if (Params.Key == EKeys::L || Params.Key == EKeys::R)
+		{
+			if (Params.Event == IE_Pressed)
+			{
+				const ESimPage Asked = Params.Key == EKeys::L ? ESimPage::Wembits : ESimPage::Records;
+				TurnTo(Page == Asked ? ESimPage::None : Asked);
+			}
+			return true;
+		}
+		if (Page != ESimPage::None && UsePageKey(Params.Key))
+		{
 			return true;
 		}
 
@@ -460,6 +560,7 @@ void ASimPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	FPlaySession& Session = *Valley->GetSession();
+	KeepMarkInside();
 
 	const FVector Push = ReadFlyKeys();
 	if (!Push.IsZero())

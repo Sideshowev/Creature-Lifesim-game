@@ -8,6 +8,14 @@
 
 class ASimValleyActor;
 
+// A page of lines over the view.
+enum class ESimPage : uint8
+{
+	None,
+	Wembits,
+	Records
+};
+
 // Tells the session where the mouse is, what its button does and what is typed,
 // and moves the camera. The rules of the hand are in FPlaySession, not here.
 UCLASS()
@@ -28,6 +36,8 @@ public:
 	int GetChosenId() const { return ChosenId; }
 	bool IsShowingWorlds() const { return bShowingWorlds; }
 	const std::vector<FWorldCard>& GetWorlds() const { return Worlds; }
+	ESimPage GetPage() const { return Page; }
+	int GetMarkedLine() const { return MarkedLine; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -37,6 +47,10 @@ private:
 	void FinishTyping();
 	void ShowWorlds(bool bShow);
 	void PickWorld(const FKey& Key);
+	void TurnTo(ESimPage NewPage);
+	bool UsePageKey(const FKey& Key);  // False if the key means nothing to a page.
+	void KeepMarkInside();
+	void GoToMarked();
 
 	FVector ReadFlyKeys() const;
 	void LookAround(const FVector2D& MouseMoved);
@@ -46,6 +60,7 @@ private:
 	void ChooseNext(const FPlaySession& Session);
 	void KeepFollowing(const FPlaySession& Session, float DeltaTime);
 	void GoToOldestNotice(FPlaySession& Session);
+	void GoTo(FPlaySession& Session, const FPlaySpot& Spot);
 	void TellWhatIsWatched(FPlaySession& Session) const;
 
 	// How far the mouse moved this frame: right and up.
@@ -63,4 +78,7 @@ private:
 	bool bShowingWorlds = false;
 	bool bPausedBefore = false;
 	std::vector<FWorldCard> Worlds;
+
+	ESimPage Page = ESimPage::None;
+	int MarkedLine = 0;
 };

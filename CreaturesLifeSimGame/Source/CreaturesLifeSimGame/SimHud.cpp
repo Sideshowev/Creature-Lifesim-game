@@ -14,6 +14,59 @@ namespace
 	constexpr int MostNotices = 5;
 	constexpr int MostWordsShown = 64;
 	constexpr int WordsOnALine = 6;
+	constexpr int MostPageLines = 15;
+	constexpr int MostRosterLines = 256;
+	constexpr float PageWidth = 760.0f;
+
+	FString NameOr(const char* Name, const TCHAR* Otherwise)
+	{
+		return Name[0] != 0 ? FString(UTF8_TO_TCHAR(Name)) : FString(Otherwise);
+	}
+
+	// The areas of the valley, in the order SimWorldKit makes them.
+	const TCHAR* PlaceName(int Area)
+	{
+		switch (Area)
+		{
+		case 0: return TEXT("in the Cradle");
+		case 1: return TEXT("on the Terraces");
+		case 2: return TEXT("in the Works");
+		case 3: return TEXT("in the Tangle");
+		default: break;
+		}
+		return TEXT("in a hall");
+	}
+
+	FString ParentName(const FWorld& World, int ParentId)
+	{
+		const FLifeRecord* Parent = World.FindRecord(ParentId);
+		return Parent ? NameOr(Parent->Name.data(), TEXT("no name")) : FString(TEXT("unknown"));
+	}
+
+	FString ParentsOf(const FWorld& World, const FLifeRecord& Record)
+	{
+		if (Record.MotherId == SimWorld::NoCreature && Record.FatherId == SimWorld::NoCreature)
+		{
+			return TEXT("from the first eggs");
+		}
+		return FString::Printf(TEXT("parents: %s and %s"), *ParentName(World, Record.MotherId), *ParentName(World, Record.FatherId));
+	}
+
+	const TCHAR* HowItEnded(const FLifeRecord& Record)
+	{
+		if (!Record.bDead)
+		{
+			return TEXT("alive");
+		}
+		switch (Record.Cause)
+		{
+		case ECauseOfDeath::Starved: return TEXT("starved");
+		case ECauseOfDeath::Hurt: return TEXT("died of its wounds");
+		case ECauseOfDeath::OldAge: return TEXT("died of old age");
+		default: break;
+		}
+		return TEXT("died");
+	}
 
 	FString NameOrWembit(const FWorld& World, int CreatureId)
 	{
@@ -52,6 +105,14 @@ void ASimHud::DrawHUD()
 		DrawCentred(TEXT("Paused"), Canvas->ClipX / 2.0f, Margin);
 	}
 
+	if (PlayerController->GetPage() == ESimPage::Wembits)
+	{
+		DrawWembits(*Session, PlayerController->GetMarkedLine());
+	}
+	else if (PlayerController->GetPage() == ESimPage::Records)
+	{
+		DrawRecords(*World, PlayerController->GetMarkedLine());
+	}
 	if (PlayerController->IsShowingWorlds())
 	{
 		DrawWorlds(*PlayerController, Valley->GetWorldId());
@@ -304,7 +365,7 @@ void ASimHud::DrawTyping(const ASimPlayerController& PlayerController)
 	}
 	else
 	{
-		DrawLine(TEXT("Enter: speak"), Margin, Canvas->ClipY - Margin - LineHeight);
+		DrawLine(TEXT("Enter: speak   L: wembits   R: records   F5: worlds"), Margin, Canvas->ClipY - Margin - LineHeight);
 	}
 }
 
@@ -333,4 +394,61 @@ void ASimHud::DrawWorlds(const ASimPlayerController& PlayerController, int World
 		DrawCentred(Text, Canvas->ClipX / 2.0f, Y);
 	}
 	DrawCentred(TEXT("0: a new world"), Canvas->ClipX / 2.0f, Canvas->ClipY / 2.0f + (Count - 1) * LineHeight / 2.0f);
+}
+
+void ASimHud::DrawWembits(const FPlaySession& Session, int MarkedLine)
+{
+	FRosterLine Roster[MostRosterLines];
+	const int Count = Session.ReadRoster(Roster, MostRosterLines);
+
+	TArray<FString> Lines;
+	for (int Index = 0; Index < Count; ++Index)
+	{
+		const FRosterLine& Line = Roster[Index];
+		if (Line.bEgg)
+		{
+			Lines.Add(FString::Printf(TEXT("An egg, %s"), PlaceName(Line.Where.Area)));
+		}
+		else
+		{
+			const FString Stage = FString(UTF8_TO_TCHAR(SimInspect::NameOf(Line.Stage))).ToLower();
+			Lines.Add(FString::Printf(TEXT("%s, %s, %s"), *NameOr(Line.Name.data(), TEXT("No name yet")), *Stage, PlaceName(Line.Where.Area)));
+		}
+	}
+	DrawPage(TEXT("Wembits and eggs"), Lines, MarkedLine, TEXT("Up, Down: move   Enter: go there   L: close"));
+}
+
+void ASimHud::DrawRecords(const FWorld& World, int MarkedLine)
+{
+	TArray<FString> Lines;
+	for (int Index = World.GetRecordCount() - 1; Index >= 0; --Index)
+	{
+		const FLifeRecord& Record = World.GetRecordAt(Index);
+		const double Hours = Record.bDead ? Record.AgeHours : (World.GetSeconds() - Record.HatchedAtSeconds) / 3600.0;
+		const TCHAR* Sex = Record.Sex == ESex::Female ? TEXT("female") : TEXT("male");
+		Lines.Add(FString::Printf(TEXT("%s, %s, %s, %.1f hours, %s"),
+			*NameOr(Record.Name.data(), TEXT("No name")), Sex, *ParentsOf(World, Record),
+			Hours, HowItEnded(Record)));
+	}
+	DrawPage(TEXT("Records"), Lines, MarkedLine, TEXT("Up, Down: move   R: close"));
+}
+
+void ASimHud::DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys)
+{
+	const int Shown = FMath::Min(Lines.Num(), MostPageLines);
+	const int First = FMath::Clamp(MarkedLine - MostPageLines / 2, 0, Lines.Num() - Shown);
+	const float Height = (Shown + 4) * LineHeight + 2.0f * Margin;
+	const float Left = (Canvas->ClipX - PageWidth) / 2.0f;
+	const float Top = (Canvas->ClipY - Height) / 2.0f;
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Left, Top, PageWidth, Height);
+
+	float Y = Top + Margin;
+	DrawLine(FString::Printf(TEXT("%s: %d"), *Title, Lines.Num()), Left + Margin, Y);
+	Y += 2.0f * LineHeight;
+	for (int Index = First; Index < First + Shown; ++Index)
+	{
+		DrawLine((Index == MarkedLine ? TEXT("> ") : TEXT("   ")) + Lines[Index], Left + Margin, Y);
+		Y += LineHeight;
+	}
+	DrawLine(Keys, Left + Margin, Y + LineHeight);
 }
