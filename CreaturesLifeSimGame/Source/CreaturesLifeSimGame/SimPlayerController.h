@@ -13,7 +13,8 @@ enum class ESimPage : uint8
 {
 	None,
 	Wembits,
-	Records
+	Records,
+	Kit
 };
 
 // Tells the session where the mouse is, what its button does and what is typed,
@@ -38,6 +39,7 @@ public:
 	const std::vector<FWorldCard>& GetWorlds() const { return Worlds; }
 	ESimPage GetPage() const { return Page; }
 	int GetMarkedLine() const { return MarkedLine; }
+	ETool GetToolJustFound() const;     // None, unless it was in the last few seconds.
 
 protected:
 	virtual void BeginPlay() override;
@@ -51,6 +53,7 @@ private:
 	bool UsePageKey(const FKey& Key);  // False if the key means nothing to a page.
 	void KeepMarkInside();
 	void GoToMarked();
+	void NoteFoundTool(const FWorld& World, bool bFound);
 
 	FVector ReadFlyKeys() const;
 	void LookAround(const FVector2D& MouseMoved);
@@ -81,4 +84,8 @@ private:
 
 	ESimPage Page = ESimPage::None;
 	int MarkedLine = 0;
+
+	uint32 KitBefore = 0;               // The tools in the kit one frame ago: one bit for each ETool.
+	ETool FoundTool = ETool::None;
+	double FoundAtSeconds = 0.0;
 };

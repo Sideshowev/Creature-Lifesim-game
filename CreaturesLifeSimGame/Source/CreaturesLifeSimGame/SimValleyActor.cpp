@@ -14,7 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimValley, Log, All);
 
 namespace
 {
-	enum ELook { Ground, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, HandLook, PointLook, LookCount };
+	enum ELook { Ground, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, GadgetLook, CaseLook, HandLook, PointLook, LookCount };
 	enum EShape { Cube, Sphere, Cone, Cylinder, ShapeCount };
 
 	struct FLook
@@ -36,6 +36,8 @@ namespace
 			case EObjectKind::Toy:     return ToyLook;
 			case EObjectKind::Bed:     return BedLook;
 			case EObjectKind::Hazard:  return HazardLook;
+			case EObjectKind::Gadget:  return GadgetLook;
+			case EObjectKind::Switch:  return CaseLook;
 			default:                   return OtherLook;
 		}
 	}
@@ -52,6 +54,8 @@ namespace
 		{ Cylinder, FLinearColor(0.45f, 0.32f, 0.55f), FVector(1.20, 1.20, 0.15), 0.08 },
 		{ Cone,     FLinearColor(0.90f, 0.10f, 0.10f), FVector(0.60, 0.60, 0.60), 0.30 },
 		{ Cube,     FLinearColor(0.45f, 0.50f, 0.50f), FVector(0.60, 0.60, 0.80), 0.40 },
+		{ Cylinder, FLinearColor(0.05f, 0.75f, 0.80f), FVector(0.35, 0.35, 0.12), 0.06 },
+		{ Cube,     FLinearColor(0.03f, 0.40f, 0.45f), FVector(0.70, 0.70, 0.60), 0.30 },
 		{ Sphere,   FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.35, 0.25, 0.15), 0.90 },
 		{ Cone,     FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.10, 0.10, 0.30), 0.70 }
 	};
@@ -128,6 +132,8 @@ TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld() const
 
 	const int Starters[] = { 0, 1, 2, 3, 4, 0 };
 	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Starters, UE_ARRAY_COUNT(Starters));
+
+	SimWorldKit::PlaceTools(*NewWorld, Valley, SimWorldKit::AddToolTypes(*NewWorld));
 
 	return MoveTemp(NewWorld);
 }

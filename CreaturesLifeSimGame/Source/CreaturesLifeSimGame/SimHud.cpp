@@ -17,6 +17,8 @@ namespace
 	constexpr int MostPageLines = 15;
 	constexpr int MostRosterLines = 256;
 	constexpr float PageWidth = 760.0f;
+	constexpr float BarStart = 100.0f;
+	constexpr float BarWidth = 120.0f;
 
 	FString NameOr(const char* Name, const TCHAR* Otherwise)
 	{
@@ -77,6 +79,22 @@ namespace
 		}
 		return TEXT("A wembit");
 	}
+
+	const TCHAR* WhatItDoes(ETool Tool)
+	{
+		switch (Tool)
+		{
+		case ETool::HealthScanner: return TEXT("a wembit's health and age, on its card");
+		case ETool::DriveScanner: return TEXT("what a wembit feels, on its card");
+		case ETool::WordLog: return TEXT("the words a wembit knows");
+		case ETool::FamilyLog: return TEXT("a wembit's parents and children, on its card");
+		case ETool::Beacon: return TEXT("press B for a sound that carries far");
+		case ETool::ChemScanner: return TEXT("a wembit's chemicals over time");
+		case ETool::BrainScanner: return TEXT("what a wembit attends to, and why it acts");
+		default: break;
+		}
+		return TEXT("");
+	}
 }
 
 void ASimHud::DrawHUD()
@@ -113,6 +131,10 @@ void ASimHud::DrawHUD()
 	{
 		DrawRecords(*World, PlayerController->GetMarkedLine());
 	}
+	else if (PlayerController->GetPage() == ESimPage::Kit)
+	{
+		DrawKit(*World, PlayerController->GetMarkedLine());
+	}
 	if (PlayerController->IsShowingWorlds())
 	{
 		DrawWorlds(*PlayerController, Valley->GetWorldId());
@@ -120,6 +142,12 @@ void ASimHud::DrawHUD()
 	if (Valley->DidLastSaveFail())
 	{
 		DrawCentred(TEXT("The world could not be saved. Is the disk full?"), Canvas->ClipX / 2.0f, Canvas->ClipY - Margin - LineHeight);
+	}
+	const ETool Found = PlayerController->GetToolJustFound();
+	if (Found != ETool::None)
+	{
+		const FString Name = FString(UTF8_TO_TCHAR(SimInspect::NameOf(Found))).ToLower();
+		DrawCentred(TEXT("You found the ") + Name, Canvas->ClipX / 2.0f, Canvas->ClipY - Margin - 3.0f * LineHeight);
 	}
 }
 
@@ -259,8 +287,7 @@ void ASimHud::DrawCard(const FWorld& World, int ChosenId)
 	}
 	if (Card.bHasHealth)
 	{
-		FString HealthStr = FString::Printf(TEXT("Health %.2f"), Card.Health);
-		DrawLine(HealthStr, Margin, Y);
+		DrawBar(TEXT("Health"), Card.Health, Y);
 		Y += LineHeight;
 
 		FString AgeStr = FString::Printf(TEXT("Age %.1f hours"), Card.AgeHours);
@@ -272,8 +299,8 @@ void ASimHud::DrawCard(const FWorld& World, int ChosenId)
 	{
 		for (int i = 0; i < SimTypes::DriveCount; ++i)
 		{
-			FString DriveStr = FString::Printf(TEXT("%s %.2f"), UTF8_TO_TCHAR(SimTypes::NameOf(static_cast<EDrive>(i))), Card.Drives[i]);
-			DrawLine(DriveStr, Margin, Y);
+			const EDrive Drive = static_cast<EDrive>(i);
+			DrawBar(Drive == EDrive::UrgeToMate ? FString(TEXT("Mating urge")) : FString(UTF8_TO_TCHAR(SimTypes::NameOf(Drive))), Card.Drives[i], Y);
 			Y += LineHeight;
 		}
 	}
@@ -365,7 +392,7 @@ void ASimHud::DrawTyping(const ASimPlayerController& PlayerController)
 	}
 	else
 	{
-		DrawLine(TEXT("Enter: speak   L: wembits   R: records   F5: worlds"), Margin, Canvas->ClipY - Margin - LineHeight);
+		DrawLine(TEXT("Enter: speak   L: wembits   R: records   K: tools   F5: worlds"), Margin, Canvas->ClipY - Margin - LineHeight);
 	}
 }
 
@@ -415,7 +442,7 @@ void ASimHud::DrawWembits(const FPlaySession& Session, int MarkedLine)
 			Lines.Add(FString::Printf(TEXT("%s, %s, %s"), *NameOr(Line.Name.data(), TEXT("No name yet")), *Stage, PlaceName(Line.Where.Area)));
 		}
 	}
-	DrawPage(TEXT("Wembits and eggs"), Lines, MarkedLine, TEXT("Up, Down: move   Enter: go there   L: close"));
+	DrawPage(FString::Printf(TEXT("Wembits and eggs: %d"), Lines.Num()), Lines, MarkedLine, TEXT("Up, Down: move   Enter: go there   L: close"));
 }
 
 void ASimHud::DrawRecords(const FWorld& World, int MarkedLine)
@@ -430,7 +457,33 @@ void ASimHud::DrawRecords(const FWorld& World, int MarkedLine)
 			*NameOr(Record.Name.data(), TEXT("No name")), Sex, *ParentsOf(World, Record),
 			Hours, HowItEnded(Record)));
 	}
-	DrawPage(TEXT("Records"), Lines, MarkedLine, TEXT("Up, Down: move   R: close"));
+	DrawPage(FString::Printf(TEXT("Records: %d"), Lines.Num()), Lines, MarkedLine, TEXT("Up, Down: move   R: close"));
+}
+
+void ASimHud::DrawKit(const FWorld& World, int MarkedLine)
+{
+	TArray<FString> Lines;
+	for (int Index = 1; Index < SimWorld::ToolCount; ++Index)
+	{
+		const ETool Tool = static_cast<ETool>(Index);
+		if (World.HasTool(Tool))
+		{
+			Lines.Add(FString::Printf(TEXT("%s: %s"), UTF8_TO_TCHAR(SimInspect::NameOf(Tool)), WhatItDoes(Tool)));
+		}
+	}
+	if (Lines.IsEmpty())
+	{
+		Lines.Add(TEXT("Nothing yet. The Sennow left their tools about the valley."));
+	}
+	DrawPage(TEXT("Tool kit"), Lines, MarkedLine, TEXT("K: close"));
+}
+
+void ASimHud::DrawBar(const FString& Name, double Share, float Y)
+{
+	const float Filled = BarWidth * static_cast<float>(FMath::Clamp(Share, 0.0, 1.0));
+	DrawLine(Name, Margin, Y);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Margin + BarStart, Y + 4.0f, BarWidth, LineHeight - 8.0f);
+	DrawRect(FLinearColor(0.2f, 0.8f, 0.85f, 0.9f), Margin + BarStart, Y + 4.0f, Filled, LineHeight - 8.0f);
 }
 
 void ASimHud::DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys)
@@ -443,7 +496,7 @@ void ASimHud::DrawPage(const FString& Title, const TArray<FString>& Lines, int M
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Left, Top, PageWidth, Height);
 
 	float Y = Top + Margin;
-	DrawLine(FString::Printf(TEXT("%s: %d"), *Title, Lines.Num()), Left + Margin, Y);
+	DrawLine(Title, Left + Margin, Y);
 	Y += 2.0f * LineHeight;
 	for (int Index = First; Index < First + Shown; ++Index)
 	{

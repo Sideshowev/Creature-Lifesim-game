@@ -29,5 +29,7 @@ private:
 	void DrawWorlds(const ASimPlayerController& PlayerController, int WorldInPlay);
 	void DrawWembits(const FPlaySession& Session, int MarkedLine);
 	void DrawRecords(const FWorld& World, int MarkedLine);
+	void DrawKit(const FWorld& World, int MarkedLine);
+	void DrawBar(const FString& Name, double Share, float Y);
 	void DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys);
 };

@@ -34,6 +34,7 @@ namespace
 	}
 
 	constexpr int MostWorldsShown = 9; // One for each number key.
+	constexpr double FoundShowsSeconds = 6.0;
 }
 
 ASimPlayerController::ASimPlayerController()
@@ -416,9 +417,13 @@ void ASimPlayerController::KeepMarkInside()
 		FRosterLine Lines[MostRosterLines];
 		Count = Valley->GetSession()->ReadRoster(Lines, MostRosterLines);
 	}
-	else
+	else if (Page == ESimPage::Records)
 	{
 		Count = Valley->GetSimWorld()->GetRecordCount();
+	}
+	else
+	{
+		Count = Valley->GetSimWorld()->CountTools();
 	}
 	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
 }
@@ -511,11 +516,19 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			return true;
 		}
 
-		if (Params.Key == EKeys::L || Params.Key == EKeys::R)
+		if (Params.Key == EKeys::L || Params.Key == EKeys::R || Params.Key == EKeys::K)
 		{
 			if (Params.Event == IE_Pressed)
 			{
-				const ESimPage Asked = Params.Key == EKeys::L ? ESimPage::Wembits : ESimPage::Records;
+				ESimPage Asked = ESimPage::Kit;
+				if (Params.Key == EKeys::L)
+				{
+					Asked = ESimPage::Wembits;
+				}
+				else if (Params.Key == EKeys::R)
+				{
+					Asked = ESimPage::Records;
+				}
 				TurnTo(Page == Asked ? ESimPage::None : Asked);
 			}
 			return true;
@@ -546,6 +559,31 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	}
 
 	return true;
+}
+
+void ASimPlayerController::NoteFoundTool(const FWorld& World, bool bFound)
+{
+	uint32 Kit = 0;
+	for (int Index = 1; Index < SimWorld::ToolCount; ++Index)
+	{
+		const ETool Tool = static_cast<ETool>(Index);
+		if (World.HasTool(Tool))
+		{
+			Kit |= 1u << Index;
+			if (bFound && (KitBefore & (1u << Index)) == 0)
+			{
+				FoundTool = Tool;
+				FoundAtSeconds = GetWorld()->GetTimeSeconds();
+			}
+		}
+	}
+	KitBefore = Kit;
+}
+
+ETool ASimPlayerController::GetToolJustFound() const
+{
+	const bool bRecent = FoundTool != ETool::None && (GetWorld()->GetTimeSeconds() - FoundAtSeconds) < FoundShowsSeconds;
+	return bRecent ? FoundTool : ETool::None;
 }
 
 void ASimPlayerController::PlayerTick(float DeltaTime)
@@ -630,9 +668,15 @@ void ASimPlayerController::PlayerTick(float DeltaTime)
 		Session.SetPaused(!Session.IsPaused());
 	}
 
+	if (WasInputKeyJustPressed(EKeys::B) && !Session.IsPaused())
+	{
+		Valley->GetSimWorld()->SoundBeacon(); // Does nothing until the beacon is found.
+	}
+
 	const EHandDeed Deed = Session.TakeDeed();
 	if (Deed != EHandDeed::None)
 	{
 		UE_LOG(LogSimHand, Display, TEXT("%s"), DeedName(Deed));
 	}
+	NoteFoundTool(*Valley->GetSimWorld(), Deed == EHandDeed::FoundTool);
 }
