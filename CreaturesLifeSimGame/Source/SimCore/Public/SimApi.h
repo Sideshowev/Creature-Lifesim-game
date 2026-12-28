@@ -11,4 +11,10 @@
 
 #ifndef SIMCORE_API
 #define SIMCORE_API
+#elif !defined(DLLEXPORT) && defined(_MSC_VER)
+// Unreal's build tool has set SIMCORE_API to DLLEXPORT or DLLIMPORT, but those
+// two words get their meaning from Unreal's own headers, which this code does
+// not include. Give them the same meaning Unreal's WindowsPlatform.h does.
+#define DLLEXPORT __declspec(dllexport)
+#define DLLIMPORT __declspec(dllimport)
 #endif
