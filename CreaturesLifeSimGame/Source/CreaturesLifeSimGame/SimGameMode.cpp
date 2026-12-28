@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "SimCaretakerPawn.h"
 #include "SimHud.h"
+#include "SimLampActor.h"
 #include "SimPlayerController.h"
 #include "SimSkyActor.h"
 
@@ -27,12 +28,17 @@ void ASimGameMode::BeginPlay()
 	const FRotator OriginRotation = FRotator::ZeroRotator;
 	const FVector PlayerSpawnLocation(0.0f, 1200.0f, 900.0f); // South of the Cradle.
 
-	// The valley, and the sky that shows its hour
+	// The valley, the sky that shows its hour, and the lamps
 	ASimValleyActor* Valley = World->SpawnActor<ASimValleyActor>(OriginLocation, OriginRotation);
 	ASimSkyActor* Sky = World->SpawnActor<ASimSkyActor>(OriginLocation, OriginRotation);
 	if (Sky)
 	{
 		Sky->SetValley(Valley);
+	}
+	ASimLampActor* Lamps = World->SpawnActor<ASimLampActor>(OriginLocation, OriginRotation);
+	if (Lamps)
+	{
+		Lamps->SetValley(Valley);
 	}
 
 	// Position player
