@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SimFirstEggs.h"
 #include "SimPlay.h"
 #include "SimShelf.h"
 #include "SimWorldKit.h"
@@ -30,7 +31,7 @@ public:
 	// The world saves by itself. These leave the world in play as it is, and
 	// return false, if it could not be saved or the other could not be opened.
 	bool OpenWorld(int Id);
-	bool StartNewWorld();
+	bool StartNewWorld(const FFirstEggs& Eggs);
 	bool SaveNow();
 	int GetWorldId() const { return WorldId; }
 	std::vector<FWorldCard> ReadWorlds() const { return Shelf->List(); }
@@ -41,7 +42,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	TUniquePtr<FWorld> MakeNewWorld() const;
+	TUniquePtr<FWorld> MakeNewWorld(const FFirstEggs& Eggs) const;
 	void PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId);
 	void DrawGround();
 	void DrawThings();

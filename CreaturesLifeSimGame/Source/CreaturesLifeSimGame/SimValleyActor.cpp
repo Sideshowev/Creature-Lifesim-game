@@ -120,18 +120,17 @@ void ASimValleyActor::BeginPlay()
 	}
 	if (!SimWorld)
 	{
-		StartNewWorld();
+		StartNewWorld(FFirstEggs());
 	}
 }
 
-TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld() const
+TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld(const FFirstEggs& Eggs) const
 {
 	TUniquePtr<FWorld> NewWorld = MakeUnique<FWorld>(bShotRun ? 1u : FMath::Rand32());
 	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(*NewWorld);
 	SimWorldKit::PlantMore(*NewWorld, Valley, 9);
 
-	const int Starters[] = { 0, 1, 2, 3, 4, 0 };
-	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Starters, UE_ARRAY_COUNT(Starters));
+	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Eggs.GetStarters(), FFirstEggs::EggCount);
 
 	SimWorldKit::PlaceTools(*NewWorld, Valley, SimWorldKit::AddToolTypes(*NewWorld));
 
@@ -168,14 +167,14 @@ bool ASimValleyActor::OpenWorld(int Id)
 	return true;
 }
 
-bool ASimValleyActor::StartNewWorld()
+bool ASimValleyActor::StartNewWorld(const FFirstEggs& Eggs)
 {
 	if (SimWorld && !SaveNow())
 	{
 		return false;
 	}
 
-	PutInPlay(MakeNewWorld(), 0);
+	PutInPlay(MakeNewWorld(Eggs), 0);
 	SaveNow(); // Puts it on the shelf.
 	return true;
 }

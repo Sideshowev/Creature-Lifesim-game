@@ -214,7 +214,12 @@ void ASimHud::DrawHUD()
 	{
 		DrawScan(*PlayerController, *World);
 	}
-	if (PlayerController->IsShowingWorlds())
+	if (PlayerController->IsChoosingEggs())
+	{
+		DrawPage(TEXT("A new world: the first eggs"), PlayerController->GetFirstEggs().ReadLines(), PlayerController->GetMarkedLine(),
+			TEXT("Left, Right: change   Up, Down: move   Enter: start this world   Escape: back"));
+	}
+	else if (PlayerController->IsShowingWorlds())
 	{
 		DrawWorlds(*PlayerController, Valley->GetWorldId());
 	}

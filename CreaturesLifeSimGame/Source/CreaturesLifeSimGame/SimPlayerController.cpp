@@ -338,6 +338,7 @@ void ASimPlayerController::ShowWorlds(bool bShow)
 	}
 
 	bShowingWorlds = bShow;
+	bChoosingEggs = false;
 	if (!bShow)
 	{
 		Valley->GetSession()->SetPaused(bPausedBefore);
@@ -383,7 +384,9 @@ void ASimPlayerController::PickWorld(const FKey& Key)
 
 	if (Key == EKeys::Zero)
 	{
-		bChanged = Valley->StartNewWorld();
+		bChoosingEggs = true;
+		FirstEggs = FFirstEggs();
+		MarkedLine = 0;
 	}
 	else
 	{
@@ -400,12 +403,42 @@ void ASimPlayerController::PickWorld(const FKey& Key)
 	{
 		if (Valley->GetWorldId() != Before)
 		{
-			ChosenId = SimWorld::NoCreature;
-			Scans.Clear();
-			bPausedBefore = false; // Another world: nobody chosen, and time runs.
+			ArriveInAnotherWorld();
 		}
 		ShowWorlds(false);
 	}
+}
+
+void ASimPlayerController::UseEggKey(const FKey& Key)
+{
+	if (Key == EKeys::Up || Key == EKeys::Down)
+	{
+		MarkedLine = FMath::Clamp(MarkedLine + (Key == EKeys::Down ? 1 : -1), 0, FFirstEggs::EggCount - 1);
+	}
+	else if (Key == EKeys::Left || Key == EKeys::Right)
+	{
+		FirstEggs.Change(MarkedLine, Key == EKeys::Right);
+	}
+	else if (Key == EKeys::Escape)
+	{
+		bChoosingEggs = false;
+	}
+	else if (Key == EKeys::Enter)
+	{
+		ASimValleyActor* Valley = FindValley();
+		if (Valley && Valley->StartNewWorld(FirstEggs))
+		{
+			ArriveInAnotherWorld();
+			ShowWorlds(false);
+		}
+	}
+}
+
+void ASimPlayerController::ArriveInAnotherWorld()
+{
+	ChosenId = SimWorld::NoCreature;
+	Scans.Clear();
+	bPausedBefore = false; // Nobody is chosen, and time runs.
 }
 
 void ASimPlayerController::TurnTo(ESimPage NewPage)
@@ -583,7 +616,14 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		{
 			if (Params.Event == IE_Pressed)
 			{
-				PickWorld(Params.Key);
+				if (bChoosingEggs)
+				{
+					UseEggKey(Params.Key);
+				}
+				else
+				{
+					PickWorld(Params.Key);
+				}
 			}
 			return true;
 		}

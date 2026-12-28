@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SimFirstEggs.h"
 #include "SimPlay.h"
 #include "SimScanMemory.h"
 #include "SimShelf.h"
@@ -42,6 +43,8 @@ public:
 	int GetChosenId() const { return ChosenId; }
 	bool IsShowingWorlds() const { return bShowingWorlds; }
 	const std::vector<FWorldCard>& GetWorlds() const { return Worlds; }
+	bool IsChoosingEggs() const { return bChoosingEggs; }
+	const FFirstEggs& GetFirstEggs() const { return FirstEggs; }
 	ESimPage GetPage() const { return Page; }
 	int GetMarkedLine() const { return MarkedLine; }
 	const FScanMemory& GetScans() const { return Scans; }
@@ -55,6 +58,8 @@ private:
 	void FinishTyping();
 	void ShowWorlds(bool bShow);
 	void PickWorld(const FKey& Key);
+	void UseEggKey(const FKey& Key);
+	void ArriveInAnotherWorld();
 	void TurnTo(ESimPage NewPage);
 	bool CanShow(ESimPage Asked);      // False for a page whose tool is not found yet.
 	bool UsePageKey(const FKey& Key);  // False if the key means nothing to a page.
@@ -88,6 +93,8 @@ private:
 	bool bShowingWorlds = false;
 	bool bPausedBefore = false;
 	std::vector<FWorldCard> Worlds;
+	bool bChoosingEggs = false;         // In place of the list, for a new world. MarkedLine is the egg.
+	FFirstEggs FirstEggs;
 
 	ESimPage Page = ESimPage::None;
 	int MarkedLine = 0;
