@@ -1,5 +1,6 @@
 #include "SimPlayerController.h"
 #include "SimCaretakerPawn.h"
+#include "SimFamilyPage.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
 #include "EngineUtils.h"
@@ -64,6 +65,10 @@ namespace
 		if (Key == EKeys::M)
 		{
 			return ESimPage::Brain;
+		}
+		if (Key == EKeys::G)
+		{
+			return ESimPage::Family;
 		}
 		if (Key == EKeys::O)
 		{
@@ -460,6 +465,7 @@ bool ASimPlayerController::CanShow(ESimPage Asked)
 	case ESimPage::Words: return Valley->GetSimWorld()->HasTool(ETool::WordLog);
 	case ESimPage::Chemicals: return Valley->GetSimWorld()->HasTool(ETool::ChemScanner);
 	case ESimPage::Brain: return Valley->GetSimWorld()->HasTool(ETool::BrainScanner);
+	case ESimPage::Family: return Valley->GetSimWorld()->HasTool(ETool::FamilyLog);
 	default: break;
 	}
 	return true;
@@ -525,6 +531,10 @@ void ASimPlayerController::KeepMarkInside()
 	{
 		FWordLine Lines[MostWordsCounted];
 		Count = SimInspect::ReadCaretakerWords(*Valley->GetSimWorld(), ChosenId, Lines, MostWordsCounted);
+	}
+	else if (Page == ESimPage::Family)
+	{
+		Count = SimFamilyPage::ReadLines(*Valley->GetSimWorld(), ChosenId).Num();
 	}
 	else if (Page == ESimPage::Settings)
 	{

@@ -20,6 +20,7 @@ enum class ESimPage : uint8
 	Words,
 	Chemicals,
 	Brain,
+	Family,
 	Settings
 };
 

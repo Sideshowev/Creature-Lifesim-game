@@ -1,4 +1,5 @@
 #include "SimHud.h"
+#include "SimFamilyPage.h"
 #include "SimPlayerController.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
@@ -92,7 +93,7 @@ namespace
 		case ETool::HealthScanner: return TEXT("a wembit's health and age, on its card");
 		case ETool::DriveScanner: return TEXT("what a wembit feels, on its card");
 		case ETool::WordLog: return TEXT("press T for the words a wembit knows");
-		case ETool::FamilyLog: return TEXT("a wembit's parents and children, on its card");
+		case ETool::FamilyLog: return TEXT("press G for a wembit's parents, children and line");
 		case ETool::Beacon: return TEXT("press B for a sound that carries far");
 		case ETool::ChemScanner: return TEXT("press C for a wembit's chemicals over time");
 		case ETool::BrainScanner: return TEXT("press M for what a wembit attends to, and why it acts");
@@ -586,6 +587,10 @@ void ASimHud::DrawScan(const ASimPlayerController& PlayerController, const FWorl
 	else if (PlayerController.GetPage() == ESimPage::Chemicals)
 	{
 		DrawChemicals(World, ChosenId, PlayerController.GetScans().GetSamples(ChosenId));
+	}
+	else if (PlayerController.GetPage() == ESimPage::Family)
+	{
+		DrawPage(TEXT("Family log: ") + NameOrWembit(World, ChosenId), SimFamilyPage::ReadLines(World, ChosenId), PlayerController.GetMarkedLine(), TEXT("Up, Down: move   G: close"));
 	}
 	else
 	{
