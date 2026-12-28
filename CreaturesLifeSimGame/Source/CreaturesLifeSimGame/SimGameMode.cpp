@@ -6,12 +6,14 @@
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "SimCaretakerPawn.h"
+#include "SimHud.h"
 #include "SimPlayerController.h"
 
 ASimGameMode::ASimGameMode()
 {
 	DefaultPawnClass = ASimCaretakerPawn::StaticClass();
 	PlayerControllerClass = ASimPlayerController::StaticClass();
+	HUDClass = ASimHud::StaticClass();
 }
 
 void ASimGameMode::BeginPlay()

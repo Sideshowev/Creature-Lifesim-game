@@ -1,13 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SimPlay.h"
 #include "GameFramework/PlayerController.h"
 #include "SimPlayerController.generated.h"
 
 class ASimValleyActor;
 
-// Tells the session where the mouse is and what its button does. The rules of
-// the hand are in FPlaySession, not here.
+// Tells the session where the mouse is, what its button does and what is typed,
+// and moves the camera. The rules of the hand are in FPlaySession, not here.
 UCLASS()
 class CREATURESLIFESIMGAME_API ASimPlayerController : public APlayerController
 {
@@ -16,15 +17,31 @@ class CREATURESLIFESIMGAME_API ASimPlayerController : public APlayerController
 public:
 	ASimPlayerController();
 	virtual void PlayerTick(float DeltaTime) override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+	ASimValleyActor* FindValley();
+
+	// For the HUD to show.
+	const FString& GetTypedLine() const { return TypedLine; }
+	bool IsTyping() const { return bTyping; }
+	int GetChosenId() const { return ChosenId; }
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	ASimValleyActor* FindValley();
-	void FlyCamera(float DeltaTime);
+	void TypeKey(const FKey& Key);
+	void FinishTyping();
+
+	FVector ReadFlyKeys() const;
 	void LookAround(const FVector2D& MouseMoved);
-	void MoveHand(ASimValleyActor& Valley);
+	FPlayPointer PointerUnderMouse(const FPlaySession& Session) const;
+	void MoveHand(FPlaySession& Session);
+
+	void ChooseNext(const FPlaySession& Session);
+	void KeepFollowing(const FPlaySession& Session, float DeltaTime);
+	void GoToOldestNotice(FPlaySession& Session);
+	void TellWhatIsWatched(FPlaySession& Session) const;
 
 	// How far the mouse moved this frame: right and up.
 	FVector2D ReadMouseMovement();
@@ -32,4 +49,8 @@ private:
 	TWeakObjectPtr<ASimValleyActor> FoundValley;
 	FVector2D LastMousePosition = FVector2D::ZeroVector;
 	bool bHasLastMousePosition = false;
+
+	FString TypedLine;
+	bool bTyping = false;
+	int ChosenId = SimWorld::NoCreature;
 };

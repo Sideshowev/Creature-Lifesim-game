@@ -1,0 +1,29 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "SimHud.generated.h"
+
+class ASimPlayerController;
+class FPlaySession;
+class FWorld;
+
+// Plain text on the screen: what is said, the chosen wembit, notices and the
+// line being typed. It reads the simulation and changes nothing.
+UCLASS()
+class CREATURESLIFESIMGAME_API ASimHud : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+
+private:
+	void DrawLine(const FString& Text, float X, float Y);
+	void DrawCentred(const FString& Text, float CentreX, float Y);
+
+	void DrawSpeech(const ASimPlayerController& PlayerController, const FWorld& World, const FPlaySession& Session);
+	void DrawCard(const FWorld& World, int ChosenId);
+	void DrawNotices(const FWorld& World, const FPlaySession& Session);
+	void DrawTyping(const ASimPlayerController& PlayerController);
+};

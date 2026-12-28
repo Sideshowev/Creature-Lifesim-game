@@ -8,6 +8,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimHand, Log, All);
 
 namespace
 {
+	constexpr int LongestLine = 40;
+	constexpr double CameraBack = 600.0;
+	constexpr double CameraUp = 400.0;
+	constexpr float FollowEase = 3.0f;
+	constexpr double WatchedRange = 12.0;
+	constexpr int MostRosterLines = 256;
+
 	constexpr double HandPlaneHeight = 35.0; // The middle of a wembit, in Unreal units.
 	constexpr double DegreesForEachStep = 2.0;
 	constexpr double StepsForEachPixel = 0.07; // The mouse sensitivity in DefaultInput.ini.
@@ -81,12 +88,203 @@ FVector2D ASimPlayerController::ReadMouseMovement()
 	return Moved;
 }
 
-void ASimPlayerController::FlyCamera(float DeltaTime)
+void ASimPlayerController::LookAround(const FVector2D& MouseMoved)
 {
 	ASimCaretakerPawn* Caretaker = Cast<ASimCaretakerPawn>(GetPawn());
 	if (!Caretaker)
 	{
 		return;
+	}
+
+	Caretaker->Look(MouseMoved.X * DegreesForEachStep, MouseMoved.Y * DegreesForEachStep);
+}
+
+FPlayPointer ASimPlayerController::PointerUnderMouse(const FPlaySession& Session) const
+{
+	FVector Start;
+	FVector Direction;
+
+	if (DeprojectMousePositionToWorld(Start, Direction) && !FMath::IsNearlyZero(Direction.Z))
+	{
+		const double Along = (HandPlaneHeight - Start.Z) / Direction.Z;
+		if (Along > 0.0)
+		{
+			return Session.PickAt(ASimValleyActor::ToSim(Start + Direction * Along));
+		}
+	}
+
+	return FPlayPointer();
+}
+
+void ASimPlayerController::MoveHand(FPlaySession& Session)
+{
+	Session.MovePointer(PointerUnderMouse(Session));
+
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		Session.Press();
+	}
+}
+
+void ASimPlayerController::ChooseNext(const FPlaySession& Session)
+{
+	TArray<FRosterLine> Lines;
+	Lines.SetNum(MostRosterLines);
+	const int Count = Session.ReadRoster(Lines.GetData(), Lines.Num());
+
+	int FirstId = SimWorld::NoCreature;
+	bool bPassedChosen = false;
+	for (int Index = 0; Index < Count; ++Index)
+	{
+		const FRosterLine& Line = Lines[Index];
+		if (Line.bEgg)
+		{
+			continue;
+		}
+		if (bPassedChosen)
+		{
+			ChosenId = Line.Id;
+			return;
+		}
+		if (FirstId == SimWorld::NoCreature)
+		{
+			FirstId = Line.Id;
+		}
+		bPassedChosen = Line.Id == ChosenId;
+	}
+	ChosenId = FirstId; // Round to the first again.
+}
+
+void ASimPlayerController::KeepFollowing(const FPlaySession& Session, float DeltaTime)
+{
+	FPlaySpot Spot;
+	if (Session.GetFollowed() == SimWorld::NoCreature || !Session.GetCreaturePose(Session.GetFollowed(), Spot) || !GetPawn())
+	{
+		return;
+	}
+
+	const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
+	const FVector Ahead(FMath::Cos(Spot.Facing), FMath::Sin(Spot.Facing), 0.0);
+	const FVector Wanted = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
+	// Eased, or the camera would swing about each time the wembit turns.
+	const FVector Place = FMath::VInterpTo(GetPawn()->GetActorLocation(), Wanted, DeltaTime, FollowEase);
+	GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
+}
+
+void ASimPlayerController::GoToOldestNotice(FPlaySession& Session)
+{
+	if (!GetPawn())
+	{
+		return;
+	}
+
+	for (int Index = 0; Index < Session.GetNoticeCount(); ++Index)
+	{
+		if (!Session.GetNoticeAt(Index).bSeen)
+		{
+			FPlaySpot Spot;
+			if (Session.PickNotice(Index, Spot))
+			{
+				Session.StopFollowing();
+				const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
+				const FVector Ahead = FRotator(0.0, GetPawn()->GetActorRotation().Yaw, 0.0).Vector();
+				const FVector Place = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
+				GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
+			}
+			return;
+		}
+	}
+}
+
+void ASimPlayerController::TellWhatIsWatched(FPlaySession& Session) const
+{
+	if (!GetPawn())
+	{
+		return;
+	}
+
+	FVector Start = GetPawn()->GetActorLocation();
+	FVector Direction = GetPawn()->GetActorForwardVector();
+
+	if (!FMath::IsNearlyZero(Direction.Z))
+	{
+		const double Along = (HandPlaneHeight - Start.Z) / Direction.Z;
+		if (Along > 0.0)
+		{
+			FPlayPointer Middle = Session.PickAt(ASimValleyActor::ToSim(Start + Direction * Along));
+			Session.SetWatching(Middle.Area, Middle.Position, WatchedRange);
+			return;
+		}
+	}
+
+	Session.SetWatching(SimWorld::NoArea, FVec2(), 0.0);
+}
+
+void ASimPlayerController::TypeKey(const FKey& Key)
+{
+	if (Key == EKeys::Escape)
+	{
+		TypedLine.Empty();
+		bTyping = false;
+	}
+	else if (Key == EKeys::BackSpace && !TypedLine.IsEmpty())
+	{
+		TypedLine.LeftChopInline(1);
+	}
+	else if (TypedLine.Len() < LongestLine)
+	{
+		if (Key == EKeys::SpaceBar)
+		{
+			TypedLine.AppendChar(' ');
+		}
+		else
+		{
+			const FString Text = Key.GetFName().ToString();
+			if (Text.Len() == 1 && FChar::IsAlpha(Text[0]))
+			{
+				TypedLine.AppendChar(FChar::ToLower(Text[0]));
+			}
+		}
+	}
+}
+
+void ASimPlayerController::FinishTyping()
+{
+	const FString Line = TypedLine.TrimStartAndEnd();
+	TypedLine.Empty();
+	bTyping = false;
+
+	ASimValleyActor* Valley = FindValley();
+	if (!Valley || !Valley->GetSession())
+	{
+		return;
+	}
+
+	if (Line.IsEmpty())
+	{
+		return;
+	}
+
+	const FString NameStart = TEXT("name ");
+	if (ChosenId != SimWorld::NoCreature && Line.StartsWith(NameStart))
+	{
+		FPlaySession& Session = *Valley->GetSession();
+		FString Name = Line.RightChop(NameStart.Len()).TrimStart();
+		Name[0] = FChar::ToUpper(Name[0]); // Never empty: the line has no spaces at its end.
+		Session.NameCreature(ChosenId, TCHAR_TO_UTF8(*Name));
+	}
+	else
+	{
+		FPlaySession& Session = *Valley->GetSession();
+		Session.Type(TCHAR_TO_UTF8(*Line));
+	}
+}
+
+FVector ASimPlayerController::ReadFlyKeys() const
+{
+	if (bTyping)
+	{
+		return FVector::ZeroVector;
 	}
 
 	FVector Push = FVector::ZeroVector;
@@ -115,56 +313,47 @@ void ASimPlayerController::FlyCamera(float DeltaTime)
 		Push.Z -= 1.0f;
 	}
 
-	Caretaker->Fly(Push, DeltaTime);
+	return Push;
 }
 
-void ASimPlayerController::LookAround(const FVector2D& MouseMoved)
+bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	ASimCaretakerPawn* Caretaker = Cast<ASimCaretakerPawn>(GetPawn());
-	if (!Caretaker)
+	const bool bDown = Params.Event == IE_Pressed || Params.Event == IE_Repeat;
+
+	if (!bDown || Params.Key.IsMouseButton() || Params.Key.IsGamepadKey())
 	{
-		return;
+		return Super::InputKey(Params);
 	}
 
-	Caretaker->Look(MouseMoved.X * DegreesForEachStep, MouseMoved.Y * DegreesForEachStep);
-}
-
-void ASimPlayerController::MoveHand(ASimValleyActor& Valley)
-{
-	FPlaySession& Session = *Valley.GetSession();
-
-	FPlayPointer Pointer;
-	FVector Start;
-	FVector Direction;
-
-	if (DeprojectMousePositionToWorld(Start, Direction) && !FMath::IsNearlyZero(Direction.Z))
+	if (!bTyping)
 	{
-		const double Along = (HandPlaneHeight - Start.Z) / Direction.Z;
-		if (Along > 0.0)
+		if (Params.Key == EKeys::Enter && Params.Event == IE_Pressed)
 		{
-			Pointer = Session.PickAt(ASimValleyActor::ToSim(Start + Direction * Along));
+			bTyping = true;
+			return true;
+		}
+		else
+		{
+			return Super::InputKey(Params);
 		}
 	}
 
-	Session.MovePointer(Pointer);
-
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	if (Params.Key == EKeys::Enter && Params.Event == IE_Pressed)
 	{
-		Session.Press();
+		FinishTyping();
 	}
+	else if (Params.Key != EKeys::Enter)
+	{
+		TypeKey(Params.Key);
+	}
+
+	return true;
 }
 
 void ASimPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	const FVector2D MouseMoved = ReadMouseMovement();
-	FlyCamera(DeltaTime);
-
-	const bool bLooking = IsInputKeyDown(EKeys::RightMouseButton);
-	if (bLooking)
-	{
-		LookAround(MouseMoved);
-	}
 
 	ASimValleyActor* Valley = FindValley();
 	if (!Valley || !Valley->GetSession())
@@ -174,14 +363,67 @@ void ASimPlayerController::PlayerTick(float DeltaTime)
 
 	FPlaySession& Session = *Valley->GetSession();
 
+	const FVector Push = ReadFlyKeys();
+	if (!Push.IsZero())
+	{
+		Session.StopFollowing();
+		ASimCaretakerPawn* Caretaker = Cast<ASimCaretakerPawn>(GetPawn());
+		if (Caretaker)
+		{
+			Caretaker->Fly(Push, DeltaTime);
+		}
+	}
+
+	const bool bFollowing = Session.GetFollowed() != SimWorld::NoCreature;
+	const bool bLooking = IsInputKeyDown(EKeys::RightMouseButton);
+
+	if (bFollowing)
+	{
+		KeepFollowing(Session, DeltaTime);
+	}
+	else if (bLooking)
+	{
+		LookAround(MouseMoved);
+	}
+
+	TellWhatIsWatched(Session);
+
 	if (!bLooking)
 	{
-		MoveHand(*Valley);
+		MoveHand(Session);
 	}
 
 	if (WasInputKeyJustReleased(EKeys::LeftMouseButton))
 	{
-		Session.Release(); // Also while looking round, or the hand would keep hold of what it carries.
+		// Also while looking round, or the hand would keep hold of what it carries.
+		Session.Release();
+	}
+
+	if (WasInputKeyJustPressed(EKeys::MiddleMouseButton))
+	{
+		ChosenId = PointerUnderMouse(Session).CreatureId;
+	}
+
+	if (WasInputKeyJustPressed(EKeys::Tab))
+	{
+		ChooseNext(Session);
+	}
+
+	if (WasInputKeyJustPressed(EKeys::N))
+	{
+		GoToOldestNotice(Session);
+	}
+
+	if (WasInputKeyJustPressed(EKeys::F))
+	{
+		if (Session.GetFollowed() != SimWorld::NoCreature)
+		{
+			Session.StopFollowing();
+		}
+		else if (ChosenId != SimWorld::NoCreature)
+		{
+			Session.Follow(ChosenId);
+		}
 	}
 
 	if (WasInputKeyJustPressed(EKeys::P))
