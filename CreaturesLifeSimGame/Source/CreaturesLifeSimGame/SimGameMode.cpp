@@ -5,12 +5,13 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
-#include "GameFramework/DefaultPawn.h"
-#include "GameFramework/PlayerController.h"
+#include "SimCaretakerPawn.h"
+#include "SimPlayerController.h"
 
 ASimGameMode::ASimGameMode()
 {
-	DefaultPawnClass = ADefaultPawn::StaticClass();
+	DefaultPawnClass = ASimCaretakerPawn::StaticClass();
+	PlayerControllerClass = ASimPlayerController::StaticClass();
 }
 
 void ASimGameMode::BeginPlay()
@@ -57,8 +58,7 @@ void ASimGameMode::BeginPlay()
 	if (PlayerController && PlayerController->GetPawn())
 	{
 		APawn* Pawn = PlayerController->GetPawn();
-		Pawn->SetActorLocation(PlayerSpawnLocation);
 		FRotator LookAtOriginRotation = (OriginLocation - PlayerSpawnLocation).Rotation();
-		PlayerController->SetControlRotation(LookAtOriginRotation);
+		Pawn->SetActorLocationAndRotation(PlayerSpawnLocation, LookAtOriginRotation);
 	}
 }

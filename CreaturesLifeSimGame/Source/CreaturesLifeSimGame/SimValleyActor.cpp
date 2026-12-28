@@ -13,7 +13,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimValley, Log, All);
 
 namespace
 {
-	enum ELook { Ground, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, LookCount };
+	enum ELook { Ground, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, HandLook, PointLook, LookCount };
 	enum EShape { Cube, Sphere, Cone, Cylinder, ShapeCount };
 
 	struct FLook
@@ -23,6 +23,21 @@ namespace
 		FVector Size;
 		double Height;
 	};
+
+	ELook LookOf(EObjectKind Kind)
+	{
+		switch (Kind)
+		{
+			case EObjectKind::Egg:     return EggLook;
+			case EObjectKind::Food:    return FoodLook;
+			case EObjectKind::Fruit:   return FoodLook;
+			case EObjectKind::Plant:   return PlantLook;
+			case EObjectKind::Toy:     return ToyLook;
+			case EObjectKind::Bed:     return BedLook;
+			case EObjectKind::Hazard:  return HazardLook;
+			default:                   return OtherLook;
+		}
+	}
 
 	const FLook Table[LookCount] =
 	{
@@ -35,7 +50,9 @@ namespace
 		{ Cube,     FLinearColor(0.10f, 0.30f, 0.85f), FVector(0.30, 0.30, 0.30), 0.15 },
 		{ Cylinder, FLinearColor(0.45f, 0.32f, 0.55f), FVector(1.20, 1.20, 0.15), 0.08 },
 		{ Cone,     FLinearColor(0.90f, 0.10f, 0.10f), FVector(0.60, 0.60, 0.60), 0.30 },
-		{ Cube,     FLinearColor(0.45f, 0.50f, 0.50f), FVector(0.60, 0.60, 0.80), 0.40 }
+		{ Cube,     FLinearColor(0.45f, 0.50f, 0.50f), FVector(0.60, 0.60, 0.80), 0.40 },
+		{ Sphere,   FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.35, 0.25, 0.15), 0.90 },
+		{ Cone,     FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.10, 0.10, 0.30), 0.70 }
 	};
 }
 
@@ -196,22 +213,34 @@ void ASimValleyActor::DrawThings()
 			continue;
 		}
 
-		EObjectKind Kind = SimWorld->GetObjectType(Object.Type).Kind;
-		int Row = OtherLook;
-		switch (Kind)
-		{
-			case EObjectKind::Egg:     Row = EggLook; break;
-			case EObjectKind::Food:    Row = FoodLook; break;
-			case EObjectKind::Fruit:   Row = FoodLook; break;
-			case EObjectKind::Plant:   Row = PlantLook; break;
-			case EObjectKind::Toy:     Row = ToyLook; break;
-			case EObjectKind::Bed:     Row = BedLook; break;
-			case EObjectKind::Hazard:  Row = HazardLook; break;
-			default: break;
-		}
+		const ELook Row = LookOf(SimWorld->GetObjectType(Object.Type).Kind);
 
 		FVector PlaceUnreal = ToUnreal(Spot.Position, Table[Row].Height);
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, FMath::RadiansToDegrees(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
+	}
+
+	const FWorldHand& Hand = SimWorld->GetHand();
+	if (Hand.bPresent)
+	{
+		// A hand that points hovers over the thing, or a tall one would hide it.
+		double Lift = 0.0;
+		if (const FWorldObject* Shown = SimWorld->FindObject(Hand.PointingAtObjectId))
+		{
+			const FLook& Look = Table[LookOf(SimWorld->GetObjectType(Shown->Type).Kind)];
+			const double Top = Look.Height + Look.Size.Z / 2.0;
+			const double Tip = Table[PointLook].Height - Table[PointLook].Size.Z / 2.0;
+			Lift = FMath::Max(0.0, Top + 0.05 - Tip);
+		}
+
+		Looks[HandLook]->AddInstance(FTransform(FRotator::ZeroRotator, ToUnreal(Hand.Position, Table[HandLook].Height + Lift), Table[HandLook].Size), true);
+
+		const bool bPointing = Hand.PointingAtObjectId != SimWorld::NoObject || Hand.PointingAtCreatureId != SimWorld::NoCreature;
+		if (bPointing)
+		{
+			// Tip down.
+			const FRotator TipDown(180.0, 0.0, 0.0);
+			Looks[PointLook]->AddInstance(FTransform(TipDown, ToUnreal(Hand.Position, Table[PointLook].Height + Lift), Table[PointLook].Size), true);
+		}
 	}
 }
 
