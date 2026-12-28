@@ -1,0 +1,34 @@
+# Builds the simulation core and runs its tests with Visual Studio's compiler,
+# on a Windows machine of GitHub's, for every change that is pushed.
+# It does not build the Unreal project: GitHub's machines have no Unreal.
+
+name: Windows tests
+
+on:
+  push:
+    branches: [main, 'sim/**', 'job/**', 'ci/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Simulation tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tests
+        shell: pwsh
+        run: ./CreaturesLifeSimGame/Source/SimCoreTests/run-tests.ps1
+      - name: SimCheck, one quick check
+        if: ${{ !cancelled() && hashFiles('CreaturesLifeSimGame/Source/SimCheck/run-checks.ps1') != '' }}
+        shell: pwsh
+        run: ./CreaturesLifeSimGame/Source/SimCheck/run-checks.ps1 --only gate --no-files
