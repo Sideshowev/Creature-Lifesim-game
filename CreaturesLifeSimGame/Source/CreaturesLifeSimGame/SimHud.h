@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SimScanMemory.h"
 #include "GameFramework/HUD.h"
 #include "SimHud.generated.h"
 
@@ -30,6 +31,11 @@ private:
 	void DrawWembits(const FPlaySession& Session, int MarkedLine);
 	void DrawRecords(const FWorld& World, int MarkedLine);
 	void DrawKit(const FWorld& World, int MarkedLine);
-	void DrawBar(const FString& Name, double Share, float Y);
+	void DrawScan(const ASimPlayerController& PlayerController, const FWorld& World);
+	void DrawWords(const FWorld& World, int ChosenId, int MarkedLine);
+	void DrawChemicals(const FWorld& World, int ChosenId, const TArray<FChemSample>& Samples);
+	void DrawBrain(const FWorld& World, int ChosenId, const TArray<FDecisionLine>& Decisions);
+	void DrawBar(const FString& Name, double Share, float X, float Y);
+	FVector2D DrawPlate(float Height);   // Returns where the text starts.
 	void DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys);
 };

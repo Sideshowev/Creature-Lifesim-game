@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SimPlay.h"
+#include "SimScanMemory.h"
 #include "SimShelf.h"
 #include "GameFramework/PlayerController.h"
 #include "SimPlayerController.generated.h"
@@ -14,7 +15,10 @@ enum class ESimPage : uint8
 	None,
 	Wembits,
 	Records,
-	Kit
+	Kit,
+	Words,
+	Chemicals,
+	Brain
 };
 
 // Tells the session where the mouse is, what its button does and what is typed,
@@ -39,6 +43,7 @@ public:
 	const std::vector<FWorldCard>& GetWorlds() const { return Worlds; }
 	ESimPage GetPage() const { return Page; }
 	int GetMarkedLine() const { return MarkedLine; }
+	const FScanMemory& GetScans() const { return Scans; }
 	ETool GetToolJustFound() const;     // None, unless it was in the last few seconds.
 
 protected:
@@ -50,6 +55,7 @@ private:
 	void ShowWorlds(bool bShow);
 	void PickWorld(const FKey& Key);
 	void TurnTo(ESimPage NewPage);
+	bool CanShow(ESimPage Asked);      // False for a page whose tool is not found yet.
 	bool UsePageKey(const FKey& Key);  // False if the key means nothing to a page.
 	void KeepMarkInside();
 	void GoToMarked();
@@ -88,4 +94,6 @@ private:
 	uint32 KitBefore = 0;               // The tools in the kit one frame ago: one bit for each ETool.
 	ETool FoundTool = ETool::None;
 	double FoundAtSeconds = 0.0;
+
+	FScanMemory Scans;
 };

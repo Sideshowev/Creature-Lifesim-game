@@ -35,6 +35,37 @@ namespace
 
 	constexpr int MostWorldsShown = 9; // One for each number key.
 	constexpr double FoundShowsSeconds = 6.0;
+
+	constexpr int MostWordsCounted = 64;
+
+	ESimPage PageOf(const FKey& Key)
+	{
+		if (Key == EKeys::L)
+		{
+			return ESimPage::Wembits;
+		}
+		if (Key == EKeys::R)
+		{
+			return ESimPage::Records;
+		}
+		if (Key == EKeys::K)
+		{
+			return ESimPage::Kit;
+		}
+		if (Key == EKeys::T)
+		{
+			return ESimPage::Words;
+		}
+		if (Key == EKeys::C)
+		{
+			return ESimPage::Chemicals;
+		}
+		if (Key == EKeys::M)
+		{
+			return ESimPage::Brain;
+		}
+		return ESimPage::None;
+	}
 }
 
 ASimPlayerController::ASimPlayerController()
@@ -365,6 +396,7 @@ void ASimPlayerController::PickWorld(const FKey& Key)
 		if (Valley->GetWorldId() != Before)
 		{
 			ChosenId = SimWorld::NoCreature;
+			Scans.Clear();
 			bPausedBefore = false; // Another world: nobody chosen, and time runs.
 		}
 		ShowWorlds(false);
@@ -375,6 +407,24 @@ void ASimPlayerController::TurnTo(ESimPage NewPage)
 {
 	Page = NewPage;
 	MarkedLine = 0;
+}
+
+bool ASimPlayerController::CanShow(ESimPage Asked)
+{
+	ASimValleyActor* Valley = FindValley();
+	if (!Valley || !Valley->GetSimWorld())
+	{
+		return false;
+	}
+
+	switch (Asked)
+	{
+	case ESimPage::Words: return Valley->GetSimWorld()->HasTool(ETool::WordLog);
+	case ESimPage::Chemicals: return Valley->GetSimWorld()->HasTool(ETool::ChemScanner);
+	case ESimPage::Brain: return Valley->GetSimWorld()->HasTool(ETool::BrainScanner);
+	default: break;
+	}
+	return true;
 }
 
 bool ASimPlayerController::UsePageKey(const FKey& Key)
@@ -421,9 +471,14 @@ void ASimPlayerController::KeepMarkInside()
 	{
 		Count = Valley->GetSimWorld()->GetRecordCount();
 	}
-	else
+	else if (Page == ESimPage::Kit)
 	{
 		Count = Valley->GetSimWorld()->CountTools();
+	}
+	else if (Page == ESimPage::Words)
+	{
+		FWordLine Lines[MostWordsCounted];
+		Count = SimInspect::ReadCaretakerWords(*Valley->GetSimWorld(), ChosenId, Lines, MostWordsCounted);
 	}
 	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
 }
@@ -516,19 +571,11 @@ bool ASimPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			return true;
 		}
 
-		if (Params.Key == EKeys::L || Params.Key == EKeys::R || Params.Key == EKeys::K)
+		const ESimPage Asked = PageOf(Params.Key);
+		if (Asked != ESimPage::None)
 		{
-			if (Params.Event == IE_Pressed)
+			if (Params.Event == IE_Pressed && CanShow(Asked))
 			{
-				ESimPage Asked = ESimPage::Kit;
-				if (Params.Key == EKeys::L)
-				{
-					Asked = ESimPage::Wembits;
-				}
-				else if (Params.Key == EKeys::R)
-				{
-					Asked = ESimPage::Records;
-				}
 				TurnTo(Page == Asked ? ESimPage::None : Asked);
 			}
 			return true;
@@ -679,4 +726,5 @@ void ASimPlayerController::PlayerTick(float DeltaTime)
 		UE_LOG(LogSimHand, Display, TEXT("%s"), DeedName(Deed));
 	}
 	NoteFoundTool(*Valley->GetSimWorld(), Deed == EHandDeed::FoundTool);
+	Scans.Update(*Valley->GetSimWorld(), ChosenId);
 }

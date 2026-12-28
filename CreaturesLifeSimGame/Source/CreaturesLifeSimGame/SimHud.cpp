@@ -19,6 +19,10 @@ namespace
 	constexpr float PageWidth = 760.0f;
 	constexpr float BarStart = 100.0f;
 	constexpr float BarWidth = 120.0f;
+	constexpr float GraphStart = 130.0f;
+	constexpr float GraphRow = 32.0f;
+	constexpr float GraphHeight = 26.0f;
+	constexpr int FewestGraphSteps = 24;
 
 	FString NameOr(const char* Name, const TCHAR* Otherwise)
 	{
@@ -86,14 +90,80 @@ namespace
 		{
 		case ETool::HealthScanner: return TEXT("a wembit's health and age, on its card");
 		case ETool::DriveScanner: return TEXT("what a wembit feels, on its card");
-		case ETool::WordLog: return TEXT("the words a wembit knows");
+		case ETool::WordLog: return TEXT("press T for the words a wembit knows");
 		case ETool::FamilyLog: return TEXT("a wembit's parents and children, on its card");
 		case ETool::Beacon: return TEXT("press B for a sound that carries far");
-		case ETool::ChemScanner: return TEXT("a wembit's chemicals over time");
-		case ETool::BrainScanner: return TEXT("what a wembit attends to, and why it acts");
+		case ETool::ChemScanner: return TEXT("press C for a wembit's chemicals over time");
+		case ETool::BrainScanner: return TEXT("press M for what a wembit attends to, and why it acts");
 		default: break;
 		}
 		return TEXT("");
+	}
+
+	FString DriveName(EDrive Drive)
+	{
+		return Drive == EDrive::UrgeToMate ? FString(TEXT("Mating urge")) : FString(UTF8_TO_TCHAR(SimTypes::NameOf(Drive)));
+	}
+
+	FString ChemicalName(EChemical Chemical)
+	{
+		switch (Chemical)
+		{
+		case EChemical::StoredFood: return TEXT("Food eaten");
+		case EChemical::UrgeToMate: return DriveName(EDrive::UrgeToMate);
+		default: break;
+		}
+		return UTF8_TO_TCHAR(SimTypes::NameOf(Chemical));
+	}
+
+	const TCHAR* ThingName(int Kind)
+	{
+		switch (static_cast<EObjectKind>(Kind))
+		{
+		case EObjectKind::Self: return TEXT("itself");
+		case EObjectKind::Hand: return TEXT("your hand");
+		case EObjectKind::Creature: return TEXT("a wembit");
+		case EObjectKind::Egg: return TEXT("an egg");
+		case EObjectKind::Food: return TEXT("food");
+		case EObjectKind::Fruit: return TEXT("fruit");
+		case EObjectKind::Plant: return TEXT("a plant");
+		case EObjectKind::Toy: return TEXT("a toy");
+		case EObjectKind::Machine: return TEXT("a machine");
+		case EObjectKind::Switch: return TEXT("a lever");
+		case EObjectKind::Door: return TEXT("a door");
+		case EObjectKind::Lift: return TEXT("a lift");
+		case EObjectKind::Bed: return TEXT("a bed");
+		case EObjectKind::Hazard: return TEXT("a danger");
+		case EObjectKind::Critter: return TEXT("a small animal");
+		case EObjectKind::Gadget: return TEXT("a device");
+		default: break;
+		}
+		return TEXT("something");
+	}
+
+	FString ActionName(EAction Action)
+	{
+		return FString(UTF8_TO_TCHAR(SimTypes::NameOf(Action))).ToLower();
+	}
+
+	FString MeaningOf(const FWordLine& Word)
+	{
+		switch (Word.Meaning)
+		{
+		case EWordMeaning::Kind: return ThingName(Word.Index);
+		case EWordMeaning::Action: return TEXT("to ") + ActionName(static_cast<EAction>(Word.Index));
+		case EWordMeaning::Drive: return DriveName(static_cast<EDrive>(Word.Index)).ToLower();
+		case EWordMeaning::Praise: return TEXT("praise");
+		case EWordMeaning::Scold: return TEXT("a scolding");
+		case EWordMeaning::OwnName: return TEXT("its own name");
+		default: break;
+		}
+		return TEXT("nothing yet");
+	}
+
+	FString LookingAt(const FDecisionLine& Made)
+	{
+		return Made.FocusKind >= 0 ? FString(ThingName(Made.FocusKind)) : FString(TEXT("nothing"));
 	}
 }
 
@@ -134,6 +204,10 @@ void ASimHud::DrawHUD()
 	else if (PlayerController->GetPage() == ESimPage::Kit)
 	{
 		DrawKit(*World, PlayerController->GetMarkedLine());
+	}
+	else if (PlayerController->GetPage() != ESimPage::None)
+	{
+		DrawScan(*PlayerController, *World);
 	}
 	if (PlayerController->IsShowingWorlds())
 	{
@@ -287,7 +361,7 @@ void ASimHud::DrawCard(const FWorld& World, int ChosenId)
 	}
 	if (Card.bHasHealth)
 	{
-		DrawBar(TEXT("Health"), Card.Health, Y);
+		DrawBar(TEXT("Health"), Card.Health, Margin, Y);
 		Y += LineHeight;
 
 		FString AgeStr = FString::Printf(TEXT("Age %.1f hours"), Card.AgeHours);
@@ -300,7 +374,7 @@ void ASimHud::DrawCard(const FWorld& World, int ChosenId)
 		for (int i = 0; i < SimTypes::DriveCount; ++i)
 		{
 			const EDrive Drive = static_cast<EDrive>(i);
-			DrawBar(Drive == EDrive::UrgeToMate ? FString(TEXT("Mating urge")) : FString(UTF8_TO_TCHAR(SimTypes::NameOf(Drive))), Card.Drives[i], Y);
+			DrawBar(DriveName(Drive), Card.Drives[i], Margin, Y);
 			Y += LineHeight;
 		}
 	}
@@ -478,12 +552,136 @@ void ASimHud::DrawKit(const FWorld& World, int MarkedLine)
 	DrawPage(TEXT("Tool kit"), Lines, MarkedLine, TEXT("K: close"));
 }
 
-void ASimHud::DrawBar(const FString& Name, double Share, float Y)
+void ASimHud::DrawBar(const FString& Name, double Share, float X, float Y)
 {
 	const float Filled = BarWidth * static_cast<float>(FMath::Clamp(Share, 0.0, 1.0));
-	DrawLine(Name, Margin, Y);
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Margin + BarStart, Y + 4.0f, BarWidth, LineHeight - 8.0f);
-	DrawRect(FLinearColor(0.2f, 0.8f, 0.85f, 0.9f), Margin + BarStart, Y + 4.0f, Filled, LineHeight - 8.0f);
+	DrawLine(Name, X, Y);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), X + BarStart, Y + 4.0f, BarWidth, LineHeight - 8.0f);
+	DrawRect(FLinearColor(0.2f, 0.8f, 0.85f, 0.9f), X + BarStart, Y + 4.0f, Filled, LineHeight - 8.0f);
+}
+
+void ASimHud::DrawScan(const ASimPlayerController& PlayerController, const FWorld& World)
+{
+	const int ChosenId = PlayerController.GetChosenId();
+	if (World.FindCreature(ChosenId) == nullptr)
+	{
+		DrawPage(TEXT("No wembit is chosen"), { TEXT("Press Tab, or point at one and press the middle mouse button.") }, 0, TEXT("Escape: close"));
+		return;
+	}
+
+	if (PlayerController.GetPage() == ESimPage::Words)
+	{
+		DrawWords(World, ChosenId, PlayerController.GetMarkedLine());
+	}
+	else if (PlayerController.GetPage() == ESimPage::Chemicals)
+	{
+		DrawChemicals(World, ChosenId, PlayerController.GetScans().GetSamples(ChosenId));
+	}
+	else
+	{
+		DrawBrain(World, ChosenId, PlayerController.GetScans().GetDecisions());
+	}
+}
+
+void ASimHud::DrawWords(const FWorld& World, int ChosenId, int MarkedLine)
+{
+	FWordLine Words[MostWordsShown];
+	const int Count = SimInspect::ReadCaretakerWords(World, ChosenId, Words, MostWordsShown);
+
+	TArray<FString> Lines;
+	for (int Index = 0; Index < Count; ++Index)
+	{
+		const FWordLine& Word = Words[Index];
+		const bool bUnsure = !Word.bFirm && Word.Meaning != EWordMeaning::None;
+		Lines.Add(FString::Printf(TEXT("%s: %s%s"), UTF8_TO_TCHAR(Word.Text.data()), bUnsure ? TEXT("perhaps ") : TEXT(""), *MeaningOf(Word)));
+	}
+	if (Lines.IsEmpty())
+	{
+		Lines.Add(TEXT("It knows no words yet."));
+	}
+	DrawPage(TEXT("Word log: ") + NameOrWembit(World, ChosenId), Lines, MarkedLine, TEXT("Up, Down: move   T: close"));
+}
+
+FVector2D ASimHud::DrawPlate(float Height)
+{
+	const FVector2D Corner((Canvas->ClipX - PageWidth) / 2.0f, (Canvas->ClipY - Height) / 2.0f);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Corner.X, Corner.Y, PageWidth, Height);
+	return Corner + FVector2D(Margin, Margin);
+}
+
+void ASimHud::DrawChemicals(const FWorld& World, int ChosenId, const TArray<FChemSample>& Samples)
+{
+	const FVector2D Start = DrawPlate(SimTypes::ChemicalCount * GraphRow + 4.0f * LineHeight + 2.0f * Margin);
+	const int Steps = FMath::Max(Samples.Num(), FewestGraphSteps);
+	const int Minutes = FMath::CeilToInt(Steps * FScanMemory::SecondsBetweenSamples / 60.0);
+	DrawLine(FString::Printf(TEXT("Chem scanner: %s, the last %d minutes"), *NameOrWembit(World, ChosenId), Minutes), Start.X, Start.Y);
+
+	const float Left = Start.X + GraphStart;
+	const float Width = PageWidth - 2.0f * Margin - GraphStart;
+	float Top = Start.Y + 2.0f * LineHeight;
+	for (int Index = 0; Index < SimTypes::ChemicalCount; ++Index)
+	{
+		const EChemical Chemical = static_cast<EChemical>(Index);
+		DrawLine(ChemicalName(Chemical), Start.X, Top + 3.0f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Left, Top, Width, GraphHeight);
+
+		// From now, at the right, back to the oldest sample.
+		const auto PlaceOf = [&](int StepsBack, double Level)
+		{
+			return FVector2D(Left + Width * (1.0f - static_cast<float>(StepsBack) / Steps),
+				Top + GraphHeight * (1.0 - FMath::Clamp(Level, 0.0, 1.0)));
+		};
+		FVector2D Newer = PlaceOf(0, SimInspect::ReadCaretakerChemical(World, ChosenId, Chemical));
+		for (int Back = 1; Back <= Samples.Num(); ++Back)
+		{
+			const FVector2D Older = PlaceOf(Back, Samples[Samples.Num() - Back].Level[Index]);
+			Super::DrawLine(Older.X, Older.Y, Newer.X, Newer.Y, FLinearColor(0.2f, 0.8f, 0.85f, 1.0f), 2.0f);
+			Newer = Older;
+		}
+		Top += GraphRow;
+	}
+	DrawLine(TEXT("C: close"), Start.X, Top + LineHeight);
+}
+
+void ASimHud::DrawBrain(const FWorld& World, int ChosenId, const TArray<FDecisionLine>& Decisions)
+{
+	const FVector2D Start = DrawPlate((FScanMemory::MostDecisions + 12) * LineHeight + 2.0f * Margin);
+	float Y = Start.Y;
+	const auto Write = [&](const FString& Text)
+	{
+		DrawLine(Text, Start.X, Y);
+		Y += LineHeight;
+	};
+
+	Write(TEXT("Brain scanner: ") + NameOrWembit(World, ChosenId));
+	Y += LineHeight;
+	if (Decisions.IsEmpty())
+	{
+		Write(TEXT("Its brain is still."));
+	}
+	else
+	{
+		const FDecisionLine& Now = Decisions.Last();
+		Write(TEXT("Looking at: ") + LookingAt(Now));
+		Write(TEXT("Feeling: ") + (Now.StrongestDrive >= 0 ? DriveName(static_cast<EDrive>(Now.StrongestDrive)).ToLower() : FString(TEXT("nothing much"))));
+		Write((Now.bRandomTry ? TEXT("Trying, to see what happens: ") : TEXT("Doing: ")) + ActionName(Now.Action));
+		Y += LineHeight;
+
+		Write(Now.WordNudge > 0.0 ? TEXT("What pulled at it most, helped by a word it heard:") : TEXT("What pulled at it most:"));
+		const double Full = FMath::Max(1.0, Now.FavouriteScore);
+		DrawBar(ActionName(Now.Favourite), Now.FavouriteScore / Full, Start.X, Y);
+		Y += LineHeight;
+		DrawBar(ActionName(Now.RunnerUp), Now.RunnerUpScore / Full, Start.X, Y);
+		Y += 2.0f * LineHeight;
+
+		Write(TEXT("Before that:"));
+		for (int Index = Decisions.Num() - 2; Index >= 0; --Index)
+		{
+			const FDecisionLine& Made = Decisions[Index];
+			Write(TEXT("   Looking at ") + LookingAt(Made) + (Made.bRandomTry ? TEXT(", tried: ") : TEXT(": ")) + ActionName(Made.Action));
+		}
+	}
+	DrawLine(TEXT("M: close"), Start.X, Start.Y + (FScanMemory::MostDecisions + 11) * LineHeight);
 }
 
 void ASimHud::DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys)
