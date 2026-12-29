@@ -35,6 +35,7 @@ private:
 	void DrawWords(const FWorld& World, int ChosenId, int MarkedLine);
 	void DrawChemicals(const FWorld& World, int ChosenId, const TArray<FChemSample>& Samples);
 	void DrawBrain(const FWorld& World, int ChosenId, const TArray<FDecisionLine>& Decisions);
+	void DrawGraphs(const FWorld& World);
 	void DrawBar(const FString& Name, double Share, float X, float Y);
 	FVector2D DrawPlate(float Height);   // Returns where the text starts.
 	void DrawPage(const FString& Title, const TArray<FString>& Lines, int MarkedLine, const FString& Keys);

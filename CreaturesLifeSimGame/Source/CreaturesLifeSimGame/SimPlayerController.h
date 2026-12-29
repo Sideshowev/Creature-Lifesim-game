@@ -22,8 +22,10 @@ enum class ESimPage : uint8
 	Brain,
 	Family,
 	Settings,
-	Areas,       // These two only in developer mode.
-	Events
+	Areas,       // From here on, only in developer mode.
+	Events,
+	Graphs,
+	Genes
 };
 
 // Tells the session where the mouse is, what its button does and what is typed,

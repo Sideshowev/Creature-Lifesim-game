@@ -15,7 +15,7 @@ TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperM
 		Lines.Add(FString::Printf(TEXT("Most wembits at once: %d   At the limit, eggs wait to hatch until there is room."), Limit));
 	}
 
-	Lines.Add(bDeveloperMode ? TEXT("Developer mode: on   V: areas   H: event log") : TEXT("Developer mode: off"));
+	Lines.Add(bDeveloperMode ? TEXT("Developer mode: on   V: areas   H: event log   J: graphs   X: genes") : TEXT("Developer mode: off"));
 	Lines.Add(FString());
 	Lines.Add(TEXT("W, A, S, D: fly   E, Q: up and down"));
 	Lines.Add(TEXT("Right mouse button, held: look round"));

@@ -1,9 +1,11 @@
 #include "SimHud.h"
 #include "SimDeveloperPages.h"
 #include "SimFamilyPage.h"
+#include "SimGenePage.h"
 #include "SimPlayerController.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
+#include "SimWorldGraphs.h"
 #include "SimInspect.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -26,6 +28,7 @@ namespace
 	constexpr float GraphRow = 32.0f;
 	constexpr float GraphHeight = 26.0f;
 	constexpr int FewestGraphSteps = 24;
+	constexpr float GraphNumbers = 150.0f;
 
 	FString NameOr(const char* Name, const TCHAR* Otherwise)
 	{
@@ -219,6 +222,10 @@ void ASimHud::DrawHUD()
 	else if (PlayerController->GetPage() == ESimPage::Events)
 	{
 		DrawPage(TEXT("Event log, the newest first"), SimDeveloperPages::ReadEvents(*World), PlayerController->GetMarkedLine(), TEXT("Up, Down: move   H: close"));
+	}
+	else if (PlayerController->GetPage() == ESimPage::Graphs)
+	{
+		DrawGraphs(*World);
 	}
 	else if (PlayerController->GetPage() != ESimPage::None)
 	{
@@ -601,6 +608,10 @@ void ASimHud::DrawScan(const ASimPlayerController& PlayerController, const FWorl
 	{
 		DrawPage(TEXT("Family log: ") + NameOrWembit(World, ChosenId), SimFamilyPage::ReadLines(World, ChosenId), PlayerController.GetMarkedLine(), TEXT("Up, Down: move   G: close"));
 	}
+	else if (PlayerController.GetPage() == ESimPage::Genes)
+	{
+		DrawPage(TEXT("Genes: ") + NameOrWembit(World, ChosenId), SimGenePage::ReadLines(World, ChosenId), PlayerController.GetMarkedLine(), TEXT("Up, Down: move   X: close"));
+	}
 	else
 	{
 		DrawBrain(World, ChosenId, PlayerController.GetScans().GetDecisions());
@@ -665,6 +676,44 @@ void ASimHud::DrawChemicals(const FWorld& World, int ChosenId, const TArray<FChe
 		Top += GraphRow;
 	}
 	DrawLine(TEXT("C: close"), Start.X, Top + LineHeight);
+}
+
+void ASimHud::DrawGraphs(const FWorld& World)
+{
+	const TArray<FWorldGraph> Graphs = SimWorldGraphs::ReadGraphs(World);
+	if (Graphs.IsEmpty())
+	{
+		DrawPage(TEXT("World graphs"), { TEXT("The first hour is not over yet.") }, 0, TEXT("J: close"));
+		return;
+	}
+
+	const FVector2D Start = DrawPlate(Graphs.Num() * GraphRow + 4.0f * LineHeight + 2.0f * Margin);
+	DrawLine(FString::Printf(TEXT("World graphs, hour by hour: the last %d"), Graphs[0].Levels.Num()), Start.X, Start.Y);
+
+	const float Left = Start.X + GraphStart;
+	const float Width = PageWidth - 2.0f * Margin - GraphStart - GraphNumbers;
+	float Top = Start.Y + 2.0f * LineHeight;
+	for (const FWorldGraph& Graph : Graphs)
+	{
+		DrawLine(Graph.Name, Start.X, Top + 3.0f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Left, Top, Width, GraphHeight);
+
+		const int Last = Graph.Levels.Num() - 1;
+		const auto PlaceOf = [&](int Index)
+		{
+			const double Share = Graph.Highest > 0.0 ? Graph.Levels[Index] / Graph.Highest : 0.0;
+			return FVector2D(Left + Width * Index / FMath::Max(Last, 1), Top + 2.0 + (GraphHeight - 4.0) * (1.0 - Share));
+		};
+		for (int Index = 1; Index <= Last; ++Index)
+		{
+			const FVector2D Before = PlaceOf(Index - 1);
+			const FVector2D Now = PlaceOf(Index);
+			Super::DrawLine(Before.X, Before.Y, Now.X, Now.Y, FLinearColor(0.2f, 0.8f, 0.85f, 1.0f), 2.0f);
+		}
+		DrawLine(FString::Printf(TEXT("%.0f, at most %.0f"), Graph.Levels[Last], Graph.Highest), Left + Width + 10.0f, Top + 3.0f);
+		Top += GraphRow;
+	}
+	DrawLine(TEXT("J: close"), Start.X, Top + LineHeight);
 }
 
 void ASimHud::DrawBrain(const FWorld& World, int ChosenId, const TArray<FDecisionLine>& Decisions)

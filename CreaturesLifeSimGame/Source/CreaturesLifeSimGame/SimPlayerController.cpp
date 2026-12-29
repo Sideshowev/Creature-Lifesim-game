@@ -2,6 +2,7 @@
 #include "SimCaretakerPawn.h"
 #include "SimDeveloperPages.h"
 #include "SimFamilyPage.h"
+#include "SimGenePage.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
 #include "EngineUtils.h"
@@ -82,6 +83,14 @@ namespace
 		if (Key == EKeys::H)
 		{
 			return ESimPage::Events;
+		}
+		if (Key == EKeys::J)
+		{
+			return ESimPage::Graphs;
+		}
+		if (Key == EKeys::X)
+		{
+			return ESimPage::Genes;
 		}
 		return ESimPage::None;
 	}
@@ -477,6 +486,8 @@ bool ASimPlayerController::CanShow(ESimPage Asked)
 	case ESimPage::Family: return Valley->GetSimWorld()->HasTool(ETool::FamilyLog);
 	case ESimPage::Areas: return bDeveloperMode;
 	case ESimPage::Events: return bDeveloperMode;
+	case ESimPage::Graphs: return bDeveloperMode;
+	case ESimPage::Genes: return bDeveloperMode;
 	default: break;
 	}
 	return true;
@@ -562,6 +573,10 @@ void ASimPlayerController::KeepMarkInside()
 	else if (Page == ESimPage::Events)
 	{
 		Count = SimDeveloperPages::ReadEvents(*Valley->GetSimWorld()).Num();
+	}
+	else if (Page == ESimPage::Genes)
+	{
+		Count = SimGenePage::ReadLines(*Valley->GetSimWorld(), ChosenId).Num();
 	}
 	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
 }
