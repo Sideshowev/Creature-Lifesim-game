@@ -89,12 +89,12 @@ void ASimCottageActor::AddWallBox(int Cottage, EGroup Side, int Group, double Fr
 
 	if (Side == East || Side == West)
 	{
-		Place = ASimValleyActor::ToUnreal(FVec2{C.Centre.X + (Side == East ? 1.0 : -1.0) * C.HalfSize.X, C.Centre.Y + (From + To) / 2.0}, (Bottom + Top) / 2.0);
+		Place = ASimValleyActor::ToUnreal(FVec2{C.Centre.X + (Side == East ? 1.0 : -1.0) * C.HalfSize.X, C.Centre.Y + (From + To) / 2.0}, C.Floor + (Bottom + Top) / 2.0);
 		Size = FVector(Thickness * 100.0f, (To - From) * 100.0f, (Top - Bottom) * 100.0f);
 	}
 	else // North or South
 	{
-		Place = ASimValleyActor::ToUnreal(FVec2{C.Centre.X + (From + To) / 2.0, C.Centre.Y + (Side == North ? 1.0 : -1.0) * C.HalfSize.Y}, (Bottom + Top) / 2.0);
+		Place = ASimValleyActor::ToUnreal(FVec2{C.Centre.X + (From + To) / 2.0, C.Centre.Y + (Side == North ? 1.0 : -1.0) * C.HalfSize.Y}, C.Floor + (Bottom + Top) / 2.0);
 		Size = FVector((To - From) * 100.0f, Thickness * 100.0f, (Top - Bottom) * 100.0f);
 	}
 
@@ -155,7 +155,7 @@ void ASimCottageActor::BuildWall(const FWorld& World, int Cottage, EGroup Side)
 		}
 
 		// Stone base
-		AddWallBox(Cottage, Side, Base, Stretch.Key, Stretch.Value, 0.0, BaseHeight, BaseThick, Stone);
+		AddWallBox(Cottage, Side, Base, Stretch.Key, Stretch.Value, 0.0, BaseHeight, BaseThick, C.Floor > 0.0 ? Timber : Stone);
 
 		// Wall
 		AddWallBox(Cottage, Side, Side, Stretch.Key, Stretch.Value, BaseHeight, WallHeight, WallThick, Plaster);
@@ -235,7 +235,7 @@ void ASimCottageActor::BuildRoof(int Cottage)
 	// A place this far along the ridge and across it, from the middle.
 	const auto Spot = [&C, bAlongX](double OffAlong, double OffAcross, double Height)
 	{
-		return ASimValleyActor::ToUnreal(FVec2{ C.Centre.X + (bAlongX ? OffAlong : OffAcross), C.Centre.Y + (bAlongX ? OffAcross : OffAlong) }, Height);
+		return ASimValleyActor::ToUnreal(FVec2{ C.Centre.X + (bAlongX ? OffAlong : OffAcross), C.Centre.Y + (bAlongX ? OffAcross : OffAlong) }, C.Floor + Height);
 	};
 	// The size of an upright box, in metres along the ridge, across it, and up.
 	const auto Box = [bAlongX](double SizeAlong, double SizeAcross, double SizeUp)
@@ -268,10 +268,15 @@ void ASimCottageActor::BuildRoof(int Cottage)
 		}
 	}
 
+	if (C.Floor > 0.0)
+	{
+		return; // No fire in a tree.
+	}
 	const double ChimneyTop = RidgeHeight + 0.7;
 	AddBox(Cottage, Roof, Spot(Along * 0.55, 0.0, (WallHeight + ChimneyTop) / 2.0), FRotator::ZeroRotator,
 		Box(0.7, 0.7, ChimneyTop - WallHeight), Stone);
 }
+
 void ASimCottageActor::ClearCottages()
 {
 	for (UStaticMeshComponent* Box : Boxes)
@@ -302,6 +307,7 @@ void ASimCottageActor::BuildCottages(const FWorld& World)
 		Cottage.Centre = Setup.Centre;
 		Cottage.HalfSize = Setup.HalfSize;
 		Cottage.Area = Area;
+		Cottage.Floor = Setup.FloorHeight;
 
 		int Index = Cottages.Add(Cottage);
 		BuildWall(World, Index, East);
@@ -346,7 +352,7 @@ void ASimCottageActor::Tick(float DeltaSeconds)
 		const double PastNorth = Eye.Y - (Cottage.Centre.Y + Cottage.HalfSize.Y);
 		const double PastSouth = (Cottage.Centre.Y - Cottage.HalfSize.Y) - Eye.Y;
 		const double Far = FVector(FMath::Max3(PastEast, PastWest, 0.0), FMath::Max3(PastNorth, PastSouth, 0.0),
-			FMath::Max(EyeHeight - WallHeight, 0.0)).Size();
+			FMath::Max3(EyeHeight - Cottage.Floor - WallHeight, Cottage.Floor - EyeHeight, 0.0)).Size();
 		if (Far < OpenWithin)
 		{
 			Cottage.bOpen = true;

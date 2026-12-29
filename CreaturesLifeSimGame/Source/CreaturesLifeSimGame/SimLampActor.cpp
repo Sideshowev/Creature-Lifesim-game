@@ -69,16 +69,16 @@ void ASimLampActor::AddLamp()
 	Lights.Add(Light);
 }
 
-void ASimLampActor::ShowLamp(int Index, FVec2 Place, double Strength)
+void ASimLampActor::ShowLamp(int Index, FVec2 Place, double Floor, double Strength)
 {
 	Posts[Index]->SetVisibility(true);
 	Balls[Index]->SetVisibility(true);
 	Lights[Index]->SetVisibility(true);
 
 	const float Share = static_cast<float>(Strength);
-	Posts[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, PostHeight / 2.0));
-	Balls[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, PostHeight + BallWidth / 2.0));
-	Lights[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, PostHeight + BallWidth / 2.0));
+	Posts[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, Floor + PostHeight / 2.0));
+	Balls[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, Floor + PostHeight + BallWidth / 2.0));
+	Lights[Index]->SetWorldLocation(ASimValleyActor::ToUnreal(Place, Floor + PostHeight + BallWidth / 2.0));
 	Glows[Index]->SetVectorParameterValue(TEXT("Color"), LampColour * (UnlitGlow + FullGlow * Share));
 	Lights[Index]->SetIntensity(FullCandelas * Share);
 }
@@ -113,7 +113,7 @@ void ASimLampActor::Tick(float DeltaSeconds)
 				AddLamp();
 			}
 			// North-west, then south-east.
-			ShowLamp(Shown, FVec2{ Setup.Centre.X + Side * Out.X, Setup.Centre.Y - Side * Out.Y }, Strength);
+			ShowLamp(Shown, FVec2{ Setup.Centre.X + Side * Out.X, Setup.Centre.Y - Side * Out.Y }, Setup.FloorHeight, Strength);
 			++Shown;
 		}
 	}

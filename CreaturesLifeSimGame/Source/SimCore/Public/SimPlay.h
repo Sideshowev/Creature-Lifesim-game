@@ -131,6 +131,7 @@ public:
 	bool Follow(int CreatureId);
 	void StopFollowing();
 	int GetFollowed() const;
+	const FWorld& GetWorld() const { return World; }
 
 	// Tells the session what the player can see, so that it gives no notice
 	// of a thing they just watched happen. Area NoArea: nothing is in view.

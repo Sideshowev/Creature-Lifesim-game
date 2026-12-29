@@ -529,6 +529,17 @@ FVec2 FWorld::ClampToArea(int Area, FVec2 Position) const
 	return Result;
 }
 
+double FWorld::GetFloorHeight(int Area, FVec2 Position) const
+{
+	if (Area < 0 || Area >= GetAreaCount())
+	{
+		return 0.0;
+	}
+	const FAreaSetup& Setup = GetArea(Area).Setup;
+	const FVec2 Inside = ClampToArea(Area, Position);
+	return Setup.FloorHeight + (Inside.X - Setup.Centre.X) * Setup.RiseEast + (Inside.Y - Setup.Centre.Y) * Setup.RiseNorth;
+}
+
 FVec2 FWorld::RandomPointIn(int Area)
 {
 	// Kept a little way in from the edges.

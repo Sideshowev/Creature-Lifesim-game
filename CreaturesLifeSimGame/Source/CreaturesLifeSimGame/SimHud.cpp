@@ -293,6 +293,7 @@ void ASimHud::DrawSpeech(const ASimPlayerController& PlayerController, const FWo
 		}
 
 		FVec2 Place = Said.Position;
+		int Area = Said.Area;
 		if (Said.SpeakerId != SimWorld::NoCreature)
 		{
 			FPlaySpot Spot;
@@ -301,9 +302,10 @@ void ASimHud::DrawSpeech(const ASimPlayerController& PlayerController, const FWo
 				continue;
 			}
 			Place = Spot.Position;
+			Area = Spot.Area;
 		}
 
-		FVector Point = ASimValleyActor::ToUnreal(Place, SpeechHeight);
+		FVector Point = ASimValleyActor::ToUnrealOnFloor(World, Area, Place, SpeechHeight);
 		FVector Eye;
 		FRotator Turn;
 		PlayerController.GetPlayerViewPoint(Eye, Turn);

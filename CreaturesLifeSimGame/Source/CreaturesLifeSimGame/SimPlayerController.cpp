@@ -20,7 +20,7 @@ namespace
 	constexpr double WatchedRange = 12.0;
 	constexpr int MostRosterLines = 256;
 
-	constexpr double HandPlaneHeight = 35.0; // The middle of a wembit, in Unreal units.
+	constexpr double HandPlaneHeight = 0.35; // The middle of a wembit, in metres above its floor.
 	constexpr double DegreesForEachStep = 2.0;
 	constexpr double StepsForEachPixel = 0.07; // The mouse sensitivity in DefaultInput.ini.
 
@@ -167,13 +167,10 @@ FPlayPointer ASimPlayerController::PointerUnderMouse(const FPlaySession& Session
 	FVector Start;
 	FVector Direction;
 
-	if (DeprojectMousePositionToWorld(Start, Direction) && !FMath::IsNearlyZero(Direction.Z))
+	FVec2 Place;
+	if (DeprojectMousePositionToWorld(Start, Direction) && ASimValleyActor::FindFloor(Session.GetWorld(), Start, Direction, HandPlaneHeight, Place))
 	{
-		const double Along = (HandPlaneHeight - Start.Z) / Direction.Z;
-		if (Along > 0.0)
-		{
-			return Session.PickAt(ASimValleyActor::ToSim(Start + Direction * Along));
-		}
+		return Session.PickAt(Place);
 	}
 
 	return FPlayPointer();
@@ -226,7 +223,7 @@ void ASimPlayerController::KeepFollowing(const FPlaySession& Session, float Delt
 		return;
 	}
 
-	const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
+	const FVector Target = ASimValleyActor::ToUnrealOnFloor(Session.GetWorld(), Spot.Area, Spot.Position, 0.35);
 	const FVector Ahead = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing), 0.0).Vector();
 	const FVector Wanted = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
 	// Eased, or the camera would swing about each time the wembit turns.
@@ -242,7 +239,7 @@ void ASimPlayerController::GoTo(FPlaySession& Session, const FPlaySpot& Spot)
 	}
 
 	Session.StopFollowing();
-	const FVector Target = ASimValleyActor::ToUnreal(Spot.Position, 0.35);
+	const FVector Target = ASimValleyActor::ToUnrealOnFloor(Session.GetWorld(), Spot.Area, Spot.Position, 0.35);
 	const FVector Ahead = FRotator(0.0, GetPawn()->GetActorRotation().Yaw, 0.0).Vector();
 	const FVector Place = Target - Ahead * CameraBack + FVector::UpVector * CameraUp;
 	GetPawn()->SetActorLocationAndRotation(Place, (Target - Place).Rotation());
@@ -279,15 +276,12 @@ void ASimPlayerController::TellWhatIsWatched(FPlaySession& Session) const
 	FVector Start = GetPawn()->GetActorLocation();
 	FVector Direction = GetPawn()->GetActorForwardVector();
 
-	if (!FMath::IsNearlyZero(Direction.Z))
+	FVec2 Place;
+	if (ASimValleyActor::FindFloor(Session.GetWorld(), Start, Direction, HandPlaneHeight, Place))
 	{
-		const double Along = (HandPlaneHeight - Start.Z) / Direction.Z;
-		if (Along > 0.0)
-		{
-			FPlayPointer Middle = Session.PickAt(ASimValleyActor::ToSim(Start + Direction * Along));
-			Session.SetWatching(Middle.Area, Middle.Position, WatchedRange);
-			return;
-		}
+		const FPlayPointer Middle = Session.PickAt(Place);
+		Session.SetWatching(Middle.Area, Middle.Position, WatchedRange);
+		return;
 	}
 
 	Session.SetWatching(SimWorld::NoArea, FVec2(), 0.0);

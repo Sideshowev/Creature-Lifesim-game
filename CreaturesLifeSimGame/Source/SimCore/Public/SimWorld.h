@@ -72,6 +72,12 @@ struct FAreaSetup
 	// into it has been opened, so what lies inside has to be reached by
 	// teaching a creature to open the gate.
 	bool bSealed = false;
+
+	// How high its floor is. Creatures walk, see and reach as they do on the
+	// flat: this is for showing the world, and for the hand to find a floor.
+	double FloorHeight = 0.0;   // Metres above the open ground, at its centre.
+	double RiseEast = 0.0;      // Metres higher for each metre further east. A ramp.
+	double RiseNorth = 0.0;     // And for each metre further north.
 };
 
 struct FArea
@@ -534,6 +540,10 @@ public:
 
 	int GetAreaCount() const;
 	const FArea& GetArea(int Area) const;
+
+	// How high the floor of this area is here, in metres. A place outside it
+	// counts as the nearest place inside. 0 if there is no such area.
+	double GetFloorHeight(int Area, FVec2 Position) const;
 	int GetLinkCount() const;
 	const FAreaLink& GetLink(int Link) const;
 	bool IsSealed(int Area) const;   // The hand cannot go in yet.

@@ -1,5 +1,6 @@
 // The open valley: the world a new game starts in. Wide meadows, with three
-// cottages standing at their edges and the Tangle at the far end.
+// cottages standing at their edges, a tree house in the south and the Tangle
+// at the far end.
 //
 // The open ground is made of joined meadows of twenty metres by sixteen. A
 // creature that follows a smell walks to the middle of an area and looks
@@ -25,12 +26,18 @@ namespace SimOpenValley
 		int NorthMeadow = SimWorld::NoArea;   // North of the Terraces.
 		int FarMeadow = SimWorld::NoArea;     // South of the Tangle.
 		int RestCottage = SimWorld::NoArea;   // Beds and a toy, west of the south meadow.
+		int Ramp = SimWorld::NoArea;          // Up from the south meadow to the deck.
+		int Deck = SimWorld::NoArea;          // In front of the tree house, with a fruit plant.
+		int TreeHouse = SimWorld::NoArea;     // A bed and a toy, up in a tree.
 	};
 
 	// Builds the open valley in an empty world. Its fourteen plants feed about
 	// sixteen creatures.
 	SIMCORE_API FOpenValley Build(FWorld& World);
 
-	// Is this area a cottage: indoors, and reached through a doorway?
+	// How high the tree house stands, in metres.
+	constexpr double TreeHouseHeight = 2.4;
+
+	// Is this area a cottage or a tree house: indoors, and reached through a doorway?
 	SIMCORE_API bool IsCottage(const FWorld& World, int Area);
 }

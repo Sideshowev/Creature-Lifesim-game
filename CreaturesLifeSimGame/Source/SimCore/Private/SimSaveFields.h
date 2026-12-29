@@ -31,7 +31,7 @@ struct FSaveFields
 	template <typename A>
 	static void Of(A& Ar, FAreaSetup& V)
 	{
-		Ar.All(V.Centre, V.HalfSize, V.Openness, V.Warmth, V.Lamp, V.bSealed);
+		Ar.All(V.Centre, V.HalfSize, V.Openness, V.Warmth, V.Lamp, V.bSealed, V.FloorHeight, V.RiseEast, V.RiseNorth);
 	}
 
 	template <typename A>
@@ -514,8 +514,8 @@ struct FSaveFields
 #define SIM_SAVE_SIZE(Type, Bytes) \
 	static_assert(sizeof(Type) == (Bytes), "A saved structure has changed. See the top of SimSaveFields.h.")
 	SIM_SAVE_SIZE(FVec2, 16);
-	SIM_SAVE_SIZE(FAreaSetup, 64);
-	SIM_SAVE_SIZE(FArea, 112);
+	SIM_SAVE_SIZE(FAreaSetup, 88);
+	SIM_SAVE_SIZE(FArea, 136);
 	SIM_SAVE_SIZE(FAreaLink, 40);
 	SIM_SAVE_SIZE(FObjectType, 144);
 	SIM_SAVE_SIZE(FWorldObject, 104);

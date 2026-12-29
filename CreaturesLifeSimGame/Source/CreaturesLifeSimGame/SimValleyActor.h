@@ -23,6 +23,13 @@ public:
 	// Y in the simulation and -Y in Unreal, or the valley would be a mirror image.
 	static FVector ToUnreal(FVec2 Place, double HeightMetres);
 	static FVec2 ToSim(const FVector& Place);
+
+	// The same, counting the height from the floor of the area it is in.
+	static FVector ToUnrealOnFloor(const FWorld& World, int Area, FVec2 Place, double HeightMetres);
+
+	// Where a line of sight first meets a floor, or rather a plane this many
+	// metres above one. False if it meets none.
+	static bool FindFloor(const FWorld& World, const FVector& Start, const FVector& Direction, double HeightMetres, FVec2& Out);
 	static double ToYaw(double Facing); // From radians to degrees.
 
 	FWorld* GetSimWorld() const { return SimWorld.Get(); }

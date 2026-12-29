@@ -23,7 +23,7 @@ SIM_TEST(OpenValley_EveryPlaceCanBeWalkedTo)
 			bReached[B] = bEither;
 		}
 	}
-	SIM_CHECK(World.GetAreaCount() == 10);
+	SIM_CHECK(World.GetAreaCount() == 13);
 	for (const bool bOne : bReached)
 	{
 		SIM_CHECK(bOne);
@@ -59,7 +59,7 @@ SIM_TEST(OpenValley_NoTwoPlacesOverlapAndEveryWayLiesOnBothBorders)
 	}
 }
 
-SIM_TEST(OpenValley_HasThreeCottagesFourteenPlantsAndOneHazard)
+SIM_TEST(OpenValley_HasThreeCottagesATreeHouseFourteenPlantsAndOneHazard)
 {
 	FWorld World(1);
 	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
@@ -68,13 +68,63 @@ SIM_TEST(OpenValley_HasThreeCottagesFourteenPlantsAndOneHazard)
 	{
 		Cottages += SimOpenValley::IsCottage(World, Area) ? 1 : 0;
 	}
-	SIM_CHECK(Cottages == 3);
+	SIM_CHECK(Cottages == 4);
 	SIM_CHECK(SimOpenValley::IsCottage(World, Valley.Places.Cradle));
+	SIM_CHECK(SimOpenValley::IsCottage(World, Valley.TreeHouse));
+	SIM_CHECK(!SimOpenValley::IsCottage(World, Valley.Deck));
 	SIM_CHECK(!SimOpenValley::IsCottage(World, Valley.Green));
 	SIM_CHECK(!SimOpenValley::IsCottage(World, SimWorld::NoArea));
 	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Plant) == 14);
 	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Hazard) == 1);
-	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Bed) == 5);
+	SIM_CHECK(World.CountObjectsOfKind(EObjectKind::Bed) == 6);
+}
+
+SIM_TEST(OpenValley_NoFloorHasAStepBetweenTwoPlaces)
+{
+	FWorld World(1);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	for (int Link = 0; Link < World.GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = World.GetLink(Link);
+		SIM_CHECK(std::fabs(World.GetFloorHeight(Join.AreaA, Join.Point) - World.GetFloorHeight(Join.AreaB, Join.Point)) < 1e-9);
+	}
+	SIM_CHECK(World.GetFloorHeight(Valley.TreeHouse, World.GetArea(Valley.TreeHouse).Setup.Centre) == SimOpenValley::TreeHouseHeight);
+	SIM_CHECK(World.GetFloorHeight(Valley.Green, World.GetArea(Valley.Green).Setup.Centre) == 0.0);
+	SIM_CHECK(World.GetFloorHeight(SimWorld::NoArea, FVec2{0.0, 0.0}) == 0.0);
+
+	// Heights are saved with the world.
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	const FVec2 HalfWay = World.GetArea(Valley.Ramp).Setup.Centre;
+	SIM_CHECK(std::fabs(Copy.GetFloorHeight(Valley.Ramp, HalfWay) - SimOpenValley::TreeHouseHeight / 2) < 1e-9);
+	SIM_CHECK(std::fabs(Copy.GetFloorHeight(Valley.Ramp, FVec2{HalfWay.X, HalfWay.Y + 1.0}) - World.GetFloorHeight(Valley.Ramp, FVec2{HalfWay.X, HalfWay.Y + 1.0})) < 1e-9);
+}
+
+SIM_TEST(OpenValley_AWembitWalksUpToTheTreeHouseAndDownAgain)
+{
+	const std::unique_ptr<FWorld> World = std::make_unique<FWorld>(5);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(*World);
+	for (int Index = 0; Index < 4; ++Index)
+	{
+		World->AddCreature(SimGenome::MakeStarter(Index), Index % 2 == 0 ? ESex::Female : ESex::Male, Valley.SouthMeadow,
+			World->GetArea(Valley.SouthMeadow).Setup.Centre);
+	}
+	bool bUp = false;
+	bool bDown = false;
+	for (int Step = 0; Step < 6 * 3600 * 20 && !bDown; ++Step)
+	{
+		World->Step();
+		for (int Index = 0; Index < World->GetCreatureCount(); ++Index)
+		{
+			const int Area = World->GetCreatureAt(Index).Area;
+			bUp = bUp || Area == Valley.TreeHouse;
+			bDown = bDown || (bUp && Index == 0 && Area == Valley.SouthMeadow);
+		}
+	}
+	SIM_CHECK(bUp);
+	SIM_CHECK(bDown);
 }
 
 SIM_TEST(OpenValley_TakesTheToolsInsideItsPlaces)

@@ -34,6 +34,7 @@ private:
 		FVec2 Centre;
 		FVec2 HalfSize;
 		int Area = SimWorld::NoArea;
+		double Floor = 0.0;                                    // Metres above the ground. More than 0 for a tree house.
 		bool bOpen = false;                                    // The camera is near.
 		float Shown[GroupCount] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }; // 0 gone, 1 whole.
 	};

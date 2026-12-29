@@ -27,7 +27,7 @@ public:
 
 private:
 	void AddLamp();                                         // One more, not yet in its place.
-	void ShowLamp(int Index, FVec2 Place, double Strength); // Strength: 0 out, 1 the brightest.
+	void ShowLamp(int Index, FVec2 Place, double Floor, double Strength); // Floor: its height in metres. Strength: 0 out, 1 the brightest.
 
 	UPROPERTY()
 	TObjectPtr<ASimValleyActor> Valley;

@@ -222,6 +222,10 @@ void ASimValleyActor::DrawGround()
 	for (int AreaIndex = 0; AreaIndex < AreaCount; ++AreaIndex)
 	{
 		const FArea& Area = SimWorld->GetArea(AreaIndex);
+		if (Area.Setup.FloorHeight > 0.0)
+		{
+			continue; // Planks, which the tree house draws.
+		}
 		FVector CentreUnreal = ToUnreal(Area.Setup.Centre, Table[Ground].Height);
 		// Meadows run on into each other. A cottage floor stands a little apart.
 		const bool bCottage = SimOpenValley::IsCottage(*SimWorld, AreaIndex);
@@ -297,7 +301,7 @@ void ASimValleyActor::DrawThings()
 		double Size = Creature.Creature.GetGenes().Body.Size;
 		bool bLyingDown = Creature.Creature.IsSleeping() || Creature.Creature.IsDead();
 		const double Flatten = bLyingDown ? 0.5 : 1.0;
-		FVector BodyPlaceUnreal = ToUnreal(Spot.Position, Table[Body].Height * Size * Flatten);
+		FVector BodyPlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Body].Height * Size * Flatten);
 		FRotator BodyRotation(0.0f, ToYaw(Spot.Facing), 0.0f);
 
 		// Add body
@@ -307,7 +311,7 @@ void ASimValleyActor::DrawThings()
 		double NoseDistance = 0.3 * Size;
 		FVec2 NosePlace(Spot.Position.X + FMath::Cos(Spot.Facing) * NoseDistance,
 			Spot.Position.Y + FMath::Sin(Spot.Facing) * NoseDistance);
-		FVector NosePlaceUnreal = ToUnreal(NosePlace, Table[Nose].Height * Size);
+		FVector NosePlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, NosePlace, Table[Nose].Height * Size);
 		FRotator NoseRotation(-90.0f, ToYaw(Spot.Facing), 0.0f);
 
 		Looks[Nose]->AddInstance(FTransform(NoseRotation, NosePlaceUnreal, Table[Nose].Size * Size), true);
@@ -330,7 +334,7 @@ void ASimValleyActor::DrawThings()
 
 		const ELook Row = LookOf(SimWorld->GetObjectType(Object.Type).Kind);
 
-		FVector PlaceUnreal = ToUnreal(Spot.Position, Table[Row].Height);
+		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height);
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
 	}
 
@@ -347,14 +351,14 @@ void ASimValleyActor::DrawThings()
 			Lift = FMath::Max(0.0, Top + 0.05 - Tip);
 		}
 
-		Looks[HandLook]->AddInstance(FTransform(FRotator::ZeroRotator, ToUnreal(Hand.Position, Table[HandLook].Height + Lift), Table[HandLook].Size), true);
+		Looks[HandLook]->AddInstance(FTransform(FRotator::ZeroRotator, ToUnrealOnFloor(*SimWorld, Hand.Area, Hand.Position, Table[HandLook].Height + Lift), Table[HandLook].Size), true);
 
 		const bool bPointing = Hand.PointingAtObjectId != SimWorld::NoObject || Hand.PointingAtCreatureId != SimWorld::NoCreature;
 		if (bPointing)
 		{
 			// Tip down.
 			const FRotator TipDown(180.0, 0.0, 0.0);
-			Looks[PointLook]->AddInstance(FTransform(TipDown, ToUnreal(Hand.Position, Table[PointLook].Height + Lift), Table[PointLook].Size), true);
+			Looks[PointLook]->AddInstance(FTransform(TipDown, ToUnrealOnFloor(*SimWorld, Hand.Area, Hand.Position, Table[PointLook].Height + Lift), Table[PointLook].Size), true);
 		}
 	}
 }
@@ -370,6 +374,39 @@ void ASimValleyActor::EndPlay(const EEndPlayReason::Type Reason)
 FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 {
 	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
+}
+
+FVector ASimValleyActor::ToUnrealOnFloor(const FWorld& World, int Area, FVec2 Place, double HeightMetres)
+{
+	return ToUnreal(Place, World.GetFloorHeight(Area, Place) + HeightMetres);
+}
+
+bool ASimValleyActor::FindFloor(const FWorld& World, const FVector& Start, const FVector& Direction, double HeightMetres, FVec2& Out)
+{
+	const FVec2 From = ToSim(Start);
+	const FVec2 Going = ToSim(Direction);
+	bool bFound = false;
+	double Nearest = 0.0;
+	for (int Area = 0; Area < World.GetAreaCount(); ++Area)
+	{
+		const FAreaSetup& Setup = World.GetArea(Area).Setup;
+		// How far above the plane the line starts, and how fast it comes down to it.
+		const double Above = Start.Z / 100.0 - HeightMetres - Setup.FloorHeight - (From.X - Setup.Centre.X) * Setup.RiseEast - (From.Y - Setup.Centre.Y) * Setup.RiseNorth;
+		const double Sinking = Going.X * Setup.RiseEast + Going.Y * Setup.RiseNorth - Direction.Z / 100.0;
+		if (Above <= 0.0 || Sinking <= UE_DOUBLE_SMALL_NUMBER)
+		{
+			continue; // A floor is not seen from below.
+		}
+		const double Along = Above / Sinking;
+		const FVec2 Place{ From.X + Going.X * Along, From.Y + Going.Y * Along };
+		if (FMath::Abs(Place.X - Setup.Centre.X) <= Setup.HalfSize.X && FMath::Abs(Place.Y - Setup.Centre.Y) <= Setup.HalfSize.Y && (!bFound || Along < Nearest))
+		{
+			bFound = true;
+			Nearest = Along;
+			Out = Place;
+		}
+	}
+	return bFound;
 }
 
 FVec2 ASimValleyActor::ToSim(const FVector& Place)
