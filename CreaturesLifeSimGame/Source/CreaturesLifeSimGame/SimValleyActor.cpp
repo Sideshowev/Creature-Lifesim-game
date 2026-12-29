@@ -145,6 +145,7 @@ void ASimValleyActor::PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId)
 	SimWorld = MoveTemp(NewWorld);
 	Session = MakeUnique<FPlaySession>(*SimWorld);
 	WorldId = NewId;
+	++WorldsShown;
 	DrawGround();
 }
 

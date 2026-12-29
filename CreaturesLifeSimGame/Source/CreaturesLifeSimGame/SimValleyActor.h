@@ -34,6 +34,7 @@ public:
 	bool StartNewWorld(const FFirstEggs& Eggs);
 	bool SaveNow();
 	int GetWorldId() const { return WorldId; }
+	int GetWorldsShown() const { return WorldsShown; } // Goes up each time another world is put in play.
 	std::vector<FWorldCard> ReadWorlds() const { return Shelf->List(); }
 	bool DidLastSaveFail() const { return bSaveFailed; }
 
@@ -52,6 +53,7 @@ private:
 	TUniquePtr<FPlaySession> Session;
 
 	TUniquePtr<FWorldShelf> Shelf;
+	int WorldsShown = 0;
 	int WorldId = 0;             // 0 until the world is on the shelf.
 	bool bSaveFailed = false;
 	bool bShotRun = false;       // Started with -SimShot: the same world each time, never saved.

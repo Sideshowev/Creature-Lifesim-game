@@ -2,6 +2,7 @@
 #include "SimValleyActor.h"
 #include "Engine/World.h"
 #include "SimCaretakerPawn.h"
+#include "SimCottageActor.h"
 #include "SimHud.h"
 #include "SimLampActor.h"
 #include "SimPlayerController.h"
@@ -29,7 +30,7 @@ void ASimGameMode::BeginPlay()
 	const FVector PlayerSpawnLocation(-900.0f, 1100.0f, 900.0f); // South-west of the Cradle, with the meadows beyond it.
 	const FVector FirstLook(500.0f, 0.0f, 0.0f);
 
-	// The valley, the sky that shows its hour, and the lamps
+	// The valley, the sky that shows its hour, the lamps, and the cottages
 	ASimValleyActor* Valley = World->SpawnActor<ASimValleyActor>(OriginLocation, OriginRotation);
 	ASimSkyActor* Sky = World->SpawnActor<ASimSkyActor>(OriginLocation, OriginRotation);
 	if (Sky)
@@ -40,6 +41,11 @@ void ASimGameMode::BeginPlay()
 	if (Lamps)
 	{
 		Lamps->SetValley(Valley);
+	}
+	ASimCottageActor* Cottages = World->SpawnActor<ASimCottageActor>(OriginLocation, OriginRotation);
+	if (Cottages)
+	{
+		Cottages->SetValley(Valley);
 	}
 
 	// Position player
