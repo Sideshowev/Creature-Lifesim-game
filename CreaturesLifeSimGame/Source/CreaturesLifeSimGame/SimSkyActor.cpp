@@ -15,6 +15,11 @@ namespace
 	// How far the camera's eye adapts, in EV100. Without a limit night would look as bright as day.
 	constexpr float DarkestExposure = 0.0f;
 	constexpr float BrightestExposure = 3.0f;
+
+	// How bright the camera aims to make the picture, in steps of light. The engine's own 1 suits the
+	// night, but in full day it washes pale things out to white.
+	constexpr float NightAim = 1.0f;
+	constexpr float DayAim = 0.3f;
 }
 
 ASimSkyActor::ASimSkyActor()
@@ -56,6 +61,8 @@ ASimSkyActor::ASimSkyActor()
 	Exposure->Settings.AutoExposureMinBrightness = DarkestExposure;
 	Exposure->Settings.bOverride_AutoExposureMaxBrightness = true;
 	Exposure->Settings.AutoExposureMaxBrightness = BrightestExposure;
+	Exposure->Settings.bOverride_AutoExposureBias = true;
+	Exposure->Settings.AutoExposureBias = NightAim;
 }
 
 void ASimSkyActor::Tick(float DeltaSeconds)
@@ -87,4 +94,6 @@ void ASimSkyActor::ShowHour(double DayPart, double Daylight)
 	const FVector ToMoon(-FMath::Cos(Angle), -0.5, 0.6 - 0.5 * FMath::Sin(Angle));
 	Moon->SetWorldRotation((-ToMoon).Rotation());
 	Moon->SetIntensity(MoonStrength * static_cast<float>(1.0 - Daylight));
+
+	Exposure->Settings.AutoExposureBias = FMath::Lerp(NightAim, DayAim, static_cast<float>(Daylight));
 }
