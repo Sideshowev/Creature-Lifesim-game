@@ -128,7 +128,7 @@ TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld(const FFirstEggs& Eggs) const
 {
 	TUniquePtr<FWorld> NewWorld = MakeUnique<FWorld>(bShotRun ? 1u : FMath::Rand32());
 	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(*NewWorld);
-	SimWorldKit::PlantMore(*NewWorld, Valley, 9);
+	SimWorldKit::PlantMore(*NewWorld, Valley, 5); // Fourteen plants in all: enough for about sixteen wembits.
 
 	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Eggs.GetStarters(), FFirstEggs::EggCount);
 
