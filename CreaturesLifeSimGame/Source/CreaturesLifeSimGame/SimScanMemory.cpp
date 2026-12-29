@@ -1,4 +1,5 @@
 #include "SimScanMemory.h"
+#include "SimViews.h"
 
 void FScanMemory::Clear()
 {
@@ -18,9 +19,9 @@ const TArray<FChemSample>& FScanMemory::GetSamples(int CreatureId) const
 	return NoSamples;
 }
 
-void FScanMemory::TakeSamples(const FWorld& World)
+void FScanMemory::TakeSamples(const FWorld& World, bool bEverything)
 {
-	if (!World.HasTool(ETool::ChemScanner) || World.GetSeconds() < NextSampleAt)
+	if (!SimViews::CanUse(World, ETool::ChemScanner, bEverything) || World.GetSeconds() < NextSampleAt)
 	{
 		return;
 	}
@@ -45,7 +46,7 @@ void FScanMemory::TakeSamples(const FWorld& World)
 		FChemSample Sample;
 		for (int Chemical = 0; Chemical < SimTypes::ChemicalCount; ++Chemical)
 		{
-			Sample.Level[Chemical] = static_cast<float>(SimInspect::ReadCaretakerChemical(World, Body.Id, static_cast<EChemical>(Chemical)));
+			Sample.Level[Chemical] = static_cast<float>(SimViews::ReadChemical(World, Body.Id, bEverything, static_cast<EChemical>(Chemical)));
 		}
 
 		TArray<FChemSample>& Kept = Samples.FindOrAdd(Body.Id);
@@ -57,7 +58,7 @@ void FScanMemory::TakeSamples(const FWorld& World)
 	}
 }
 
-void FScanMemory::WatchDecisions(const FWorld& World, int ChosenId)
+void FScanMemory::WatchDecisions(const FWorld& World, int ChosenId, bool bEverything)
 {
 	if (ChosenId != WatchedId)
 	{
@@ -67,7 +68,7 @@ void FScanMemory::WatchDecisions(const FWorld& World, int ChosenId)
 
 	const FWorldCreature* Body = World.FindCreature(ChosenId);
 	FDecisionLine Now;
-	if (Body == nullptr || Body->Creature.IsDead() || !SimInspect::ReadCaretakerDecision(World, ChosenId, Now))
+	if (Body == nullptr || Body->Creature.IsDead() || !SimViews::ReadDecision(World, ChosenId, bEverything, Now))
 	{
 		return;
 	}
@@ -86,8 +87,8 @@ void FScanMemory::WatchDecisions(const FWorld& World, int ChosenId)
 	}
 }
 
-void FScanMemory::Update(const FWorld& World, int ChosenId)
+void FScanMemory::Update(const FWorld& World, int ChosenId, bool bEverything)
 {
-	TakeSamples(World);
-	WatchDecisions(World, ChosenId);
+	TakeSamples(World, bEverything);
+	WatchDecisions(World, ChosenId, bEverything);
 }

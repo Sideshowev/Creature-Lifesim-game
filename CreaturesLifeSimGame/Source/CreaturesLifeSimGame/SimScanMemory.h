@@ -10,7 +10,7 @@ struct FChemSample
 };
 
 // What the chem scanner and the brain scanner have read so far. It is not
-// saved, and it stays empty until the caretaker has the tool.
+// saved, and it stays empty until the caretaker has the tool or developer mode is on.
 class FScanMemory
 {
 public:
@@ -19,14 +19,14 @@ public:
 	static constexpr int MostDecisions = 8;
 
 	void Clear();
-	void Update(const FWorld& World, int ChosenId);
+	void Update(const FWorld& World, int ChosenId, bool bEverything);
 
 	const TArray<FChemSample>& GetSamples(int CreatureId) const;    // Oldest first.
 	const TArray<FDecisionLine>& GetDecisions() const { return Decisions; }   // Of the chosen wembit, oldest first.
 
 private:
-	void TakeSamples(const FWorld& World);
-	void WatchDecisions(const FWorld& World, int ChosenId);
+	void TakeSamples(const FWorld& World, bool bEverything);
+	void WatchDecisions(const FWorld& World, int ChosenId, bool bEverything);
 
 	TMap<int, TArray<FChemSample>> Samples;   // By creature id.
 	TArray<FChemSample> NoSamples;

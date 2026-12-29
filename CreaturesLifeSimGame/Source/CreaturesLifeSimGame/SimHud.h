@@ -20,6 +20,8 @@ public:
 	virtual void DrawHUD() override;
 
 private:
+	bool bEverything = false;           // Developer mode is on: the views need no tool.
+
 	void DrawLine(const FString& Text, float X, float Y);
 	void DrawCentred(const FString& Text, float CentreX, float Y);
 

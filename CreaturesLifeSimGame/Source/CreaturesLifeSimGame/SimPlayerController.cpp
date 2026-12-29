@@ -5,6 +5,7 @@
 #include "SimGenePage.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
+#include "SimViews.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
 
@@ -480,10 +481,10 @@ bool ASimPlayerController::CanShow(ESimPage Asked)
 
 	switch (Asked)
 	{
-	case ESimPage::Words: return Valley->GetSimWorld()->HasTool(ETool::WordLog);
-	case ESimPage::Chemicals: return Valley->GetSimWorld()->HasTool(ETool::ChemScanner);
-	case ESimPage::Brain: return Valley->GetSimWorld()->HasTool(ETool::BrainScanner);
-	case ESimPage::Family: return Valley->GetSimWorld()->HasTool(ETool::FamilyLog);
+	case ESimPage::Words: return SimViews::CanUse(*Valley->GetSimWorld(), ETool::WordLog, bDeveloperMode);
+	case ESimPage::Chemicals: return SimViews::CanUse(*Valley->GetSimWorld(), ETool::ChemScanner, bDeveloperMode);
+	case ESimPage::Brain: return SimViews::CanUse(*Valley->GetSimWorld(), ETool::BrainScanner, bDeveloperMode);
+	case ESimPage::Family: return SimViews::CanUse(*Valley->GetSimWorld(), ETool::FamilyLog, bDeveloperMode);
 	case ESimPage::Areas: return bDeveloperMode;
 	case ESimPage::Events: return bDeveloperMode;
 	case ESimPage::Graphs: return bDeveloperMode;
@@ -520,6 +521,10 @@ bool ASimPlayerController::UsePageKey(const FKey& Key)
 		}
 		else if (MarkedLine == SimSettingsPage::DeveloperLine)
 		{
+			if (bDeveloperMode && Key == EKeys::Left)
+			{
+				Scans.Clear(); // What was read without a tool goes with the mode.
+			}
 			bDeveloperMode = Key == EKeys::Right;
 		}
 	}
@@ -556,7 +561,7 @@ void ASimPlayerController::KeepMarkInside()
 	else if (Page == ESimPage::Words)
 	{
 		FWordLine Lines[MostWordsCounted];
-		Count = SimInspect::ReadCaretakerWords(*Valley->GetSimWorld(), ChosenId, Lines, MostWordsCounted);
+		Count = SimViews::ReadWords(*Valley->GetSimWorld(), ChosenId, bDeveloperMode, Lines, MostWordsCounted);
 	}
 	else if (Page == ESimPage::Family)
 	{
@@ -831,5 +836,5 @@ void ASimPlayerController::PlayerTick(float DeltaTime)
 		UE_LOG(LogSimHand, Display, TEXT("%s"), DeedName(Deed));
 	}
 	NoteFoundTool(*Valley->GetSimWorld(), Deed == EHandDeed::FoundTool);
-	Scans.Update(*Valley->GetSimWorld(), ChosenId);
+	Scans.Update(*Valley->GetSimWorld(), ChosenId, bDeveloperMode);
 }

@@ -5,6 +5,7 @@
 #include "SimPlayerController.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
+#include "SimViews.h"
 #include "SimWorldGraphs.h"
 #include "SimInspect.h"
 #include "Engine/Canvas.h"
@@ -189,6 +190,7 @@ void ASimHud::DrawHUD()
 		return;
 	}
 
+	bEverything = PlayerController->IsDeveloperMode();
 	DrawSpeech(*PlayerController, *World, *Session);
 	DrawCard(*World, PlayerController->GetChosenId());
 	DrawNotices(*World, *Session);
@@ -333,7 +335,7 @@ void ASimHud::DrawCard(const FWorld& World, int ChosenId)
 	}
 
 	FCaretakerCard Card;
-	if (!SimInspect::ReadCaretakerCard(World, ChosenId, Card))
+	if (!SimViews::ReadCard(World, ChosenId, bEverything, Card))
 	{
 		return;
 	}
@@ -621,7 +623,7 @@ void ASimHud::DrawScan(const ASimPlayerController& PlayerController, const FWorl
 void ASimHud::DrawWords(const FWorld& World, int ChosenId, int MarkedLine)
 {
 	FWordLine Words[MostWordsShown];
-	const int Count = SimInspect::ReadCaretakerWords(World, ChosenId, Words, MostWordsShown);
+	const int Count = SimViews::ReadWords(World, ChosenId, bEverything, Words, MostWordsShown);
 
 	TArray<FString> Lines;
 	for (int Index = 0; Index < Count; ++Index)
@@ -666,7 +668,7 @@ void ASimHud::DrawChemicals(const FWorld& World, int ChosenId, const TArray<FChe
 			return FVector2D(Left + Width * (1.0f - static_cast<float>(StepsBack) / Steps),
 				Top + GraphHeight * (1.0 - FMath::Clamp(Level, 0.0, 1.0)));
 		};
-		FVector2D Newer = PlaceOf(0, SimInspect::ReadCaretakerChemical(World, ChosenId, Chemical));
+		FVector2D Newer = PlaceOf(0, SimViews::ReadChemical(World, ChosenId, bEverything, Chemical));
 		for (int Back = 1; Back <= Samples.Num(); ++Back)
 		{
 			const FVector2D Older = PlaceOf(Back, Samples[Samples.Num() - Back].Level[Index]);
