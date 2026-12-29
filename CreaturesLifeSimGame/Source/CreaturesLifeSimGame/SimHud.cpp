@@ -1,4 +1,5 @@
 #include "SimHud.h"
+#include "SimDeveloperPages.h"
 #include "SimFamilyPage.h"
 #include "SimPlayerController.h"
 #include "SimSettingsPage.h"
@@ -209,7 +210,15 @@ void ASimHud::DrawHUD()
 	}
 	else if (PlayerController->GetPage() == ESimPage::Settings)
 	{
-		DrawPage(TEXT("World settings"), SimSettingsPage::ReadLines(*World), PlayerController->GetMarkedLine(), TEXT("Left, Right: change   Up, Down: move   O: close"));
+		DrawPage(TEXT("World settings"), SimSettingsPage::ReadLines(*World, PlayerController->IsDeveloperMode()), PlayerController->GetMarkedLine(), TEXT("Left, Right: change   Up, Down: move   O: close"));
+	}
+	else if (PlayerController->GetPage() == ESimPage::Areas)
+	{
+		DrawPage(TEXT("Areas"), SimDeveloperPages::ReadAreas(*World), PlayerController->GetMarkedLine(), TEXT("Up, Down: move   V: close"));
+	}
+	else if (PlayerController->GetPage() == ESimPage::Events)
+	{
+		DrawPage(TEXT("Event log, the newest first"), SimDeveloperPages::ReadEvents(*World), PlayerController->GetMarkedLine(), TEXT("Up, Down: move   H: close"));
 	}
 	else if (PlayerController->GetPage() != ESimPage::None)
 	{

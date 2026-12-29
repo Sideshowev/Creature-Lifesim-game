@@ -1,21 +1,21 @@
 #include "SimSettingsPage.h"
 #include "SimWorld.h"
 
-TArray<FString> SimSettingsPage::ReadLines(const FWorld& World)
+TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperMode)
 {
 	const int Limit = World.GetRules().MaxCreatures;
 	TArray<FString> Lines;
 
 	if (Limit <= 0)
 	{
-		Lines.Add(TEXT("Most wembits at once: no limit"));
+		Lines.Add(TEXT("Most wembits at once: no limit   At a limit, eggs wait to hatch until there is room."));
 	}
 	else
 	{
-		Lines.Add(FString::Printf(TEXT("Most wembits at once: %d"), Limit));
+		Lines.Add(FString::Printf(TEXT("Most wembits at once: %d   At the limit, eggs wait to hatch until there is room."), Limit));
 	}
 
-	Lines.Add(TEXT("At the limit, eggs wait to hatch until there is room."));
+	Lines.Add(bDeveloperMode ? TEXT("Developer mode: on   V: areas   H: event log") : TEXT("Developer mode: off"));
 	Lines.Add(FString());
 	Lines.Add(TEXT("W, A, S, D: fly   E, Q: up and down"));
 	Lines.Add(TEXT("Right mouse button, held: look round"));

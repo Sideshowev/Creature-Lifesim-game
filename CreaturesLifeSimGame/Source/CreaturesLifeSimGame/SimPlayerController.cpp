@@ -1,5 +1,6 @@
 #include "SimPlayerController.h"
 #include "SimCaretakerPawn.h"
+#include "SimDeveloperPages.h"
 #include "SimFamilyPage.h"
 #include "SimSettingsPage.h"
 #include "SimValleyActor.h"
@@ -73,6 +74,14 @@ namespace
 		if (Key == EKeys::O)
 		{
 			return ESimPage::Settings;
+		}
+		if (Key == EKeys::V)
+		{
+			return ESimPage::Areas;
+		}
+		if (Key == EKeys::H)
+		{
+			return ESimPage::Events;
 		}
 		return ESimPage::None;
 	}
@@ -466,6 +475,8 @@ bool ASimPlayerController::CanShow(ESimPage Asked)
 	case ESimPage::Chemicals: return Valley->GetSimWorld()->HasTool(ETool::ChemScanner);
 	case ESimPage::Brain: return Valley->GetSimWorld()->HasTool(ETool::BrainScanner);
 	case ESimPage::Family: return Valley->GetSimWorld()->HasTool(ETool::FamilyLog);
+	case ESimPage::Areas: return bDeveloperMode;
+	case ESimPage::Events: return bDeveloperMode;
 	default: break;
 	}
 	return true;
@@ -495,6 +506,10 @@ bool ASimPlayerController::UsePageKey(const FKey& Key)
 		if (MarkedLine == SimSettingsPage::LimitLine && Valley && Valley->GetSimWorld())
 		{
 			SimSettingsPage::ChangeLimit(*Valley->GetSimWorld(), Key == EKeys::Right);
+		}
+		else if (MarkedLine == SimSettingsPage::DeveloperLine)
+		{
+			bDeveloperMode = Key == EKeys::Right;
 		}
 	}
 	else
@@ -538,7 +553,15 @@ void ASimPlayerController::KeepMarkInside()
 	}
 	else if (Page == ESimPage::Settings)
 	{
-		Count = SimSettingsPage::ReadLines(*Valley->GetSimWorld()).Num();
+		Count = SimSettingsPage::ReadLines(*Valley->GetSimWorld(), bDeveloperMode).Num();
+	}
+	else if (Page == ESimPage::Areas)
+	{
+		Count = SimDeveloperPages::ReadAreas(*Valley->GetSimWorld()).Num();
+	}
+	else if (Page == ESimPage::Events)
+	{
+		Count = SimDeveloperPages::ReadEvents(*Valley->GetSimWorld()).Num();
 	}
 	MarkedLine = FMath::Clamp(MarkedLine, 0, FMath::Max(Count - 1, 0));
 }

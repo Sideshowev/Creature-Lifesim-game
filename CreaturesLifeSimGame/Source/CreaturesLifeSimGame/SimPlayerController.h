@@ -21,7 +21,9 @@ enum class ESimPage : uint8
 	Chemicals,
 	Brain,
 	Family,
-	Settings
+	Settings,
+	Areas,       // These two only in developer mode.
+	Events
 };
 
 // Tells the session where the mouse is, what its button does and what is typed,
@@ -48,6 +50,7 @@ public:
 	const FFirstEggs& GetFirstEggs() const { return FirstEggs; }
 	ESimPage GetPage() const { return Page; }
 	int GetMarkedLine() const { return MarkedLine; }
+	bool IsDeveloperMode() const { return bDeveloperMode; }
 	const FScanMemory& GetScans() const { return Scans; }
 	ETool GetToolJustFound() const;     // None, unless it was in the last few seconds.
 
@@ -99,6 +102,7 @@ private:
 
 	ESimPage Page = ESimPage::None;
 	int MarkedLine = 0;
+	bool bDeveloperMode = false;        // Off each time the game starts.
 
 	uint32 KitBefore = 0;               // The tools in the kit one frame ago: one bit for each ETool.
 	ETool FoundTool = ETool::None;
