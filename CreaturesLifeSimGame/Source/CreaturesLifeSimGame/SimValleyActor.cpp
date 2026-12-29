@@ -1,4 +1,5 @@
 #include "SimValleyActor.h"
+#include "SimOpenValley.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -14,7 +15,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimValley, Log, All);
 
 namespace
 {
-	enum ELook { Ground, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, GadgetLook, CaseLook, HandLook, PointLook, LookCount };
+	enum ELook { Ground, WildGround, CottageFloor, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, GadgetLook, CaseLook, HandLook, PointLook, LookCount };
 	enum EShape { Cube, Sphere, Cone, Cylinder, ShapeCount };
 
 	struct FLook
@@ -45,6 +46,8 @@ namespace
 	const FLook Table[LookCount] =
 	{
 		{ Cube,     FLinearColor(0.16f, 0.24f, 0.10f), FVector(1.0, 1.0, 0.1), -0.05 },
+		{ Cube,     FLinearColor(0.09f, 0.15f, 0.06f), FVector(4000.0, 4000.0, 0.1), -0.10 },
+		{ Cube,     FLinearColor(0.30f, 0.19f, 0.10f), FVector(1.0, 1.0, 0.1), -0.05 },
 		{ Sphere,   FLinearColor(0.80f, 0.70f, 0.50f), FVector(0.55, 0.45, 0.70), 0.35 },
 		{ Cone,     FLinearColor(0.45f, 0.25f, 0.12f), FVector(0.15, 0.15, 0.25), 0.45 },
 		{ Sphere,   FLinearColor(0.90f, 0.88f, 0.80f), FVector(0.30, 0.30, 0.40), 0.20 },
@@ -127,8 +130,7 @@ void ASimValleyActor::BeginPlay()
 TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld(const FFirstEggs& Eggs) const
 {
 	TUniquePtr<FWorld> NewWorld = MakeUnique<FWorld>(bShotRun ? 1u : FMath::Rand32());
-	const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(*NewWorld);
-	SimWorldKit::PlantMore(*NewWorld, Valley, 5); // Fourteen plants in all: enough for about sixteen wembits.
+	const SimWorldKit::FTestValley Valley = SimOpenValley::Build(*NewWorld).Places;
 
 	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Eggs.GetStarters(), FFirstEggs::EggCount);
 
@@ -207,17 +209,27 @@ bool ASimValleyActor::SaveNow()
 
 void ASimValleyActor::DrawGround()
 {
-	Looks[Ground]->ClearInstances();
+	for (int Row = Ground; Row < Body; ++Row)
+	{
+		Looks[Row]->ClearInstances();
+	}
+
+	// Beyond the places, and a little lower. Nobody walks there.
+	Looks[WildGround]->AddInstance(FTransform(FRotator::ZeroRotator, ToUnreal(FVec2(), Table[WildGround].Height), Table[WildGround].Size), true);
+
 	const int AreaCount = SimWorld->GetAreaCount();
 	for (int AreaIndex = 0; AreaIndex < AreaCount; ++AreaIndex)
 	{
 		const FArea& Area = SimWorld->GetArea(AreaIndex);
 		FVector CentreUnreal = ToUnreal(Area.Setup.Centre, Table[Ground].Height);
-		FVector Scale(2.0 * Area.Setup.HalfSize.X - 0.2,
-					  2.0 * Area.Setup.HalfSize.Y - 0.2,
+		// Meadows run on into each other. A cottage floor stands a little apart.
+		const bool bCottage = SimOpenValley::IsCottage(*SimWorld, AreaIndex);
+		const double Gap = bCottage ? 0.2 : 0.0;
+		FVector Scale(2.0 * Area.Setup.HalfSize.X - Gap,
+					  2.0 * Area.Setup.HalfSize.Y - Gap,
 					  Table[Ground].Size.Z);
 
-		Looks[Ground]->AddInstance(FTransform(FRotator::ZeroRotator, CentreUnreal, Scale), true);
+		Looks[bCottage ? CottageFloor : Ground]->AddInstance(FTransform(FRotator::ZeroRotator, CentreUnreal, Scale), true);
 	}
 }
 

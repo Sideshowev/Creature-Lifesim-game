@@ -89,7 +89,7 @@
 	X(WanderBoredomRelief, Reactions, Reactions.WanderBoredomRelief, 0.06, 0.15) \
 	X(CompanyBoredomReliefPerSecond, Reactions, Reactions.CompanyBoredomReliefPerSecond, 0.7 / 1200.0, 1.4 / 1200.0) \
 	/* Senses */ \
-	X(SightRange, Senses, Senses.SightRange, 9.0, 16.0) \
+	X(SightRange, Senses, Senses.SightRange, 9.0, 24.0) \
 	X(SightHalfAngleDegrees, Senses, Senses.SightHalfAngleDegrees, 55.0, 85.0) \
 	X(HearingRange, Senses, Senses.HearingRange, 11.0, 20.0) \
 	X(SmellThreshold, Senses, Senses.SmellThreshold, 0.03, 0.08) \

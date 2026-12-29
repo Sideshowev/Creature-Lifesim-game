@@ -7,7 +7,7 @@ namespace
 	constexpr double FlySpeed = 800.0;
 	constexpr double LowestHeight = 100.0;
 	constexpr double HighestHeight = 4000.0;
-	constexpr double FurthestOut = 6000.0;
+	constexpr double FurthestOut = 9000.0;
 	constexpr double LowestPitch = -85.0;
 	constexpr double HighestPitch = 20.0;
 }

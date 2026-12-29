@@ -124,7 +124,7 @@ struct FBreedingGenes
 // How far and how well each sense works. Distances are in metres.
 struct FSenseGenes
 {
-	double SightRange = 12.0;
+	double SightRange = 18.0;
 	double SightHalfAngleDegrees = 70.0;   // Sees this far to each side of where it faces.
 	double HearingRange = 15.0;
 	double SmellThreshold = 0.05;          // The faintest smell it notices, 0 to 1.

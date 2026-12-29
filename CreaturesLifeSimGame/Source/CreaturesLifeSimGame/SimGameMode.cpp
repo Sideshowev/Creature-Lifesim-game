@@ -26,7 +26,8 @@ void ASimGameMode::BeginPlay()
 
 	const FVector OriginLocation = FVector::ZeroVector;
 	const FRotator OriginRotation = FRotator::ZeroRotator;
-	const FVector PlayerSpawnLocation(0.0f, 1200.0f, 900.0f); // South of the Cradle.
+	const FVector PlayerSpawnLocation(-900.0f, 1100.0f, 900.0f); // South-west of the Cradle, with the meadows beyond it.
+	const FVector FirstLook(500.0f, 0.0f, 0.0f);
 
 	// The valley, the sky that shows its hour, and the lamps
 	ASimValleyActor* Valley = World->SpawnActor<ASimValleyActor>(OriginLocation, OriginRotation);
@@ -46,7 +47,7 @@ void ASimGameMode::BeginPlay()
 	if (PlayerController && PlayerController->GetPawn())
 	{
 		APawn* Pawn = PlayerController->GetPawn();
-		FRotator LookAtOriginRotation = (OriginLocation - PlayerSpawnLocation).Rotation();
-		Pawn->SetActorLocationAndRotation(PlayerSpawnLocation, LookAtOriginRotation);
+		const FRotator FirstLookRotation = (FirstLook - PlayerSpawnLocation).Rotation();
+		Pawn->SetActorLocationAndRotation(PlayerSpawnLocation, FirstLookRotation);
 	}
 }

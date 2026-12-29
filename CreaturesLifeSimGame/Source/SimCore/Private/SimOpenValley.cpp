@@ -1,0 +1,122 @@
+#include "SimOpenValley.h"
+
+namespace
+{
+	int AddMeadow(FWorld& World, FVec2 Centre, FVec2 HalfSize, double Openness, double Warmth)
+	{
+		FAreaSetup Meadow;
+		Meadow.Centre = Centre;
+		Meadow.HalfSize = HalfSize;
+		Meadow.Openness = Openness;
+		Meadow.Warmth = Warmth;
+		return World.AddArea(Meadow);
+	}
+
+	int AddCottage(FWorld& World, FVec2 Centre)
+	{
+		// Dim by day, and lit by its own lamps at night.
+		FAreaSetup Cottage;
+		Cottage.Centre = Centre;
+		Cottage.HalfSize = FVec2{4.5, 4.0};
+		Cottage.Openness = 0.3;
+		Cottage.Warmth = 0.8;
+		Cottage.Lamp = 0.4;
+		return World.AddArea(Cottage);
+	}
+}
+
+SimOpenValley::FOpenValley SimOpenValley::Build(FWorld& World)
+{
+	FOpenValley V;
+	V.Places.Types = SimWorldKit::AddStandardTypes(World);
+	const SimWorldKit::FStandardTypes& T = V.Places.Types;
+	const double X = 10.0;
+	const double Y = 8.0;
+	const FVec2 Half{X, Y};
+
+	// The middles of the three columns of meadows, west to east.
+	const double X1 = 4.5 + X;
+	const double X2 = X1 + 2 * X;
+	const double X3 = X2 + 2 * X;
+
+	V.Places.Cradle = AddCottage(World, FVec2{0.0, 0.0});
+	V.Green = AddMeadow(World, FVec2{X1, 0.0}, Half, 1.0, 0.8);
+	V.Places.Works = AddCottage(World, FVec2{X1, Y + 4.0});
+	V.SouthMeadow = AddMeadow(World, FVec2{X1, -2 * Y}, Half, 1.0, 0.8);
+	V.RestCottage = AddCottage(World, FVec2{0.0, -2 * Y});
+	V.Places.Terraces = AddMeadow(World, FVec2{X2, 0.0}, Half, 1.0, 0.8);
+	V.EastMeadow = AddMeadow(World, FVec2{X2, -2 * Y}, Half, 1.0, 0.8);
+	V.NorthMeadow = AddMeadow(World, FVec2{X2, 2 * Y}, Half, 1.0, 0.8);
+	V.Places.Tangle = AddMeadow(World, FVec2{X3, 0.0}, Half, 0.9, 0.6);
+	V.FarMeadow = AddMeadow(World, FVec2{X3, -2 * Y}, Half, 1.0, 0.7);
+
+	// A doorway into each cottage, and open ground everywhere else.
+	World.LinkAreas(V.Places.Cradle, V.Green, FVec2{4.5, 0.0}, 1.0, true);
+	World.LinkAreas(V.Places.Works, V.Green, FVec2{X1, Y}, 1.0, true);
+	World.LinkAreas(V.RestCottage, V.SouthMeadow, FVec2{4.5, -2 * Y}, 1.0, true);
+	World.LinkAreas(V.Green, V.Places.Terraces, FVec2{X1 + X, 0.0}, Y, false);
+	World.LinkAreas(V.Places.Terraces, V.Places.Tangle, FVec2{X2 + X, 0.0}, Y, false);
+	World.LinkAreas(V.SouthMeadow, V.EastMeadow, FVec2{X1 + X, -2 * Y}, Y, false);
+	World.LinkAreas(V.EastMeadow, V.FarMeadow, FVec2{X2 + X, -2 * Y}, Y, false);
+	World.LinkAreas(V.Green, V.SouthMeadow, FVec2{X1, -Y}, X, false);
+	World.LinkAreas(V.Places.Terraces, V.EastMeadow, FVec2{X2, -Y}, X, false);
+	World.LinkAreas(V.Places.Terraces, V.NorthMeadow, FVec2{X2, Y}, X, false);
+	World.LinkAreas(V.Places.Tangle, V.FarMeadow, FVec2{X3, -Y}, X, false);
+
+	// Where things stand, from the middle of their area.
+	const auto Put = [&World](int Type, int Area, double OffX, double OffY)
+	{
+		const FVec2 C = World.GetArea(Area).Setup.Centre;
+		World.AddObject(Type, Area, FVec2{C.X + OffX, C.Y + OffY});
+	};
+	const int P = T.FruitPlant;
+	Put(P, V.Green, -5.5, 5.0);
+	Put(P, V.Green, 4.5, -4.5);
+	Put(P, V.SouthMeadow, -4.5, -4.0);
+	Put(P, V.SouthMeadow, 6.0, 3.0);
+	Put(P, V.Places.Terraces, -6.5, 4.5);
+	Put(P, V.Places.Terraces, -1.5, -4.0);
+	Put(P, V.Places.Terraces, 3.0, 5.0);
+	Put(P, V.Places.Terraces, 7.0, -2.5);
+	Put(P, V.EastMeadow, -5.0, -3.5);
+	Put(P, V.EastMeadow, 4.5, 3.0);
+	Put(P, V.NorthMeadow, -3.5, 3.0);
+	Put(P, V.NorthMeadow, 5.0, -3.0);
+	Put(P, V.Places.Tangle, -3.5, -4.5);
+	Put(P, V.FarMeadow, 3.0, -2.0);
+	Put(T.Fruit, V.Places.Cradle, 2.5, 2.5);
+	Put(T.Fruit, V.Places.Cradle, 3.0, -2.0);
+	Put(T.Bed, V.Places.Cradle, -3.0, -2.5);
+	Put(T.Bed, V.Places.Works, -3.0, 2.0);
+	Put(T.Bed, V.RestCottage, -3.0, -2.0);
+	Put(T.Bed, V.RestCottage, -3.0, 2.0);
+	Put(T.Bed, V.EastMeadow, 0.0, 0.0);
+	Put(T.Toy, V.Places.Cradle, 1.0, -3.0);
+	Put(T.Toy, V.Green, -0.5, -2.0);
+	Put(T.Toy, V.RestCottage, 1.0, -1.5);
+	Put(T.Toy, V.NorthMeadow, 0.5, 0.0);
+	Put(T.Toy, V.FarMeadow, -3.5, 2.0);
+	Put(T.FoodMachine, V.Places.Works, 0.0, 3.0);
+
+	// Well away from the ways in.
+	Put(T.Hazard, V.Places.Tangle, 5.5, 4.0);
+
+	return V;
+}
+
+bool SimOpenValley::IsCottage(const FWorld& World, int Area)
+{
+	if (Area < 0 || Area >= World.GetAreaCount() || World.GetArea(Area).Setup.Openness > 0.5)
+	{
+		return false;
+	}
+	for (int Link = 0; Link < World.GetLinkCount(); ++Link)
+	{
+		const FAreaLink& Join = World.GetLink(Link);
+		if (Join.bDoorway && (Join.AreaA == Area || Join.AreaB == Area))
+		{
+			return true;
+		}
+	}
+	return false;
+}
