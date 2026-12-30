@@ -748,6 +748,44 @@ SIM_TEST(Breeding_AHungryOldOneKnowsWhereFoodLies)
 	SIM_CHECK(!World.FindKnownFood(*World.FindCreature(Old), Food));
 }
 
+SIM_TEST(Breeding_AChildVisitsAnOldOne)
+{
+	// Seconds that a child stands close to an old one: 0 between visits, 1 when it is time for one. A grown one gets no visits.
+	int Together[2] = {};
+	int Seconds[2] = {};
+	for (int Seed = 0; Seed < 12; ++Seed)
+	{
+		for (int Case = 0; Case < 2; ++Case)
+		{
+			FWorld World(270 + static_cast<std::uint64_t>(Seed));
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{7.0, 7.0};
+			const int Meadow = World.AddArea(Setup);
+			const int Young = World.AddCreature(Child(0, ESex::Female, 1), Meadow, FVec2{-6.0, 0.0});
+			const int Other = World.AddCreature(Adult(1, ESex::Female, 2), Meadow, FVec2{6.0, 0.0});
+			World.FindCreature(Other)->Creature.GetChemistry().Set(EChemical::Age, Case == 0 ? 0.85 : 0.4);
+			for (int Second = 0; Second < 1200; ++Second)
+			{
+				for (const int Id : { Young, Other })
+				{
+					FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+					Body.Set(EChemical::Energy, 1.0);
+					Body.Set(EChemical::Tiredness, 0.0);
+				}
+				Run(World, 1.0);
+				const FWorldCreature& One = *World.FindCreature(Young);
+				const FWorldCreature& Two = *World.FindCreature(Other);
+				const FWorldCreature* Company = World.FindCompany(One);
+				SIM_CHECK(Company == nullptr || (Case == 0 && Company->Id == Other));
+				const int Visit = Company != nullptr ? 1 : 0;
+				Seconds[Visit] += Case == 0 ? 1 : 0;
+				Together[Visit] += Case == 0 && !One.bWalkedLastStep && !Two.bWalkedLastStep && std::hypot(One.Position.X - Two.Position.X, One.Position.Y - Two.Position.Y) < 1.6 ? 1 : 0;
+			}
+		}
+	}
+	SIM_CHECK(10 * Together[1] * Seconds[0] > 14 * Together[0] * Seconds[1]);   // 15 in 100 against 9, the way there included.
+}
+
 SIM_TEST(Breeding_AFrightenedBabyIsHeldByItsMotherAndCalmsDown)
 {
 	// 0: its mother is there. 1: only a stranger is. 2: its mother is afraid herself.

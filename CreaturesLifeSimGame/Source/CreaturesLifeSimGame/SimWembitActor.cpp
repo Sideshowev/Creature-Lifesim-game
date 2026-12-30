@@ -642,6 +642,12 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 		const FWorldCreature* Parent = World.FindCreature(Dear.CreatureId);
 		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Dear.Area, Dear.Position, Parent && !Parent->Creature.IsSleeping() ? 0.5 : 0.2);
 	}
+	else if (const FWorldCreature* Other = bCan && !Lost && !Creature.bWalkedLastStep && Self.GetAction() == EAction::Wander ? World.FindCompany(Creature) : nullptr)
+	{
+		// A child and an old one that keep each other company.
+		Wembit.bFond = FMath::Square(Other->Position.X - Creature.Position.X) + FMath::Square(Other->Position.Y - Creature.Position.Y) < FMath::Square(FondWithin + 0.4);
+		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Other->Area, Other->Position, 0.4);
+	}
 
 	// It hops when a game begins and when it is caught, and always lands again.
 	const bool bHops = bCan && Creature.PlaysWithId != SimWorld::NoCreature && World.GetStepCount() < Creature.PlayWaitUntilStep;

@@ -76,6 +76,19 @@ namespace
 	constexpr double GoesToDearOne = 0.7;     // Chance, for each place it wanders to.
 	constexpr double OldOneKnowsWithin = 35.0; // Metres. It has lived here all its life, and knows where food lies this far off,
 	constexpr double OldOneGoesWhen = 0.4;    // when it is this hungry.
+	constexpr int CompanyRoundSeconds = 150;  // A child visits an old one once in every round,
+	constexpr int CompanySeconds = 40;        // for this long, the way there included.
+	constexpr double CompanyWithin = 15.0;    // Metres.
+	constexpr double WaitsForChildWithin = 5.0;
+
+	// Nothing drives it, and it has time for somebody.
+	bool IsAtEase(const FWorldCreature& One)
+	{
+		const FChemistry& Chemistry = One.Creature.GetChemistry();
+		return !One.Creature.IsSleeping() && !One.Creature.IsDead() && One.PlaysWithId == SimWorld::NoCreature && Chemistry.GetDrive(EDrive::Hunger) < 0.4
+			&& Chemistry.GetDrive(EDrive::Tiredness) < 0.6 && Chemistry.GetDrive(EDrive::Fear) < 0.2 && Chemistry.GetDrive(EDrive::Pain) < 0.4;
+	}
+
 	constexpr double SeeksAFriend = 0.5;      // The same for a child, and the nearest other young one that is awake.
 	constexpr double StaysInShellSeconds = 6.0;
 	constexpr double ExploresWithin = 4.0;    // Metres from its mother.
@@ -2647,6 +2660,32 @@ bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
 	return true;
 }
 
+const FWorldCreature* FWorld::FindCompany(const FWorldCreature& Body) const
+{
+	const ELifeStage Stage = Body.Creature.GetStage();
+	if ((Stage != ELifeStage::Child && Stage != ELifeStage::Old) || !IsAtEase(Body)
+		|| (Stage == ELifeStage::Child && (StepCount / FSimClock::StepsPerSecond + 37 * static_cast<std::int64_t>(Body.Id)) % CompanyRoundSeconds >= CompanySeconds))
+	{
+		return nullptr;
+	}
+	const FWorldCreature* Found = nullptr;
+	double Nearest = Stage == ELifeStage::Child ? CompanyWithin : WaitsForChildWithin;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		const double Far = Distance(Body.Position, Other.Position);
+		if (Far >= Nearest || Other.Creature.GetStage() != (Stage == ELifeStage::Child ? ELifeStage::Old : ELifeStage::Child))
+		{
+			continue;
+		}
+		if (Stage == ELifeStage::Child ? IsAtEase(Other) && CanReach(Body.Area, Body.Position, Other.Area, Other.Position) : FindCompany(Other) == &Body)
+		{
+			Found = &Other;
+			Nearest = Far;
+		}
+	}
+	return Found;
+}
+
 bool FWorld::FindKnownFood(const FWorldCreature& Body, FDearOne& Out) const
 {
 	if (Body.Creature.GetStage() != ELifeStage::Old || Body.Creature.GetChemistry().GetDrive(EDrive::Hunger) < OldOneGoesWhen)
@@ -3140,6 +3179,21 @@ bool FWorld::Wander(FWorldCreature& Body)
 	if (WaitsForBaby(Body))
 	{
 		return false;
+	}
+	if (const FWorldCreature* Other = bDear ? nullptr : FindCompany(Body))
+	{
+		// The child goes there and stays for a while. The old one waits for it.
+		const double Far = Distance(Body.Position, Other->Position);
+		if (Far < BesideDearOne + 0.3 || Body.Creature.GetStage() == ELifeStage::Old)
+		{
+			Body.Facing = Far > 0.05 ? std::atan2(Other->Position.Y - Body.Position.Y, Other->Position.X - Body.Position.X) : Body.Facing;
+			Body.bHasWanderGoal = false;
+			return false;
+		}
+		const double Share = BesideDearOne / Far;
+		Body.WanderArea = Other->Area;
+		Body.WanderGoal = KeepOffWalls(Other->Area, GetArea(Other->Area).Setup.Centre, FVec2{Other->Position.X + Share * (Body.Position.X - Other->Position.X), Other->Position.Y + Share * (Body.Position.Y - Other->Position.Y)}, 0.5);
+		Body.bHasWanderGoal = true;
 	}
 	if (!Body.bHasWanderGoal)
 	{
