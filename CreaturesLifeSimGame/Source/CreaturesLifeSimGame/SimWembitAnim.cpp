@@ -132,12 +132,12 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double InAir = SinceLanding > Standing ? FMath::Sin(UE_DOUBLE_PI * (SinceLanding - Standing) / FMath::Max(0.5 - Standing, 0.01)) : 0.0;
 	const double Hop = 0.022 * Run * InAir;
 	const double Bob = Walk * 0.004 * FMath::Cos(2.0 * Beat) + Hop - Run * 0.006 * (1.0 - InAir);
-	const double Rock = (Walk * 7.0 + Run * 4.0) * FMath::Sin(Beat);
+	const double Rock = (Walk * (7.0 + 5.0 * Pose.Stoop) + Run * 4.0) * FMath::Sin(Beat); // An old one waddles.
 	const double Sway = (Walk * 6.0 + Run * 9.0) * FMath::Cos(Beat);
 	const double Lean = Walk * 3.0 + Run * 11.0;
 
 	Bend(Pelvis, Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown), FVector(0.0, 0.0, Bob));
-	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean - 13.0 * Pose.Stoop));
+	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean - 20.0 * Pose.Stoop));
 	Bend(Chest, Around(Z, -0.8 * Sway) * Around(Y, -0.6 * Rock));
 
 	for (int32 Side = 0; Side < 2; ++Side)
@@ -170,13 +170,13 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 
 		// Each arm goes with the other side's leg, and both fly up when it is thrown.
 		const double Out = Side == 0 ? 1.0 : -1.0;
-		const double Swing = -(1.0 - Pose.Carry) * (Walk * 16.0 + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
+		const double Swing = -(1.0 - Pose.Carry) * (Walk * (16.0 - 9.0 * Pose.Stoop) + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
 		Bend(Arms[Side], Around(X, Swing + 6.0 * Run) * Around(Y, -Out * (Run * 14.0 + Pose.Thrown * 75.0)));
 		Bend(Hands[Side], Around(X, Run * 22.0));
 	}
 
 	// The head stays level, and looks where its mind is.
-	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 5.0 * Pose.Stoop - 0.35 * Pose.LookDown));
+	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 17.0 * Pose.Stoop - 0.35 * Pose.LookDown));
 	Bend(Head, Around(Z, -0.65 * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
 
 	// What it does with its hands and its mouth.
@@ -386,6 +386,16 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	for (int32 Part = 0; Part < 4; ++Part)
 	{
 		Bend(Tail[Part], Around(Z, 17.0 * Pose.Woo * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock - 0.5 * Part)));
+	}
+
+	// Old ears and feelers hang. When it walks it nods with every step.
+	Bend(Head, Around(X, Pose.Stoop * (6.0 + 0.4 * FMath::Max(Pose.LookDown, 0.0) - 3.5 * Walk * (1.0 + FMath::Cos(2.0 * Beat)))));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Hangs = Pose.Stoop * (1.0 - 0.7 * FMath::Max3(Pose.Listen, Pose.Greet, Pose.Flinch));
+		Bend(Ears[Side], Around(Y, Out * 26.0 * Hangs));
+		Bend(Feelers[Side], Around(X, 24.0 * Hangs));
 	}
 
 	// Over one that died its ears and feelers hang, and it holds its hands together. Its face still shows.

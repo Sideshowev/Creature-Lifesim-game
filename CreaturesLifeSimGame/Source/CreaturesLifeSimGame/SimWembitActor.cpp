@@ -106,7 +106,9 @@ namespace
 	constexpr double BabyWidth = 0.05;
 	constexpr double BuildWidth = 0.4;        // Between the slimmest build and the stockiest.
 	constexpr double GreyRichness = 0.6;      // How much of its color an old coat loses.
-	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
+	constexpr double GreyLightness = 0.6;     // How far it goes towards silver, from lighter or darker.
+	constexpr double SilverLightness = 0.72;
+	constexpr double OldLids = 0.22;          // Share: its eyes are never quite open.
 	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
 	constexpr double HoldAhead = 0.9;         // From between its paws to the middle of the food, in radii of the food.
 	constexpr double HugAhead = 7.0;          // Centimetres, at a size of 1: from its chest to its fur in front.
@@ -222,7 +224,7 @@ void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature&
 	FLooksGenes Looks = Creature.Creature.GetGenes().Looks;
 	Looks.CoatRichness *= 1.0 - GreyRichness * Grey;
 	Looks.MarkingRichness *= 1.0 - GreyRichness * Grey;
-	Looks.CoatLightness = FMath::Lerp(Looks.CoatLightness, 1.0, GreyLightness * Grey);
+	Looks.CoatLightness = FMath::Lerp(Looks.CoatLightness, SilverLightness, GreyLightness * Grey);
 
 	// The model was painted as the standard wembit, cream with sage dapples. Others are dyed from there.
 	const FLooksGenes Standard;
@@ -473,7 +475,7 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 	const double Squeeze = bAwake && (Wembit.FlinchSeconds < 0.45 || (Wembit.Settle > 0.9 && Wembit.LaidSeconds > LaidRests) || Wembit.LaidSeconds < 0.3) ? 1.0 : 0.0;
 	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, FMath::Max(0.85 * Pose.Enjoy, 0.9 * Pose.Wash), FMath::Max(Pose.Stretch, 0.5 * Pose.ScratchEar));
 	Wembit.LidsHeld = FMath::FInterpTo(Wembit.LidsHeld, FMath::Max(Held, Squeeze), Seconds, Squeeze > 0.0 ? 25.0 : 7.0);
-	Pose.Lids = FMath::Max(Blink, Wembit.LidsHeld);
+	Pose.Lids = FMath::Max3(Blink, Wembit.LidsHeld, Wembit.Mood == EWembitMood::Scared ? 0.0 : OldLids * Wembit.Age);
 
 	// Not when it has somewhere to be.
 	const bool bStretches = bAwake && Wembit.WokeSeconds < StretchSeconds && Pose.Move < 0.1 && Wembit.Mood != EWembitMood::Scared && Pose.Carry < 0.1 && Pose.Flinch < 0.1;
