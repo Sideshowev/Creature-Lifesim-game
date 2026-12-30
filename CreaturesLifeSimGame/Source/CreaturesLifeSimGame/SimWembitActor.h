@@ -61,6 +61,7 @@ struct FShownWembit
 	double Rests = 0.0;        // Share: sits down meanwhile.
 	int IdleAct = 0;           // 0 none, 1 washes, 2 scratches an ear, 3 sniffs, 4 stretches.
 	double IdleSeconds = 0.0;  // Until that ends, or until the next one.
+	int FoodId = -1;               // What it eats from its paws, or -1.
 	double LetGoSeconds = 1000.0; // Since it carried something.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
@@ -99,6 +100,7 @@ private:
 	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
+	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);

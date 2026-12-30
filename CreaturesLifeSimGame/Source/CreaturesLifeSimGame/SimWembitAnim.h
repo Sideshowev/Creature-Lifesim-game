@@ -36,6 +36,7 @@ struct FWembitPose
 	double Stretch = 0.0;    // Share: after a sleep.
 
 	// What it is doing with a thing in reach, as shares.
+	double Holds = 0.0;     // Share: it eats from its paws, and does not bend down to the ground.
 	double Eat = 0.0;
 	double Push = 0.0;
 	double Pull = 0.0;

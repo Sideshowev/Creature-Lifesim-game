@@ -464,8 +464,11 @@ void ASimHud::DrawNotices(const FWorld& World, const FPlaySession& Session)
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" was hurt by a Snaggle");
 				break;
 			case EWorldEvent::SnaggleTookEgg:
-				Text = Notice.Event.CreatureId != SimWorld::NoCreature ? TEXT("A Snaggle took the egg of ") + NameOrWembit(World, Notice.Event.CreatureId) : FString(TEXT("A Snaggle took an egg"));
+			{
+				const FString Mother = NameOrWembit(World, Notice.Event.CreatureId);
+				Text = Mother == NameOrWembit(World, SimWorld::NoCreature) ? FString(TEXT("A Snaggle took an egg")) : TEXT("A Snaggle took the egg of ") + Mother;
 				break;
+			}
 			case EWorldEvent::Died:
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" died");
 				break;

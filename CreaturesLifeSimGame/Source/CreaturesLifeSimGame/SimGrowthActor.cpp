@@ -281,15 +281,22 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		FBase Thing;
 		Thing.Foot = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(World, Object));
 		const bool bInMouth = Valley->FindInMouth(Object, Thing.Foot);
-		const int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
-		FShownThing Next = Shown.FindRef(Object.Id);
-		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds);
-		Now.Add(Object.Id, Next);
-		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object.Id), 0.0).Quaternion();
 		if (Type.Kind != EObjectKind::Toy && Type.Bites > 0)
 		{
 			Thing.Size = 0.6 + 0.4 * Object.BitesLeft / Type.Bites;
 		}
+		int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
+		FVector Middle;
+		const int Eater = Holder == FShownThing::Nobody ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
+		if (Eater != SimWorld::NoCreature)
+		{
+			Holder = Eater;
+			Thing.Foot = Middle - FVector(0.0, 0.0, 100.0 * (Type.Kind == EObjectKind::Fruit ? 0.10 : 0.07) * Thing.Size);
+		}
+		FShownThing Next = Shown.FindRef(Object.Id);
+		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds);
+		Now.Add(Object.Id, Next);
+		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object.Id), 0.0).Quaternion();
 
 		if (Type.Kind == EObjectKind::Fruit)
 		{
@@ -305,11 +312,11 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		}
 		else
 		{
-			const FVector Middle(0.0, 0.0, 0.16);
+			const FVector BallMiddle(0.0, 0.0, 0.16);
 			const FVector Ring(0.328, 0.328, 0.05);
-			Placed[Ball].Add(Thing.Put(Middle, FQuat::Identity, FVector(0.32)));
-			Placed[Band].Add(Thing.Put(Middle, FQuat::Identity, Ring));
-			Placed[Band].Add(Thing.Put(Middle, FQuat(FVector::RightVector, UE_DOUBLE_HALF_PI), Ring));
+			Placed[Ball].Add(Thing.Put(BallMiddle, FQuat::Identity, FVector(0.32)));
+			Placed[Band].Add(Thing.Put(BallMiddle, FQuat::Identity, Ring));
+			Placed[Band].Add(Thing.Put(BallMiddle, FQuat(FVector::RightVector, UE_DOUBLE_HALF_PI), Ring));
 		}
 	}
 

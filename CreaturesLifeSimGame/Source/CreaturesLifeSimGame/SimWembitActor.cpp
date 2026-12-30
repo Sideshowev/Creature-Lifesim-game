@@ -76,6 +76,9 @@ namespace
 	constexpr double BuildWidth = 0.4;        // Between the slimmest build and the stockiest.
 	constexpr double GreyRichness = 0.6;      // How much of its color an old coat loses.
 	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
+	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
+	constexpr double HoldAhead = 0.9;         // From between its paws to the middle of the food, in radii of the food.
+	constexpr double HoldUp = -2.5;           // Centimetres, at a size of 1.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
 	constexpr double ListenSeconds = 2.6;     // It looks at a speaker for this long.
@@ -300,6 +303,32 @@ EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
 	return Mood;
 }
 
+bool ASimWembitActor::HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature)
+{
+	const int Before = Wembit.FoodId;
+	Wembit.FoodId = SimWorld::NoObject;
+	const int Focus = Creature.Creature.GetFocusKind();
+	if (Creature.Creature.IsSleeping() || Creature.Creature.IsDead() || Creature.Creature.GetAction() != EAction::Eat || Focus < 0 || Focus >= SimTypes::ObjectKindCount
+		|| Creature.CarryingId != SimWorld::NoObject || Creature.bWalkedLastStep || Wembit.Size < HoldsFromSize)
+	{
+		return false;
+	}
+	const FSensedKind& Sensed = Creature.Sensed[static_cast<std::size_t>(Focus)];
+	const FWorld& World = *Valley->GetSimWorld();
+	const FWorldObject* Food = Sensed.bTouching && Sensed.ObjectId != SimWorld::NoObject ? World.FindObject(Sensed.ObjectId) : nullptr;
+	if (!Food || Food->bRemoved || Food->bInHand || Food->CarriedById != SimWorld::NoCreature || Food->BitesLeft <= 0 || !World.GetObjectType(Food->Type).bLoose
+		|| (Food->Id != Before && Creature.ActWaitSteps <= 0)) // It takes it up after the first bite.
+	{
+		return false;
+	}
+	const FObjectType& Type = World.GetObjectType(Food->Type);
+	const double Radius = 100.0 * Type.Radius * (0.6 + 0.4 * Food->BitesLeft / FMath::Max(1, Type.Bites)); // As it is drawn.
+	const FVector Paws = 0.5 * (Wembit.Model->GetBoneLocation(TEXT("hand_l")) + Wembit.Model->GetBoneLocation(TEXT("hand_r")));
+	const bool bHolds = Valley->HoldInPaws(Food->Id, Creature.Id, Paws + FRotator(0.0, Wembit.Yaw, 0.0).RotateVector(FVector(HoldAhead * Radius, 0.0, HoldUp * Wembit.Size)));
+	Wembit.FoodId = bHolds ? Food->Id : SimWorld::NoObject;
+	return bHolds;
+}
+
 void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
 {
 	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
@@ -334,6 +363,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	{
 		Share = FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, 9.0);
 	};
+	Ease(Pose.Holds, HoldsFood(Wembit, Creature));
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);
 	Ease(Pose.Pull, bTouching && Action == EAction::Pull);
@@ -776,6 +806,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 	const bool bOtherWorld = WorldsShown != Valley->GetWorldsShown();
 	WorldsShown = Valley->GetWorldsShown();
 
+	Valley->ClearPaws();
 	for (TPair<int32, FShownWembit>& Each : Shown)
 	{
 		Each.Value.bSeen = false;

@@ -459,6 +459,22 @@ void ASimValleyActor::SetSnaggleYaw(int Id, double Yaw)
 	SnaggleYaws[Id] = Yaw;
 }
 
+bool ASimValleyActor::HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle)
+{
+	return InPaws.FindOrAdd(ObjectId, TPair<int, FVector>(CreatureId, Middle)).Key == CreatureId;
+}
+
+int ASimValleyActor::FindInPaws(int ObjectId, FVector& OutMiddle) const
+{
+	const TPair<int, FVector>* Found = InPaws.Find(ObjectId);
+	if (!Found)
+	{
+		return SimWorld::NoCreature;
+	}
+	OutMiddle = Found->Value;
+	return Found->Key;
+}
+
 bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) const
 {
 	constexpr double MouthMetres = 0.88; // From its middle, as in the world.

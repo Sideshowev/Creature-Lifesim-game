@@ -50,6 +50,10 @@ public:
 	void SetSnaggleYaw(int Id, double Yaw);                        // The way its model faces. It turns more slowly than the Snaggle in the world does.
 	void TurnThing(int ObjectId, double Degrees) { ThingYaws.FindOrAdd(ObjectId) += Degrees; } // It turns with the wembit that carries it, and stays so when put down.
 	double GetThingYaw(int ObjectId) const { return ThingYaws.FindRef(ObjectId); }
+	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
+	void ClearPaws() { InPaws.Reset(); }
+	bool HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle);
+	int FindInPaws(int ObjectId, FVector& OutMiddle) const; // The wembit, or NoCreature.
 	bool FindInMouth(const FWorldObject& Object, FVector& Out) const; // Where a Snaggle's model holds this, if one carries it off.
 	void HidePlainEggs() { bPlainEggs = false; }
 
@@ -63,6 +67,7 @@ private:
 	void DrawGround();
 	void DrawThings();
 	void DrawSnaggle(int Id);
+	TMap<int, TPair<int, FVector>> InPaws;
 	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
 	TArray<double> SnaggleYaws; // In the order of their ids.
 
