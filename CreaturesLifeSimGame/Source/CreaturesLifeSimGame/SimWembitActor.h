@@ -6,6 +6,7 @@
 
 class ASimValleyActor;
 class UAnimSequence;
+class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 struct FWorldCreature;
@@ -49,7 +50,8 @@ public:
 	void SetValley(ASimValleyActor* InValley); // Takes over from the plain shapes, if the model is there.
 
 private:
-	USkeletalMeshComponent* AddModel();
+	USkeletalMeshComponent* AddModel(const FWorldCreature& Creature);
+	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature) const; // In its own colours and shape.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	bool FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
@@ -59,6 +61,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USkeletalMesh> Mesh;
+
+	// The materials that take a coat's colours: body, fur and face. Without them every wembit looks alike.
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInterface>> Coats;
 
 	// One for each mood.
 	UPROPERTY()

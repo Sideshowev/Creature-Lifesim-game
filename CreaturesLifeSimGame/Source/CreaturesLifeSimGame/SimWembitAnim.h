@@ -26,6 +26,11 @@ struct FWembitPose
 	double Trail = 0.0;      // Degrees that ears, feelers and tail lag to the left behind a turn.
 	double Flop = 0.0;       // Degrees that they lag up behind a drop.
 	double Thrown = 0.0;     // Share: knocked off its feet.
+
+	// How it is made. 1 is the model's own.
+	double EarSize = 1.0;
+	double FeelerSize = 1.0;
+	double TailSize = 1.0;
 };
 
 // Works out the bones, on Unreal's own threads.

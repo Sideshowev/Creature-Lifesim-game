@@ -156,6 +156,23 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Feelers[Part], Around(Y, 0.7 * Pose.Trail) * Around(X, 0.9 * Bounce + 7.0 * Run));
 		Bend(Tail[Part], Around(Z, 0.45 * Pose.Trail + (Walk * 4.0 + Run * 3.0) * FMath::Sin(Beat - 0.7 * Part)) * Around(X, -0.35 * Bounce));
 	}
+
+	// Whatever hangs on a bone grows with it.
+	const auto Grow = [&Output, &Bones](const FName& Name, double Size)
+	{
+		const int32 Found = Bones.GetPoseBoneIndexForBoneName(Name);
+		const FCompactPoseBoneIndex Bone = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+		if (Bone != INDEX_NONE)
+		{
+			Output.Pose[Bone].SetScale3D(Output.Pose[Bone].GetScale3D() * Size);
+		}
+	};
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		Grow(Ears[Side], Pose.EarSize);
+		Grow(Feelers[Side], Pose.FeelerSize);
+	}
+	Grow(Tail[0], Pose.TailSize);
 	return true;
 }
 

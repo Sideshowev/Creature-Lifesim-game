@@ -5,6 +5,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSimWembit, Log, All);
 
@@ -32,6 +33,31 @@ namespace
 	constexpr double ShortestMood = 3.0;      // Seconds.
 	constexpr double LyingRoll = 80.0;        // On its side.
 	constexpr double LyingLift = 0.12;        // Metres at a size of 1, so that it lies on the ground and not in it.
+	const TCHAR* const CoatParts[] = { TEXT("Body"), TEXT("Fur"), TEXT("Face") };
+
+	// Hue, richness and lightness as the eye sees them, for a material.
+	FLinearColor ColorOf(double Hue, double Richness, double Lightness)
+	{
+		return FLinearColor::FromSRGBColor(FLinearColor(FMath::Frac(Hue) * 360.0, Richness, Lightness).HSVToLinearRGB().ToFColor(false));
+	}
+
+	// The coat and the dapples as the model was painted, for a material and in richness.
+	const FLinearColor PaintedCoat(0.716f, 0.638f, 0.527f);
+	const FLinearColor PaintedMark(0.493f, 0.558f, 0.388f);
+	constexpr double PaintedCoatRichness = 0.13;
+	constexpr double PaintedMarkRichness = 0.15;
+
+	// The paint is softer than the standard genes say, so richness starts from the paint.
+	double SoftRichness(double Richness, double Standard, double Painted)
+	{
+		return Richness < Standard ? Painted * Richness / Standard : Painted + Richness - Standard;
+	}
+
+	// What turns the paint into another color.
+	FLinearColor Dye(const FLinearColor& Paint, const FLinearColor& To)
+	{
+		return FLinearColor(To.R / Paint.R, To.G / Paint.G, To.B / Paint.B);
+	}
 
 	template <typename T>
 	T* LoadQuietly(const TCHAR* Path)
@@ -61,6 +87,11 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 		Stands.Add(LoadQuietly<UAnimSequence>(*FString::Printf(TEXT("/Game/Wembit/Animations/A_Wembit_%s.A_Wembit_%s"), Name, Name)));
 		bReady = bReady && Stands.Last();
 	}
+	Coats.Reset();
+	for (const TCHAR* Part : CoatParts)
+	{
+		Coats.Add(LoadQuietly<UMaterialInterface>(*FString::Printf(TEXT("/Game/Wembit/Materials/MG_Wembit_%s.MG_Wembit_%s"), Part, Part)));
+	}
 	SetActorTickEnabled(bReady);
 	if (!bReady)
 	{
@@ -71,7 +102,7 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 	AddTickPrerequisiteActor(Valley); // The valley steps the world first.
 }
 
-USkeletalMeshComponent* ASimWembitActor::AddModel()
+USkeletalMeshComponent* ASimWembitActor::AddModel(const FWorldCreature& Creature)
 {
 	USkeletalMeshComponent* Model = NewObject<USkeletalMeshComponent>(this);
 	Model->SetupAttachment(RootComponent);
@@ -82,7 +113,52 @@ USkeletalMeshComponent* ASimWembitActor::AddModel()
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->bEnableUpdateRateOptimizations = true; // Far away it moves in fewer frames.
 	Model->RegisterComponent();
+	Dress(*Model, Creature);
 	return Model;
+}
+
+void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature) const
+{
+	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
+
+	// The model was painted as the standard wembit, cream with sage dapples. Others are dyed from there.
+	const FLooksGenes Standard;
+	const double CoatRichness = SoftRichness(Looks.CoatRichness, Standard.CoatRichness, PaintedCoatRichness);
+	const double MarkRichness = SoftRichness(Looks.MarkingRichness, Standard.MarkingRichness, PaintedMarkRichness);
+	const FLinearColor Coat = Dye(PaintedCoat, ColorOf(Looks.CoatHue, CoatRichness, Looks.CoatLightness));
+	const FLinearColor Mark = Dye(PaintedMark, ColorOf(Looks.MarkingHue, MarkRichness, 0.9 * Looks.CoatLightness));
+	FLinearColor Eye = ColorOf(Looks.EyeHue, 0.8, 0.9);
+	Eye *= 1.0f / FMath::Max(Eye.GetLuminance(), 0.05f);
+	const double OtherEye = FMath::Abs(FMath::Frac(Looks.EyeHue - Standard.EyeHue + 0.5) - 0.5); // How far round the color wheel.
+	Eye.A = FMath::SmoothStep(0.01, 0.06, OtherEye);
+
+	// Fewer dapples than the standard fade away. More come as new ones, in places of its own.
+	const double Fewer = FMath::Min(1.0, Looks.MarkingAmount / Standard.MarkingAmount);
+	const double More = FMath::Clamp((Looks.MarkingAmount - Standard.MarkingAmount) / 0.4, 0.0, 1.0);
+	const FLinearColor Extra(Fewer, More, FMath::Frac(Creature.Id * 0.618) * 10.0, 0.0f);
+
+	for (int32 Part = 0; Part < Coats.Num(); ++Part)
+	{
+		const int32 Slot = Model.GetMaterialIndex(*FString::Printf(TEXT("M_Wembit_%s"), CoatParts[Part]));
+		if (!Coats[Part] || Slot == INDEX_NONE)
+		{
+			continue;
+		}
+		if (UMaterialInstanceDynamic* Own = Model.CreateDynamicMaterialInstance(Slot, Coats[Part]))
+		{
+			Own->SetVectorParameterValue(TEXT("Coat"), Coat);
+			Own->SetVectorParameterValue(TEXT("Mark"), Mark);
+			Own->SetVectorParameterValue(TEXT("Extra"), Extra);
+			Own->SetVectorParameterValue(TEXT("Eye"), Eye);
+		}
+	}
+
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Model.GetAnimInstance()))
+	{
+		Anim->Pose.EarSize = Looks.EarSize;
+		Anim->Pose.FeelerSize = Looks.AntennaLength;
+		Anim->Pose.TailSize = Looks.TailFluff;
+	}
 }
 
 EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
@@ -235,7 +311,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		FShownWembit& Wembit = Shown.FindOrAdd(Creature.Id);
 		if (!Wembit.Model)
 		{
-			Wembit.Model = AddModel();
+			Wembit.Model = AddModel(Creature);
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
 			Wembit.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
