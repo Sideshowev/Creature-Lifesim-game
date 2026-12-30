@@ -257,6 +257,20 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Tail[Part], Around(Z, 15.0 * Pose.Court * FMath::Sin(UE_DOUBLE_TWO_PI * 2.0 * Pose.Clock - 0.6 * Part)));
 	}
 
+	// A parent bends over its baby with its arms round it. The baby reaches up and buries its face.
+	const double Over = Pose.Hug * Pose.HugDown;
+	const double Under = Pose.Hug * (1.0 - Pose.HugDown);
+	const double Pat = FMath::Sin(UE_DOUBLE_TWO_PI * 1.1 * Pose.Clock);
+	Bend(Spine, Around(X, -15.0 * Over - 9.0 * Under));
+	Bend(Head, Around(X, -8.0 * Over) * Around(Y, 9.0 * Over + 6.0 * Under));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Free = 1.0 - Pose.Carry;
+		Bend(Arms[Side], Around(Z, Out * Free * (26.0 * Over + 14.0 * Under)) * Around(X, Free * ((52.0 + (Side == 0 ? 7.0 * Pat : 0.0)) * Over + 88.0 * Under)));
+		Bend(Ears[Side], Around(Y, Out * 22.0 * Pose.Hug));
+	}
+
 	// In play it throws out its arms.
 	Bend(Head, Around(X, 8.0 * Pose.Cheer));
 	for (int32 Side = 0; Side < 2; ++Side)

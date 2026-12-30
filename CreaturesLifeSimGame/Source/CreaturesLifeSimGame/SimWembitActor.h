@@ -43,6 +43,8 @@ struct FShownWembit
 	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
 	int CourtsId = -1;
 	double HopSeconds = 0.0;   // In play. 0 when it does not hop.
+	FVector HoldStep = FVector::ZeroVector;   // How far it leans in to the one it holds.
+	int HoldsId = -1;          // The baby it comforts, or the parent that comforts it.
 	bool bFond = false;        // Beside its mother, or its egg.
 	FVector FondAt = FVector::ZeroVector;
 	int MournsId = -1;         // The one that died, close to it.

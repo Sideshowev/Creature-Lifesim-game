@@ -44,6 +44,7 @@ namespace
 	constexpr double DeadSit = 0.45;
 	constexpr double LeavesSeconds = 6.0;     // Before a body is gone from the world it sinks into the ground.
 	constexpr double LeavesMetres = 0.45;
+	constexpr double HoldApart = 0.27;        // Metres between the two on screen.
 	constexpr double HopLasts = 0.42;
 	constexpr double HopMetres = 0.13;
 	constexpr double FondWithin = 1.4;        // Metres.
@@ -445,6 +446,11 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		Out = ASimValleyActor::ToUnrealOnFloor(World, Mate->Area, Mate->Position, 0.4);
 		return true;
 	}
+	if (const FWorldCreature* Held = Wembit.HoldsId != SimWorld::NoCreature ? World.FindCreature(Wembit.HoldsId) : nullptr)
+	{
+		Out = ASimValleyActor::ToUnrealOnFloor(World, Held->Area, Held->Position, Held->Creature.GetStage() == ELifeStage::Baby ? 0.2 : 0.5);
+		return true;
+	}
 	const FWorldCreature* Friend = Creature.PlaysWithId != SimWorld::NoCreature ? World.FindCreature(Creature.PlaysWithId) : nullptr;
 	if (Friend && (Creature.bChases || !Creature.bWalkedLastStep))
 	{
@@ -506,9 +512,16 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 	const bool bHops = bCan && Creature.PlaysWithId != SimWorld::NoCreature && World.GetStepCount() < Creature.PlayWaitUntilStep;
 	const double Hopped = Wembit.HopSeconds + Seconds;
 	const bool bLands = FMath::FloorToInt(Hopped / HopLasts) != FMath::FloorToInt(Wembit.HopSeconds / HopLasts);
+	Wembit.HoldsId = bCan || Self.GetStage() == ELifeStage::Baby ? World.GetHeldId(Creature) : SimWorld::NoCreature;
 	Wembit.HopSeconds = bHops || (Wembit.HopSeconds > 0.0 && !bLands) ? Hopped : 0.0;
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
+		const bool bHolds = Wembit.HoldsId != SimWorld::NoCreature;
+		Anim->Pose.Hug = FMath::FInterpTo(Anim->Pose.Hug, bHolds ? 1.0 : 0.0, Seconds, 5.0);
+		if (bHolds)
+		{
+			Anim->Pose.HugDown = Self.GetStage() == ELifeStage::Baby ? 0.0 : 1.0;
+		}
 		Anim->Pose.Cheer = FMath::FInterpTo(Anim->Pose.Cheer, Wembit.HopSeconds > 0.0 ? 1.0 : 0.0, Seconds, 12.0);
 		Anim->Pose.Mourn = FMath::FInterpTo(Anim->Pose.Mourn, Lost && !Creature.bWalkedLastStep ? 1.0 : 0.0, Seconds, 2.5);
 	}
@@ -760,6 +773,15 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double Closer = FMath::Clamp(0.5 * (Way.Size2D() - 100.0 * CourtApart * Size), 0.0, 40.0);
 			Place += Way.GetSafeNormal2D() * (Closer * FMath::SmoothStep(0.0, 1.0, Wembit.CourtStep));
 		}
+		// Two that hold each other each come half of the way.
+		FVector HoldTo = FVector::ZeroVector;
+		if (const FWorldCreature* Held = Wembit.HoldsId != SimWorld::NoCreature ? World->FindCreature(Wembit.HoldsId) : nullptr)
+		{
+			const FVector Way = ASimValleyActor::ToUnreal(Held->Position, 0.0) - ASimValleyActor::ToUnreal(Creature.Position, 0.0);
+			HoldTo = Way.GetSafeNormal2D() * FMath::Clamp(0.5 * (Way.Size2D() - 100.0 * HoldApart), 0.0, 30.0);
+		}
+		Wembit.HoldStep = FMath::VInterpTo(Wembit.HoldStep, HoldTo, static_cast<double>(DeltaSeconds), 4.0);
+		Place += Wembit.HoldStep;
 		double Left = 1.0; // Of its size.
 		if (Creature.Creature.IsDead())
 		{

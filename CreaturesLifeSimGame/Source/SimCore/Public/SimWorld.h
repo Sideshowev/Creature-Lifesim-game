@@ -665,6 +665,10 @@ public:
 	};
 	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
 
+	// A frightened or hurt baby and the parent that comforts it: the other one of the
+	// two while they hold each other, or NoCreature.
+	int GetHeldId(const FWorldCreature& Body) const;
+
 	// The caretaker's hand. Each of these returns false, and does nothing, if
 	// the hand cannot do it: it is not in the world, too far away, already
 	// busy, or the thing is not one the hand may touch.
@@ -769,6 +773,10 @@ private:
 	bool WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin);
 	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
 	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
+	int ComforterOf(const FWorldCreature& Baby) const;       // The parent that an upset baby can go to, or NoCreature.
+	const FWorldCreature* UpsetBabyOf(const FWorldCreature& Parent) const;
+	bool Comfort(FWorldCreature& Body);      // True while it seeks or gives comfort, and then it does nothing else.
+	bool WaitsForBaby(FWorldCreature& Body) const;
 	bool MayPlay(const FWorldCreature& Body) const;
 	void BeginPlay(FWorldCreature& Body);    // Looks for one to play with, once a second.
 	void EndPlay(FWorldCreature& Body);

@@ -19,6 +19,16 @@ namespace
 	constexpr double StandsByDeadSeconds = 8.0;
 	constexpr double StandsByKinSeconds = 20.0;
 
+	// A parent and its baby.
+	constexpr double UpsetFrom = 0.3;            // Of fear or pain.
+	constexpr double SoothedAt = 0.08;           // Once they hold each other it takes this little.
+	constexpr double ComfortWithin = 8.0;        // Metres.
+	constexpr double HoldsWithin = 0.45;
+	constexpr double ComfortFearPerSecond = 0.06;
+	constexpr double ComfortPainPerSecond = 0.03;
+	constexpr double WaitsFrom = 2.5;            // Metres that a baby lags behind.
+	constexpr double WaitsUpTo = 9.0;
+
 	// Tag.
 	constexpr double PlaySeconds = 20.0;
 	constexpr double PlayInviteSeconds = 1.4;    // They face each other and hop first.
@@ -2229,7 +2239,7 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	UpdateWeakness(Body);
 	if (!Creature.IsSleeping())
 	{
-		if (!Play(Body))
+		if (!Comfort(Body) && !Play(Body))
 		{
 			CarryOutAction(Body);
 			FollowParent(Body);
@@ -2507,6 +2517,115 @@ bool FWorld::FindDearOne(const FWorldCreature& Body, FDearOne& Out) const
 	return bFound;
 }
 
+int FWorld::ComforterOf(const FWorldCreature& Baby) const
+{
+	const FCreature& Small = Baby.Creature;
+	if (Small.GetStage() != ELifeStage::Baby || Small.IsDead() || Small.IsSleeping() || Baby.Danger > 0.0 || StepCount < Baby.CalledUntilStep)
+	{
+		return SimWorld::NoCreature;
+	}
+	const double Fear = Small.GetChemistry().GetDrive(EDrive::Fear);
+	const double Pain = Small.GetChemistry().GetDrive(EDrive::Pain);
+	FDearOne Dear;
+	if ((Fear > Pain ? Fear : Pain) < SoothedAt || !FindDearOne(Baby, Dear))
+	{
+		return SimWorld::NoCreature;
+	}
+	const double Far = Distance(Baby.Position, Dear.Position);
+	const FWorldCreature* Parent = FindCreature(Dear.CreatureId);
+	if (Parent == nullptr || Far > ComfortWithin || ((Fear > Pain ? Fear : Pain) < UpsetFrom && Far > HoldsWithin + 0.05)
+		|| (Parent->Area != Baby.Area && NextLinkToward(Baby.Area, Parent->Area) < 0))
+	{
+		return SimWorld::NoCreature;
+	}
+	const FChemistry& Big = Parent->Creature.GetChemistry();
+	const bool bCan = !Parent->Creature.IsSleeping() && !Parent->Creature.IsLaying() && Parent->Danger <= 0.0 && Big.GetDrive(EDrive::Fear) < 0.4
+		&& Big.GetDrive(EDrive::Hunger) < 0.8 && Big.GetDrive(EDrive::Tiredness) < 0.9 && StepCount >= Parent->CalledUntilStep;
+	return bCan ? Parent->Id : SimWorld::NoCreature;
+}
+
+const FWorldCreature* FWorld::UpsetBabyOf(const FWorldCreature& Parent) const
+{
+	if (Parent.Creature.GetStage() == ELifeStage::Baby)
+	{
+		return nullptr;
+	}
+	const FWorldCreature* Nearest = nullptr;
+	for (const FWorldCreature& Baby : Creatures)
+	{
+		if (Baby.Creature.GetStage() == ELifeStage::Baby && AreKin(Parent.Id, Baby.Id) && ComforterOf(Baby) == Parent.Id
+			&& (Nearest == nullptr || Distance(Baby.Position, Parent.Position) < Distance(Nearest->Position, Parent.Position)))
+		{
+			Nearest = &Baby;
+		}
+	}
+	return Nearest;
+}
+
+int FWorld::GetHeldId(const FWorldCreature& Body) const
+{
+	int OtherId = ComforterOf(Body);
+	if (OtherId != SimWorld::NoCreature)
+	{
+		// With two upset at once, only the nearest is held.
+		const FWorldCreature* Held = UpsetBabyOf(*FindCreature(OtherId));
+		OtherId = Held != nullptr && Held->Id == Body.Id ? OtherId : SimWorld::NoCreature;
+	}
+	else if (const FWorldCreature* Baby = Body.Creature.IsDead() ? nullptr : UpsetBabyOf(Body))
+	{
+		OtherId = Baby->Id;
+	}
+	const FWorldCreature* Other = FindCreature(OtherId);
+	const bool bHolds = Other != nullptr && Other->Area == Body.Area && Distance(Other->Position, Body.Position) <= HoldsWithin + 0.05;
+	return bHolds ? OtherId : SimWorld::NoCreature;
+}
+
+bool FWorld::Comfort(FWorldCreature& Body)
+{
+	const int ParentId = ComforterOf(Body);
+	const FWorldCreature* Other = ParentId != SimWorld::NoCreature ? FindCreature(ParentId) : UpsetBabyOf(Body);
+	if (Other == nullptr)
+	{
+		return false;
+	}
+	if (Body.PlaysWithId != SimWorld::NoCreature)
+	{
+		EndPlay(Body);
+	}
+	WalkToward(Body, Other->Area, Other->Position, HoldsWithin);
+	if (ParentId != SimWorld::NoCreature && GetHeldId(Body) == ParentId)
+	{
+		Body.Creature.GetChemistry().Add(EChemical::Fear, -ComfortFearPerSecond * Dt);
+		Body.Creature.GetChemistry().Add(EChemical::Pain, -ComfortPainPerSecond * Dt);
+	}
+	return true;
+}
+
+bool FWorld::WaitsForBaby(FWorldCreature& Body) const
+{
+	// Half of the time, so that one that does not come does not keep her there.
+	const bool bGoesOn = (StepCount / FSimClock::StepsPerSecond + 5 * static_cast<std::int64_t>(Body.Id)) % DearOneRoundSeconds >= DearOneStaysSeconds;
+	if (bGoesOn || Body.Creature.GetStage() == ELifeStage::Baby)
+	{
+		return false;
+	}
+	for (const FWorldCreature& Baby : Creatures)
+	{
+		FDearOne Dear;
+		if (Baby.Creature.GetStage() != ELifeStage::Baby || Baby.Creature.IsDead() || Baby.Creature.IsSleeping() || !FindDearOne(Baby, Dear) || Dear.CreatureId != Body.Id)
+		{
+			continue;
+		}
+		const double Far = Distance(Baby.Position, Body.Position);
+		if (Far > WaitsFrom && Far < WaitsUpTo && CanReach(Body.Area, Body.Position, Baby.Area, Baby.Position))
+		{
+			Body.Facing = std::atan2(Baby.Position.Y - Body.Position.Y, Baby.Position.X - Body.Position.X);
+			return true;
+		}
+	}
+	return false;
+}
+
 bool FWorld::MayPlay(const FWorldCreature& Body) const
 {
 	for (const FUtterance& Said : Utterances)
@@ -2668,6 +2787,10 @@ bool FWorld::Wander(FWorldCreature& Body)
 	if (bDear && Dear.CreatureId != SimWorld::NoCreature && Body.bHasWanderGoal && Distance(Body.WanderGoal, Dear.Position) > ExploresWithin)
 	{
 		Body.bHasWanderGoal = false; // She has gone on, or it was too far for a baby.
+	}
+	if (WaitsForBaby(Body))
+	{
+		return false;
 	}
 	if (!Body.bHasWanderGoal)
 	{

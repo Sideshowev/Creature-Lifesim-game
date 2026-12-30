@@ -624,6 +624,57 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 	SIM_CHECK(3 * Parents > 4 * StrangerToEgg);   // They only come by now and then.
 }
 
+SIM_TEST(Breeding_AFrightenedBabyIsHeldByItsMotherAndCalmsDown)
+{
+	// 0: its mother is there. 1: only a stranger is. 2: its mother is afraid herself.
+	// 3: she is dead, and its father is there.
+	double CalmAfter[4] = {};
+	for (int Case = 0; Case < 4; ++Case)
+	{
+		FWorld World(91);
+		const int Room = AddRoom(World);
+		const int Mother = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+		const int Father = World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{-3.0, 0.0});
+		World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Room, FVec2{4.0, 0.0}, 1.0, Case == 1 ? SimWorld::NoCreature : Mother, Case == 1 ? SimWorld::NoCreature : Father);
+		Run(World, 10.0);
+		SIM_CHECK(World.GetCreatureCount() == 3);
+		const int Baby = World.GetCreatureAt(2).Id;
+		World.FindCreature(Baby)->Position = FVec2{4.0, 0.0};
+		World.FindCreature(Mother)->Position = FVec2{0.0, 0.0};
+		World.FindCreature(Father)->Position = FVec2{0.0, 1.0};
+		if (Case == 3)
+		{
+			World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+			World.Step();
+			World.FindCreature(Mother)->DeadSeconds = 30.0; // Past the time that he stands by her.
+		}
+		World.FindCreature(Baby)->Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+		int HeldBy = SimWorld::NoCreature;
+		bool bBoth = true;
+		int Steps = 0;
+		while (Steps < 120 * StepsPerSecond && World.FindCreature(Baby)->Creature.GetChemistry().Get(EChemical::Fear) > 0.1)
+		{
+			if (Case == 2)
+			{
+				World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+			}
+			World.Step();
+			++Steps;
+			const int Now = World.GetHeldId(*World.FindCreature(Baby));
+			if (Now != SimWorld::NoCreature)
+			{
+				HeldBy = Now;
+				bBoth = bBoth && World.GetHeldId(*World.FindCreature(Now)) == Baby;
+			}
+		}
+		CalmAfter[Case] = static_cast<double>(Steps) / StepsPerSecond;
+		SIM_CHECK(HeldBy == (Case == 0 ? Mother : Case == 3 ? Father : SimWorld::NoCreature));
+		SIM_CHECK(bBoth);
+	}
+	SIM_CHECK(CalmAfter[0] < 0.7 * CalmAfter[1]);
+	SIM_CHECK(CalmAfter[3] < 0.7 * CalmAfter[1]);
+}
+
 SIM_TEST(Breeding_TwoWithNothingToDoPlayTagAndStopForANeed)
 {
 	// How the game ends: 0 by itself, 1 one is frightened, 2 one is scratched, 3 one dies.
