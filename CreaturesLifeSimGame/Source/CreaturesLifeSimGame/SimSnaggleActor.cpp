@@ -1,0 +1,177 @@
+#include "SimSnaggleActor.h"
+#include "SimSnaggleAnim.h"
+#include "SimValleyActor.h"
+#include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInterface.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogSimSnaggle, Log, All);
+
+namespace
+{
+	constexpr double SnaggleModelYaw = -90.0;    // The model looks along Y, and the game along X.
+	constexpr double TurnPerSecond = 260.0;      // Degrees.
+	constexpr double SnaggleTurnMetres = 0.45;   // How far from its middle its feet are, for turning on the spot.
+	constexpr double SlowStep = 0.10;            // Half a step in metres, creeping and flat out.
+	constexpr double LongStep = 0.19;
+	constexpr double GallopFrom = 1.5;           // Metres per second.
+	constexpr double GallopAt = 2.2;
+	constexpr double MostLook = 55.0;            // Degrees to either side.
+	constexpr double LookMetres = 6.0;
+	constexpr double KnowsHandFrom = 0.3;        // Trust. From here on it looks up at the hand.
+	constexpr double EyeMetres = 0.6;
+
+	double Toward(double Share, bool bOn, double Seconds, double PerSecond)
+	{
+		return FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, PerSecond);
+	}
+}
+
+ASimSnaggleActor::ASimSnaggleActor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ASimSnaggleActor::SetValley(ASimValleyActor* InValley)
+{
+	Valley = InValley;
+	Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Snaggle/SK_Snaggle/SkeletalMeshes/SK_Snaggle.SK_Snaggle"), FStringView(), LOAD_NoWarn | LOAD_Quiet);
+	Coat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Snaggle/M_Snaggle.M_Snaggle"), FStringView(), LOAD_NoWarn | LOAD_Quiet);
+	const bool bReady = Valley && Mesh && Coat;
+	SetActorTickEnabled(bReady);
+	if (!bReady)
+	{
+		UE_LOG(LogSimSnaggle, Display, TEXT("The Snaggle model is not in Content/Snaggle, so Snaggles are plain shapes"));
+		return;
+	}
+	Valley->HidePlainSnaggles();
+	AddTickPrerequisiteActor(Valley); // The valley steps the world first.
+}
+
+USkeletalMeshComponent* ASimSnaggleActor::AddModel()
+{
+	USkeletalMeshComponent* Model = NewObject<USkeletalMeshComponent>(this);
+	Model->SetupAttachment(RootComponent);
+	Model->SetMobility(EComponentMobility::Movable);
+	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Model->SetSkeletalMeshAsset(Mesh);
+	Model->SetMaterial(0, Coat);
+	Model->SetAnimInstanceClass(USimSnaggleAnim::StaticClass());
+	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Model->RegisterComponent();
+	return Model;
+}
+
+bool ASimSnaggleActor::FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	FPlaySpot Spot;
+	const bool bCross = Snaggle.Doing == ESnaggleDoing::Warning || Snaggle.Doing == ESnaggleDoing::Charging;
+	if (bCross && Snaggle.TargetId != SimWorld::NoCreature && Valley->GetSession()->GetCreaturePose(Snaggle.TargetId, Spot))
+	{
+		Out = ASimValleyActor::ToUnreal(Spot.Position, 0.3);
+		return true;
+	}
+	const FWorldHand& Hand = World.GetHand();
+	const bool bAwake = Snaggle.Doing != ESnaggleDoing::Sleeping && Snaggle.Doing != ESnaggleDoing::Eating && Snaggle.Doing != ESnaggleDoing::Leaving;
+	if (Hand.bPresent && bAwake && (bCross || Snaggle.Trust >= KnowsHandFrom)
+		&& FMath::Square(Hand.Position.X - Snaggle.Position.X) + FMath::Square(Hand.Position.Y - Snaggle.Position.Y) < FMath::Square(LookMetres))
+	{
+		Out = ASimValleyActor::ToUnreal(Hand.Position, 0.5);
+		return true;
+	}
+	return false;
+}
+
+void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds)
+{
+	USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	FSnagglePose& Pose = Anim->Pose;
+	const bool bAsleep = Snaggle.Doing == ESnaggleDoing::Sleeping;
+	Pose.Time += Seconds;
+	Pose.Sleep = Toward(Pose.Sleep, bAsleep, Seconds, 1.6);
+	Pose.Warn = Toward(Pose.Warn, Snaggle.Doing == ESnaggleDoing::Warning, Seconds, 7.0);
+	Pose.Eat = Toward(Pose.Eat, Snaggle.Doing == ESnaggleDoing::Eating, Seconds, 4.0);
+	Pose.Charge = Toward(Pose.Charge, Snaggle.Doing == ESnaggleDoing::Charging, Seconds, 9.0);
+
+	// The feet go by the ground covered. Faster means longer steps too, and then a gallop.
+	Pose.Move = Toward(Pose.Move, Shape.Speed > 0.06, Seconds, 9.0);
+	Pose.Gallop = FMath::FInterpTo(Pose.Gallop, FMath::SmoothStep(GallopFrom, GallopAt, Shape.Speed), Seconds, 8.0);
+	Pose.HalfStep = FMath::Lerp(SlowStep, LongStep, FMath::Clamp(Shape.Speed / GallopAt, 0.0, 1.0));
+	Pose.Round += Shape.Speed * Seconds / USimSnaggleAnim::MetresPerRound(Pose.HalfStep, Pose.Gallop);
+
+	// It looks at somebody, or about.
+	double Left = bAsleep ? 0.0 : 16.0 * FMath::Sin(Pose.Time * 0.43) * FMath::Sin(Pose.Time * 0.19 + 1.0) * (1.0 - Pose.Eat);
+	double Down = 0.0;
+	FVector At;
+	if (FindWhatItLooksAt(Snaggle, At))
+	{
+		const FVector Way = At - Shape.LastPlace;
+		Left = -FMath::FindDeltaAngleDegrees(Shape.Yaw, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
+		Down = FMath::RadiansToDegrees(FMath::Atan2(EyeMetres * 100.0 - Way.Z, FMath::Max(Way.Size2D(), 60.0)));
+	}
+	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -MostLook, MostLook), Seconds, 5.0);
+	Pose.LookDown = FMath::FInterpTo(Pose.LookDown, FMath::Clamp(Down, -15.0, 25.0), Seconds, 5.0);
+
+	const double SinceBlink = FMath::Fmod(Pose.Time + 1.7 * FMath::Sin(Pose.Time * 0.1), 4.3);
+	const double Blink = SinceBlink < 0.2 ? FMath::Sin(UE_DOUBLE_PI * SinceBlink / 0.2) : 0.0;
+	const double Sleepy = 0.45 * FMath::SmoothStep(0.6, 0.9, Snaggle.Tiredness); // Heavy lids before it goes to bed.
+	Pose.Lids = FMath::Max3(Pose.Sleep, Blink, Sleepy);
+}
+
+void ASimSnaggleActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const FWorld* World = Valley->GetSimWorld();
+	const FPlaySession* Session = Valley->GetSession();
+	const bool bOtherWorld = WorldsShown != Valley->GetWorldsShown();
+	WorldsShown = Valley->GetWorldsShown();
+
+	const int Count = World && Session && !bOtherWorld ? World->GetSnaggleCount() : 0;
+	while (Shown.Num() > Count)
+	{
+		if (Shown.Last().Model)
+		{
+			Shown.Last().Model->DestroyComponent();
+		}
+		Shown.Pop();
+	}
+
+	for (int Id = 0; Id < Count; ++Id)
+	{
+		FPlaySpot Spot;
+		if (!Session->GetSnagglePose(Id, Spot))
+		{
+			continue;
+		}
+		const FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0);
+		const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
+		if (Id >= Shown.Num())
+		{
+			FShownSnaggle& New = Shown.AddDefaulted_GetRef();
+			New.Model = AddModel();
+			New.LastPlace = Place;
+			New.Yaw = Facing;
+		}
+		FShownSnaggle& Shape = Shown[Id];
+		if (DeltaSeconds > 0.0f)
+		{
+			const double Seconds = DeltaSeconds;
+			const double Turn = FMath::Clamp(FMath::FindDeltaAngleDegrees(Shape.Yaw, Facing) * FMath::Min(1.0, 9.0 * Seconds), -TurnPerSecond * Seconds, TurnPerSecond * Seconds);
+			Shape.Yaw = FRotator::NormalizeAxis(Shape.Yaw + Turn);
+			const double Walked = FVector::Dist2D(Place, Shape.LastPlace) / 100.0;
+			const double Now = FMath::Max(Walked, FMath::DegreesToRadians(FMath::Abs(Turn)) * SnaggleTurnMetres) / Seconds;
+			Shape.Speed = FMath::FInterpTo(Shape.Speed, Walked / Seconds > 10.0 ? 0.0 : Now, Seconds, 14.0);
+		}
+		Shape.LastPlace = Place;
+		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
+		ShowMoves(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
+	}
+}

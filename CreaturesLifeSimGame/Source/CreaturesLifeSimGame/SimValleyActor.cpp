@@ -324,7 +324,7 @@ void ASimValleyActor::DrawThings()
 		Looks[Nose]->AddInstance(FTransform(NoseRotation, NosePlaceUnreal, Table[Nose].Size * Size), true);
 	}
 
-	for (int Id = 0; Id < SimWorld->GetSnaggleCount(); ++Id)
+	for (int Id = 0; bPlainSnaggles && Id < SimWorld->GetSnaggleCount(); ++Id)
 	{
 		DrawSnaggle(Id);
 	}

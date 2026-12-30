@@ -1,0 +1,59 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "SimSnaggleActor.generated.h"
+
+class ASimValleyActor;
+class UMaterialInterface;
+class USkeletalMesh;
+class USkeletalMeshComponent;
+struct FSnaggle;
+
+// One Snaggle on screen.
+USTRUCT()
+struct FShownSnaggle
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Model;
+
+	FVector LastPlace = FVector::ZeroVector;
+	double Yaw = 0.0;       // The way the model faces. It turns after the Snaggle itself, which can turn at once.
+	double Speed = 0.0;     // Metres per second, smoothed. Turning on the spot counts too.
+};
+
+// The Snaggles, each with its own model. Without the model in Content/Snaggle the
+// valley goes on drawing them from plain shapes.
+UCLASS()
+class CREATURESLIFESIMGAME_API ASimSnaggleActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASimSnaggleActor();
+	virtual void Tick(float DeltaSeconds) override;
+
+	void SetValley(ASimValleyActor* InValley); // Takes over from the plain shapes, if the model is there.
+
+private:
+	USkeletalMeshComponent* AddModel();
+	void ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
+	bool FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) const;
+
+	UPROPERTY()
+	TObjectPtr<ASimValleyActor> Valley;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Mesh;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Coat;
+
+	// In the order of their ids.
+	UPROPERTY()
+	TArray<FShownSnaggle> Shown;
+
+	int WorldsShown = 0; // Which world the models belong to.
+};

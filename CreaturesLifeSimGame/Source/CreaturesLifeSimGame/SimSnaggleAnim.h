@@ -1,0 +1,52 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "SimSnaggleAnim.generated.h"
+
+// What to show in one frame. A share is from 0, not at all, to 1.
+struct FSnagglePose
+{
+	double Time = 0.0;      // Seconds.
+	double Round = 0.0;     // Rounds of the four feet so far. It goes with the ground covered, so that no foot slides.
+	double Move = 0.0;      // Share: standing to walking.
+	double Gallop = 0.0;    // Share: walking to galloping.
+	double HalfStep = 0.0;  // Metres a foot is set down ahead of its shoulder, at the model's own size.
+	double Sleep = 0.0;
+	double Warn = 0.0;
+	double Eat = 0.0;
+	double Charge = 0.0;
+	double Lids = 0.0;      // 0 open, 1 shut.
+	double LookLeft = 0.0;  // Degrees that the head turns from straight ahead.
+	double LookDown = 0.0;
+};
+
+// Works out the bones, on Unreal's own threads.
+struct FSimSnaggleAnimProxy : public FAnimInstanceProxy
+{
+	FSimSnaggleAnimProxy() = default;
+	explicit FSimSnaggleAnimProxy(UAnimInstance* Instance) : FAnimInstanceProxy(Instance) {}
+
+	virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override;
+	virtual bool Evaluate(FPoseContext& Output) override;
+
+private:
+	FSnagglePose Pose;
+};
+
+// Moves a Snaggle. There are no recorded animations: every bone is worked out from the pose.
+UCLASS(Transient, NotBlueprintable)
+class CREATURESLIFESIMGAME_API USimSnaggleAnim : public UAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	FSnagglePose Pose; // Set by whoever shows it, each frame.
+
+	// How far it gets, at the model's own size, while each foot goes round once.
+	static double MetresPerRound(double HalfStep, double Gallop);
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FSimSnaggleAnimProxy(this); }
+};

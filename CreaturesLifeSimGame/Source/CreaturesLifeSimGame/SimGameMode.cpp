@@ -8,6 +8,7 @@
 #include "SimPlayerController.h"
 #include "SimSkyActor.h"
 #include "SimTreeHouseActor.h"
+#include "SimSnaggleActor.h"
 #include "SimWembitActor.h"
 
 ASimGameMode::ASimGameMode()
@@ -58,6 +59,11 @@ void ASimGameMode::BeginPlay()
 	if (Wembits)
 	{
 		Wembits->SetValley(Valley);
+	}
+	ASimSnaggleActor* Snaggles = World->SpawnActor<ASimSnaggleActor>(OriginLocation, OriginRotation);
+	if (Snaggles)
+	{
+		Snaggles->SetValley(Valley);
 	}
 
 	// Position player
