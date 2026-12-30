@@ -1696,7 +1696,12 @@ void FWorld::UpdateEggsOneSecond()
 		{
 			Egg.SecondsLeft = Egg.SecondsLeft > 1.0 ? Egg.SecondsLeft - 1.0 : 0.0;
 			const bool bRoom = Rules.MaxCreatures <= 0 || GetLivingCreatureCount() < Rules.MaxCreatures;
-			if (Egg.SecondsLeft <= 0.0 && bRoom)
+			bool bInMouth = false;
+			for (int Id = 0; Id < GetSnaggleCount(); ++Id)
+			{
+				bInMouth = bInMouth || Snaggles[Idx(Id)].HasInMouth(Shell->Id);
+			}
+			if (Egg.SecondsLeft <= 0.0 && bRoom && !bInMouth)
 			{
 				// It hatches where the egg lies, or in the arms of whoever carries it.
 				const int ChildId = AddCreature(Egg.Genome, Egg.Sex, Shell->Area, Shell->Position);

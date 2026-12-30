@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SimWorld.h"
+#include "SimShownThing.h"
 #include "SimGrowthActor.generated.h"
 
 class ASimValleyActor;
@@ -38,14 +39,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> LeafMesh;
 
-	// Where each loose thing was drawn last. One that is taken or let go moves there in a moment.
-	struct FShownThing
-	{
-		FVector Foot = FVector::ZeroVector;
-		FVector From = FVector::ZeroVector;
-		double Seconds = 1000.0; // Since it was taken or let go.
-		int Holder = -1;         // The wembit, or below -1 a Snaggle.
-	};
 	TMap<int, FShownThing> Shown;
 
 	int BuiltFor = 0;       // The valley's count of worlds shown when the plants were built.

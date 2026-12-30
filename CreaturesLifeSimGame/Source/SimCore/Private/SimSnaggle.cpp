@@ -70,6 +70,18 @@ namespace
 	constexpr double ScoldFear = 0.09;          // Per second, from each. One alone does not make it drop the food.
 	constexpr double MouthAhead = 0.88;         // From its middle.
 
+	// Eggs.
+	constexpr double EggGapSeconds = 3600.0;    // It takes one a day at most,
+	constexpr double EggLostSeconds = 60.0;     // and looks for no other so soon after one that somebody came to guard.
+	constexpr double EggGuardedWithin = 4.0;    // Metres. By a wembit that is awake and no baby, or by the hand.
+	constexpr double EggSpeed = 0.9;
+	constexpr double CarryEggSpeed = 1.2;       // With care.
+	constexpr double SeekEggSeconds = 30.0;
+	constexpr double CarryEggSeconds = 180.0;
+	constexpr double EggFromDen = 1.5;          // Metres. Beside the place where it sleeps.
+	constexpr double EggDenTaken = 3.0;         // It wants one egg at a time. One this near its den is there already.
+	constexpr double ParentScolds = 2.0;        // A parent alone can make it lay the egg down.
+
 	// Trust in the caretaker, from 0 to 1.
 	constexpr double TrustPerGift = 0.03;     // For each bite of food the hand brought it.
 	constexpr double TrustPerScratch = 0.03;
@@ -256,7 +268,7 @@ int FWorld::GetScoldedId(const FWorldCreature& Body) const
 		return -1;
 	}
 	const FSnaggle* S = NearestSnaggle(Body.Position);
-	return S->Doing == ESnaggleDoing::CarryingOff && SnaggleApart(S->Position, Body.Position) < ScoldsWithin
+	return (S->Doing == ESnaggleDoing::CarryingOff || S->Doing == ESnaggleDoing::CarryingEgg) && SnaggleApart(S->Position, Body.Position) < ScoldsWithin
 		&& CanReach(Body.Area, Body.Position, S->Area, S->Position) ? S->Id : -1;
 }
 
@@ -277,7 +289,15 @@ bool FWorld::Scold(FWorldCreature& Body)
 		WalkToward(Body, S.Area, S.Position, ScoldsFrom);
 	}
 	Body.Facing = std::atan2(S.Position.Y - Body.Position.Y, S.Position.X - Body.Position.X);
-	S.Fear = Limit(S.Fear + ScoldFear * StepSeconds);
+	double Share = 1.0;
+	for (const FWorldEgg& Egg : Eggs)
+	{
+		if (S.HasInMouth(Egg.ObjectId) && (Egg.MotherId == Body.Id || Egg.FatherId == Body.Id))
+		{
+			Share = ParentScolds;
+		}
+	}
+	S.Fear = Limit(S.Fear + Share * ScoldFear * StepSeconds);
 	S.AwayFrom = Body.Position;
 	return true;
 }
@@ -307,6 +327,76 @@ void FWorld::SnaggleTakes(FSnaggle& S, const FWorldObject& Food)
 	S.GoalArea = S.DenArea;
 	S.Goal = S.Den;
 	SnaggleDo(S, ESnaggleDoing::CarryingOff, CarryOffAtMostSeconds);
+}
+
+bool FWorld::IsEggFree(const FSnaggle& S, const FWorldObject& Shell) const
+{
+	if (Shell.bRemoved || Shell.bInHand || Shell.CarriedById != SimWorld::NoCreature || !SnaggleMayEnter(Shell.Area)
+		|| (Shell.Area == S.DenArea && SnaggleApart(Shell.Position, S.Den) < EggDenTaken))
+	{
+		return false;
+	}
+	if (Hand.bPresent && SnaggleApart(Hand.Position, Shell.Position) < EggGuardedWithin && CanReach(Shell.Area, Shell.Position, Hand.Area, Hand.Position))
+	{
+		return false;
+	}
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping() && Body.Creature.GetStage() != ELifeStage::Baby
+			&& SnaggleApart(Body.Position, Shell.Position) < EggGuardedWithin && CanReach(Shell.Area, Shell.Position, Body.Area, Body.Position))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+int FWorld::FindFreeEgg(const FSnaggle& S) const
+{
+	int BestId = SimWorld::NoObject;
+	double Nearest = SnaggleSightRange;
+	for (const FWorldEgg& Egg : Eggs)
+	{
+		const FWorldObject* Shell = FindObject(Egg.ObjectId);
+		if (Shell == nullptr || Shell->bRemoved)
+		{
+			continue;
+		}
+		if (Shell->Area == S.DenArea && SnaggleApart(Shell->Position, S.Den) < EggDenTaken)
+		{
+			return SimWorld::NoObject;
+		}
+		const double Far = SnaggleApart(S.Position, Shell->Position);
+		if (Far < Nearest && CanReach(S.Area, S.Position, Shell->Area, Shell->Position) && IsEggFree(S, *Shell))
+		{
+			Nearest = Far;
+			BestId = Shell->Id;
+		}
+	}
+	return BestId;
+}
+
+FVec2 FWorld::EggPlace(const FSnaggle& S) const
+{
+	const FVec2 Middle = GetArea(S.DenArea).Setup.Centre;
+	const double Far = SnaggleApart(Middle, S.Den);
+	const double Share = Far > EggFromDen ? EggFromDen / Far : 1.0;
+	return FVec2{S.Den.X + Share * (Middle.X - S.Den.X), S.Den.Y + Share * (Middle.Y - S.Den.Y)};
+}
+
+void FWorld::SnaggleTakesEgg(FSnaggle& S, const FWorldObject& Shell)
+{
+	int MotherId = SimWorld::NoCreature;
+	for (const FWorldEgg& Egg : Eggs)
+	{
+		MotherId = Egg.ObjectId == Shell.Id ? Egg.MotherId : MotherId;
+	}
+	Note(EWorldEvent::SnaggleTookEgg, true, MotherId, SimWorld::NoCreature, Shell.Id, Shell.Area, Shell.Position, 0.0);
+	++S.TimesTookEgg;
+	S.NextEggStep = StepCount + SnaggleSteps(EggGapSeconds);
+	S.GoalArea = S.DenArea;
+	S.Goal = EggPlace(S);
+	SnaggleDo(S, ESnaggleDoing::CarryingEgg, CarryEggSeconds);
 }
 
 void FWorld::SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds)
@@ -437,6 +527,10 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	{
 		return;
 	}
+	if ((S.Doing == ESnaggleDoing::SeekingEgg || S.Doing == ESnaggleDoing::CarryingEgg) && S.Fear < AfraidFrom)
+	{
+		return;
+	}
 	if ((S.Doing == ESnaggleDoing::Raiding || S.Doing == ESnaggleDoing::CarryingOff) && S.Fear < AfraidFrom)
 	{
 		// It has eyes for the food only.
@@ -544,6 +638,18 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 		return;
 	}
 
+	// It likes round things. One that trusts the caretaker leaves the eggs alone.
+	if (S.Trust < FriendFrom && StepCount >= S.NextEggStep)
+	{
+		const int EggId = FindFreeEgg(S);
+		if (EggId != SimWorld::NoObject)
+		{
+			S.FoodId = EggId;
+			SnaggleDo(S, ESnaggleDoing::SeekingEgg, SeekEggSeconds);
+			return;
+		}
+	}
+
 	// A friend comes to see what the hand is doing.
 	if (S.Trust >= FriendFrom && bHandHere && HandFar < SnaggleSightRange && SnaggleMayEnter(Hand.Area))
 	{
@@ -587,7 +693,7 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 
 void FWorld::SnaggleKeepsOut(FSnaggle& S)
 {
-	const bool bForFood = S.Doing == ESnaggleDoing::Seeking || S.Doing == ESnaggleDoing::Raiding;
+	const bool bForFood = S.Doing == ESnaggleDoing::Seeking || S.Doing == ESnaggleDoing::Raiding || S.Doing == ESnaggleDoing::SeekingEgg;
 	FVec2 To = S.Goal;
 	if (S.Area != S.GoalArea)
 	{
@@ -612,7 +718,7 @@ void FWorld::SnaggleKeepsOut(FSnaggle& S)
 	};
 	for (const FWorldObject& Object : Objects)
 	{
-		if (Object.bRemoved || Object.Area != S.Area || Object.CarriedById != SimWorld::NoCreature)
+		if (Object.bRemoved || Object.Area != S.Area || Object.CarriedById != SimWorld::NoCreature || S.HasInMouth(Object.Id))
 		{
 			continue;
 		}
@@ -816,6 +922,45 @@ void FWorld::StepSnaggle(FSnaggle& S)
 		{
 			S.NextBiteStep = StepCount + SnaggleSteps(BiteSeconds);
 			SnaggleDo(S, ESnaggleDoing::Eating, 60.0);
+		}
+		break;
+	}
+
+	case ESnaggleDoing::SeekingEgg:
+	case ESnaggleDoing::CarryingEgg:
+	{
+		FWorldObject* Shell = FindObjectMutable(S.FoodId);
+		if (S.Doing == ESnaggleDoing::SeekingEgg)
+		{
+			if (Shell == nullptr || StepCount >= S.UntilStep || !IsEggFree(S, *Shell))
+			{
+				S.FoodId = SimWorld::NoObject;
+				S.NextEggStep = StepCount + SnaggleSteps(EggLostSeconds);
+				SnaggleDo(S, ESnaggleDoing::Resting, 2.0);
+				break;
+			}
+			S.Goal = Shell->Position;
+			S.GoalArea = Shell->Area;
+			if (SnaggleWalk(S, EggSpeed, MouthAhead) && SnaggleApart(S.Position, Shell->Position) <= MouthAhead + 0.01)
+			{
+				SnaggleTakesEgg(S, *Shell);
+			}
+			break;
+		}
+		if (Shell == nullptr || Shell->bRemoved || Shell->bInHand || Shell->CarriedById != SimWorld::NoCreature || StepCount >= S.UntilStep)
+		{
+			S.FoodId = SimWorld::NoObject; // The hand took it back, or there is no way home.
+			SnaggleDo(S, ESnaggleDoing::Resting, 2.0);
+			break;
+		}
+		const bool bHome = SnaggleWalk(S, CarryEggSpeed, MouthAhead);
+		Shell->Area = S.Area;
+		Shell->Position = ClampToArea(S.Area, FVec2{S.Position.X + MouthAhead * std::cos(S.Facing), S.Position.Y + MouthAhead * std::sin(S.Facing)});
+		Shell->MovedAtStep = StepCount;
+		if (bHome)
+		{
+			S.FoodId = SimWorld::NoObject;
+			SnaggleDo(S, ESnaggleDoing::Resting, 6.0);
 		}
 		break;
 	}

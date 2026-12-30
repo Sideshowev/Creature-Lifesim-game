@@ -119,7 +119,8 @@ void ASimSnaggleActor::ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle
 	const bool bAwake = Snaggle.Doing != ESnaggleDoing::Sleeping;
 	const bool bFlinches = bAwake && Shape.FlinchSeconds < SnaggleFlinchSeconds;
 	const bool bCalm = Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging && Snaggle.Doing != ESnaggleDoing::Leaving
-		&& Snaggle.Doing != ESnaggleDoing::Raiding && Snaggle.Doing != ESnaggleDoing::CarryingOff;
+		&& Snaggle.Doing != ESnaggleDoing::Raiding && Snaggle.Doing != ESnaggleDoing::CarryingOff
+		&& Snaggle.Doing != ESnaggleDoing::CarryingEgg;
 	const bool bEnjoys = bCalm && !bFlinches && Shape.ScratchSeconds < SnaggleEnjoySeconds;
 	Pose.Flinch = FMath::FInterpTo(Pose.Flinch, bFlinches ? Shape.FlinchShare : 0.0, Seconds, bFlinches ? 20.0 : 4.0);
 	Pose.Enjoy = FMath::FInterpTo(Pose.Enjoy, bEnjoys ? (bAwake ? 1.0 : AsleepShare) : 0.0, Seconds, bAwake ? 5.0 : 3.0);
@@ -197,10 +198,21 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	Pose.Warn = Toward(Pose.Warn, Snaggle.Doing == ESnaggleDoing::Warning, Seconds, 7.0);
 	Pose.Eat = Toward(Pose.Eat, Snaggle.Doing == ESnaggleDoing::Eating, Seconds, 4.0);
 	Pose.Raid = Toward(Pose.Raid, Snaggle.Doing == ESnaggleDoing::Raiding, Seconds, 7.0);
-	Pose.Loot = Toward(Pose.Loot, Snaggle.Doing == ESnaggleDoing::CarryingOff, Seconds, 6.0);
+	Pose.Loot = Toward(Pose.Loot, Snaggle.Doing == ESnaggleDoing::CarryingOff || Snaggle.Doing == ESnaggleDoing::CarryingEgg, Seconds, 6.0);
 	// Down for a bite, and up to chew it.
 	const double Meal = FMath::Frac(Pose.Time / SnaggleBiteSeconds);
 	Pose.Bite = Pose.Eat * FMath::SmoothStep(0.0, 0.2, Meal) * (1.0 - FMath::SmoothStep(0.35, 0.55, Meal));
+	// Down to an egg, and down again to lay it on the ground.
+	Shape.LaidSeconds = Snaggle.Doing == ESnaggleDoing::CarryingEgg ? 0.0 : Shape.LaidSeconds + Seconds;
+	if (Snaggle.Doing == ESnaggleDoing::SeekingEgg)
+	{
+		const double Far = FMath::Sqrt(FMath::Square(Snaggle.Goal.X - Snaggle.Position.X) + FMath::Square(Snaggle.Goal.Y - Snaggle.Position.Y));
+		Pose.Bite = 1.0 - FMath::SmoothStep(0.95, 1.5, Far);
+	}
+	else if (Snaggle.Doing == ESnaggleDoing::Resting && Shape.LaidSeconds < 1.2)
+	{
+		Pose.Bite = FMath::SmoothStep(0.0, 0.5, Shape.LaidSeconds) * (1.0 - FMath::SmoothStep(0.7, 1.2, Shape.LaidSeconds));
+	}
 	Pose.Charge = Toward(Pose.Charge, Snaggle.Doing == ESnaggleDoing::Charging, Seconds, 9.0);
 
 	// The feet go by the ground covered. Faster means longer steps too, and then a gallop.

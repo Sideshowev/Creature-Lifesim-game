@@ -456,11 +456,12 @@ bool FPlaySession::PickNotice(int Index, FPlaySpot& Out)
 	FPlayNotice& Notice = Notices[static_cast<std::size_t>(Index)];
 	Notice.bSeen = true;
 	const FWorldEvent& Event = Notice.Event;
-	if (Event.Type == EWorldEvent::EggLaid && FindObjectSpot(Event.ObjectId, Out))
+	const bool bEgg = Event.Type == EWorldEvent::EggLaid || Event.Type == EWorldEvent::SnaggleTookEgg; // To where it is now.
+	if (bEgg && FindObjectSpot(Event.ObjectId, Out))
 	{
 		return true;
 	}
-	if (Event.Type != EWorldEvent::EggLaid && FindCreatureSpot(Event.CreatureId, Out))
+	if (!bEgg && FindCreatureSpot(Event.CreatureId, Out))
 	{
 		return true;
 	}

@@ -373,8 +373,10 @@ void ASimEggActor::Tick(float DeltaSeconds)
 		}
 		Egg.bSeen = true;
 		Egg.Foot = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(*World, *Object));
+		const bool bInMouth = Valley->FindInMouth(*Object, Egg.Foot);
+		Egg.Foot = Egg.Moves.Move(Egg.Foot, bInMouth ? FShownThing::InMouth : Object->CarriedById != SimWorld::NoCreature ? Object->CarriedById : FShownThing::Nobody, DeltaSeconds, 0.5); // Laid down with care.
 		Egg.Floor = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0).Z;
-		Egg.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
+		Egg.Yaw = ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object->Id);
 		ShowWhole(Egg, Inside.SecondsLeft, DeltaSeconds);
 	}
 

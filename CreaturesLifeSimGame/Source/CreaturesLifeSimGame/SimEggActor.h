@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SimWorld.h"
+#include "SimShownThing.h"
 #include "SimEggActor.generated.h"
 
 class ASimValleyActor;
@@ -22,6 +23,7 @@ struct FShownEgg
 	TObjectPtr<UStaticMeshComponent> Cap;
 
 	FVector Foot = FVector::ZeroVector;     // Where it stands, in Unreal units.
+	FShownThing Moves;                      // When it is taken and let go.
 	double Floor = 0.0;                     // The height of the ground there.
 	double Yaw = 0.0;
 	double Time = 0.0;                      // Seconds. Each egg starts elsewhere in its rocking.

@@ -384,7 +384,9 @@ enum class ESnaggleDoing : std::uint8_t
 	Sleeping,   // In its den.
 	Charging,   // Runs at one that would not take its warnings.
 	Raiding,    // Runs in to snatch food from under the noses of wembits.
-	CarryingOff // Has it in its mouth, and makes for its den.
+	CarryingOff, // Has it in its mouth, and makes for its den.
+	SeekingEgg,  // Walks up to an egg that nobody guards.
+	CarryingEgg  // Takes it to its den, and lays it down there whole.
 };
 
 // A Snaggle: a big, shaggy, grumpy animal that shares the valley with the
@@ -444,7 +446,11 @@ struct FSnaggle
 	int TargetId = SimWorld::NoCreature;     // The one it warns or charges.
 	int TimesCharged = 0;
 	int TimesStruck = 0;
+	int TimesTookEgg = 0;
+	std::int64_t NextEggStep = 0;    // It leaves eggs alone until then.
 	FSimRandom Random;               // Its own chance, so that it does not change the luck of anybody else.
+
+	bool HasInMouth(int ObjectId) const { return FoodId == ObjectId && (Doing == ESnaggleDoing::CarryingOff || Doing == ESnaggleDoing::CarryingEgg); }
 };
 
 // Something that happened, with its time (scope doc, Step 11: event log).
@@ -468,7 +474,8 @@ enum class EWorldEvent : std::uint8_t
 	BeaconSounded, // Value: how many creatures heard.
 	GateOpened,    // Creature: the one that opened it. Object: the gate. Value: the join.
 	SnaggleStruck, // Creature: the one it ran into. Value: its health after. Notice.
-	SnaggleStole   // Creature: the nearest wembit. Object: the food.
+	SnaggleStole,  // Creature: the nearest wembit. Object: the food.
+	SnaggleTookEgg // Creature: the mother, if it has one. Object: the egg. Notice.
 };
 
 struct FWorldEvent
@@ -818,6 +825,10 @@ private:
 	void SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds);
 	bool SnaggleWalk(FSnaggle& S, double Speed, double StopWithin);   // True when it is there, or there is no way.
 	bool SnaggleMayEnter(int Area) const;
+	bool IsEggFree(const FSnaggle& S, const FWorldObject& Shell) const; // It may take it: nobody guards it.
+	int FindFreeEgg(const FSnaggle& S) const;
+	FVec2 EggPlace(const FSnaggle& S) const;                            // Beside its den.
+	void SnaggleTakesEgg(FSnaggle& S, const FWorldObject& Shell);
 	bool SnaggleRaids(const FSnaggle& S, int FoodId) const;   // Is this food it would have to snatch?
 	void SnaggleTakes(FSnaggle& S, const FWorldObject& Food);
 	void SnaggleKeepsOut(FSnaggle& S);           // It goes round plants and other things.

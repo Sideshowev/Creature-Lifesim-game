@@ -240,9 +240,6 @@ void ASimGrowthActor::BuildPlants(const FWorld& World)
 
 void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 {
-	constexpr double LiftSeconds = 0.35;
-	constexpr double FallSeconds = 0.28;
-	constexpr double FarthestCm = 200.0; // It was put elsewhere, not taken.
 	TMap<int, FShownThing> Now;
 	TArray<FTransform> Placed[PartCount];
 
@@ -284,27 +281,9 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		FBase Thing;
 		Thing.Foot = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(World, Object));
 		const bool bInMouth = Valley->FindInMouth(Object, Thing.Foot);
-		const int Holder = bInMouth ? -2 : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : -1;
-		const FShownThing* Before = Shown.Find(Object.Id);
-		FShownThing Next = Before ? *Before : FShownThing();
-		Next.Seconds += Seconds;
-		if (Before && Before->Holder != Holder)
-		{
-			Next.From = Before->Foot;
-			Next.Seconds = FVector::Dist(Before->Foot, Thing.Foot) < FarthestCm ? 0.0 : 1000.0;
-		}
-		Next.Holder = Holder;
-		const double Part = Next.Seconds / (Holder == -1 ? FallSeconds : LiftSeconds);
-		if (Part < 1.0)
-		{
-			// Up before the body and then in over the head, or out first and then down.
-			const double In = Holder == -1 ? 1.0 - FMath::Cube(1.0 - Part) : FMath::Cube(Part);
-			const double Up = Holder == -1 ? Part * Part : 1.0 - FMath::Square(1.0 - Part);
-			const FVector To = Thing.Foot;
-			Thing.Foot = FMath::Lerp(Next.From, To, In);
-			Thing.Foot.Z = FMath::Lerp(Next.From.Z, To.Z, Up);
-		}
-		Next.Foot = Thing.Foot;
+		const int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
+		FShownThing Next = Shown.FindRef(Object.Id);
+		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds);
 		Now.Add(Object.Id, Next);
 		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object.Id), 0.0).Quaternion();
 		if (Type.Kind != EObjectKind::Toy && Type.Bites > 0)

@@ -664,3 +664,175 @@ SIM_TEST(Snaggle_GetsPastAPlantThatSomebodySleepsUnder)
 		SIM_CHECK(Closest > 0.6);
 	}
 }
+
+namespace
+{
+	// The meadow with an egg that lies 8 metres from the Snaggle and its den.
+	struct FEggMeadow : FMeadow
+	{
+		int Egg = SimWorld::NoObject;
+		FSnaggle& S;
+
+		explicit FEggMeadow(int MotherId = SimWorld::NoCreature, double SecondsToHatch = 3000.0)
+			: FMeadow(33), S(const_cast<FSnaggle&>(World.GetSnaggleAt(0)))
+		{
+			Egg = World.AddEgg(SimGenome::MakeStarter(0), ESex::Female, Area, FVec2{5.0, 0.0}, SecondsToHatch, MotherId);
+			S.Hunger = 0.0;
+			World.Step();
+		}
+
+		int AddGrown(FVec2 Position)
+		{
+			const int Id = World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, Area, Position);
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+			return Id;
+		}
+
+		bool RunUntil(ESnaggleDoing Doing, double Seconds)
+		{
+			for (int Step = 0; Step < Seconds * 20.0 && S.Doing != Doing; ++Step)
+			{
+				World.Step();
+			}
+			return S.Doing == Doing;
+		}
+
+		double EggFrom(FVec2 Place) const
+		{
+			const FWorldObject* Shell = World.FindObject(Egg);
+			return Shell != nullptr ? std::hypot(Shell->Position.X - Place.X, Shell->Position.Y - Place.Y) : 1000.0;
+		}
+	};
+}
+
+SIM_TEST(Snaggle_TakesAnEggNobodyGuardsToItsDenAndKeepsItWhole)
+{
+	FEggMeadow M;
+	SIM_CHECK(M.RunUntil(ESnaggleDoing::CarryingEgg, 60.0));
+	int Told = 0;
+	for (int Index = 0; Index < M.World.GetEventCount(); ++Index)
+	{
+		const FWorldEvent& Event = M.World.GetEventAt(Index);
+		Told += Event.Type == EWorldEvent::SnaggleTookEgg && Event.bNotice && Event.ObjectId == M.Egg ? 1 : 0;
+	}
+	SIM_CHECK(Told == 1);
+	SIM_CHECK(M.RunUntil(ESnaggleDoing::Resting, 60.0));
+	SIM_CHECK(M.EggFrom(M.S.Den) < 2.0);
+	// Hungry, with nothing else in the meadow, it still does not eat it, and it does not carry it about.
+	const FVec2 Lies = M.World.FindObject(M.Egg)->Position;
+	M.S.Hunger = 0.9;
+	Run(M.World, 1500.0);
+	SIM_CHECK(M.World.GetEggCount() == 1 && M.EggFrom(Lies) < 0.001);
+	SIM_CHECK(M.S.BitesEaten == 0 && M.S.TimesTookEgg == 1);
+	// And it hatches there.
+	Run(M.World, 1500.0);
+	SIM_CHECK(M.World.GetEggCount() == 0 && M.World.GetLivingCreatureCount() == 1);
+}
+
+SIM_TEST(Snaggle_LeavesAGuardedEggAlone)
+{
+	// 0 a grown wembit, 1 one that sleeps, 2 a baby, 3 the hand, 4 a Snaggle that trusts the caretaker.
+	for (int Case = 0; Case < 5; ++Case)
+	{
+		FEggMeadow M;
+		const FVec2 Beside{7.5, 0.0};
+		const int Id = Case <= 1 ? M.AddGrown(Beside) : Case == 2 ? M.World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, M.Area, Beside) : -1;
+		bool bTaken = false;
+		for (int Step = 0; Step < 40 * 20 && !bTaken; ++Step)
+		{
+			if (Id >= 0)
+			{
+				FWorldCreature& Body = *M.World.FindCreature(Id);
+				Body.Position = Beside;
+				Body.Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+				Body.Creature.GetChemistry().Set(EChemical::Tiredness, Case == 1 ? 1.0 : 0.0);
+			}
+			if (Case == 3)
+			{
+				M.World.MoveHand(M.Area, Beside);
+			}
+			M.S.Trust = Case == 4 ? 0.8 : 0.0;
+			M.World.Step();
+			bTaken = M.S.Doing == ESnaggleDoing::CarryingEgg;
+		}
+		SIM_CHECK(bTaken == (Case == 1 || Case == 2));
+	}
+}
+
+SIM_TEST(Snaggle_AnEggInALitCottageIsSafe)
+{
+	FWorld World(5);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SimOpenValley::AddSnaggle(World, Valley);
+	const int Homes[2] = {Valley.Places.Cradle, Valley.RestCottage};
+	int Eggs[2] = {};
+	for (int Index = 0; Index < 2; ++Index)
+	{
+		Eggs[Index] = World.AddEgg(SimGenome::MakeStarter(0), ESex::Female, Homes[Index], World.GetArea(Homes[Index]).Setup.Centre, 1.0e6);
+	}
+	Run(World, 2.0 * 3600.0);
+	for (int Index = 0; Index < 2; ++Index)
+	{
+		const FWorldObject* Shell = World.FindObject(Eggs[Index]);
+		const FVec2 Middle = World.GetArea(Homes[Index]).Setup.Centre;
+		SIM_CHECK(Shell != nullptr && Shell->Area == Homes[Index] && std::hypot(Shell->Position.X - Middle.X, Shell->Position.Y - Middle.Y) < 0.001);
+	}
+	SIM_CHECK(World.GetSnaggleAt(0).TimesTookEgg == 0);
+}
+
+SIM_TEST(Snaggle_TheHandTakesTheEggBackFromItsMouthAndFromItsDen)
+{
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		FEggMeadow M;
+		SIM_CHECK(M.RunUntil(ESnaggleDoing::CarryingEgg, 60.0));
+		if (Case == 1)
+		{
+			SIM_CHECK(M.RunUntil(ESnaggleDoing::Resting, 60.0));
+		}
+		SIM_CHECK(M.World.MoveHand(M.Area, M.World.FindObject(M.Egg)->Position) && M.World.PickUp(M.Egg));
+		Run(M.World, 1.0);
+		SIM_CHECK(M.S.Doing != ESnaggleDoing::CarryingEgg);
+		SIM_CHECK(M.World.MoveHand(M.Area, FVec2{8.0, 5.0}) && M.World.PutDown());
+		Run(M.World, 600.0);
+		SIM_CHECK(M.World.GetEggCount() == 1 && M.EggFrom(FVec2{8.0, 5.0}) < 0.5);
+	}
+}
+
+SIM_TEST(Snaggle_LaysTheEggDownWholeWhenItsMotherScolds)
+{
+	FEggMeadow M(0);
+	const int Mother = M.AddGrown(FVec2{9.5, 0.0});
+	SIM_CHECK(Mother == 0);
+	M.S.Den = FVec2{-9.0, 0.0}; // Far enough that she has the time.
+	for (int Step = 0; Step < 60 * 20 && M.S.Doing != ESnaggleDoing::CarryingEgg; ++Step)
+	{
+		M.World.FindCreature(Mother)->Position = FVec2{9.5, 0.0};
+		M.World.Step();
+	}
+	SIM_CHECK(M.S.Doing == ESnaggleDoing::CarryingEgg);
+	for (int Step = 0; Step < 10 * 20 && M.S.Doing == ESnaggleDoing::CarryingEgg; ++Step)
+	{
+		FWorldCreature& Body = *M.World.FindCreature(Mother);
+		Body.Position = FVec2{M.S.Position.X + 3.0, 0.0};
+		Body.Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+		M.World.Step();
+	}
+	SIM_CHECK(M.S.Doing == ESnaggleDoing::Leaving);
+	SIM_CHECK(M.World.GetEggCount() == 1 && M.EggFrom(M.S.Den) > 3.0);
+}
+
+SIM_TEST(Snaggle_ASaveWhileItStealsAnEggCarriesOnExactly)
+{
+	for (const ESnaggleDoing Doing : {ESnaggleDoing::SeekingEgg, ESnaggleDoing::CarryingEgg})
+	{
+		FEggMeadow M(SimWorld::NoCreature, 60.0);
+		SIM_CHECK(M.RunUntil(Doing, 60.0));
+		const std::vector<std::uint8_t> Saved = BytesOf(M.World);
+		FWorld Copy;
+		SIM_CHECK(Copy.Load(Saved.data(), Saved.size()) == ELoadResult::Ok);
+		Run(M.World, 120.0);
+		Run(Copy, 120.0);
+		SIM_CHECK(BytesOf(Copy) == BytesOf(M.World));
+	}
+}

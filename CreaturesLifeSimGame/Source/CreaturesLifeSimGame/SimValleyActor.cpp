@@ -466,7 +466,7 @@ bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) cons
 	{
 		const FSnaggle& Snaggle = SimWorld->GetSnaggleAt(Id);
 		FPlaySpot Spot;
-		if (Snaggle.Doing == ESnaggleDoing::CarryingOff && Snaggle.FoodId == Object.Id && Session->GetSnagglePose(Id, Spot))
+		if (Snaggle.HasInMouth(Object.Id) && Session->GetSnagglePose(Id, Spot))
 		{
 			Out = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, CarriedHeight(*SimWorld, Object)) + FRotator(0.0, SnaggleYaws[Id], 0.0).Vector() * MouthMetres * 100.0;
 			return true;
@@ -482,7 +482,7 @@ double ASimValleyActor::CarriedHeight(const FWorld& World, const FWorldObject& O
 	for (int Id = 0; Id < World.GetSnaggleCount(); ++Id)
 	{
 		const FSnaggle& Snaggle = World.GetSnaggleAt(Id);
-		if (Snaggle.Doing == ESnaggleDoing::CarryingOff && Snaggle.FoodId == Object.Id)
+		if (Snaggle.HasInMouth(Object.Id))
 		{
 			return SnaggleMouth;
 		}

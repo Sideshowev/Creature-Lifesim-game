@@ -64,6 +64,7 @@ namespace
 		case EWorldEvent::GateOpened: return Who + TEXT(" opened a gate");
 		case EWorldEvent::SnaggleStruck: return Who + FString::Printf(TEXT(" was charged by a Snaggle, health %d%%"), Percent(Event.Value));
 		case EWorldEvent::SnaggleStole: return TEXT("A Snaggle stole food near ") + Who;
+		case EWorldEvent::SnaggleTookEgg: return TEXT("A Snaggle took the egg of ") + Who;
 		default: break;
 		}
 		return FString();

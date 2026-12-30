@@ -80,6 +80,10 @@ void ASimGameMode::BeginPlay()
 		{
 			Growth->AddTickPrerequisiteActor(Snaggles); // What one carries is drawn at its mouth.
 		}
+		if (Eggs)
+		{
+			Eggs->AddTickPrerequisiteActor(Snaggles);
+		}
 	}
 
 	// Position player
