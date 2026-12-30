@@ -16,6 +16,8 @@ struct FSnagglePose
 	double Sleep = 0.0;
 	double Warn = 0.0;
 	double Eat = 0.0;
+	double Raid = 0.0;      // Runs in low, with its ears back.
+	double Loot = 0.0;      // Holds what it took up out of reach.
 	double Charge = 0.0;
 	double Bite = 0.0;      // Share: its mouth is down at the food.
 	double Enjoy = 0.0;     // Share: a scratch from a hand it trusts.

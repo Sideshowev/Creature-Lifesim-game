@@ -139,12 +139,12 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 	Bend(Chest, About(Z, -0.8 * Sway) * About(Y, -0.6 * Rock) * About(X, -0.6 * Pitch - 3.0 * Pose.Eat));
 
 	// The head stays level while the body rocks, and looks where it wants to.
-	const double Low = 16.0 * Pose.Sleep + 12.0 * Pose.Warn + 8.0 * Pose.Eat + 16.0 * Pose.Bite + 9.0 * Pose.Charge + 8.0 * Pose.Flinch - 15.0 * Pose.Enjoy;
+	const double Low = 16.0 * Pose.Sleep + 12.0 * Pose.Warn + 8.0 * Pose.Eat + 16.0 * Pose.Bite + 9.0 * Pose.Charge + 8.0 * Pose.Flinch - 15.0 * Pose.Enjoy + 10.0 * Pose.Raid - 6.0 * Pose.Loot;
 	Bend(Neck, About(Z, 0.8 * Sway - 0.4 * Pose.LookLeft) * About(Y, -0.4 * Rock + 2.5 * Shake + 8.0 * Leans - 9.0 * Coat) * About(X, 0.4 * Pitch - Low - 0.4 * Pose.LookDown), FVector(0.0, 0.0, -0.05 * Pose.Sleep - 0.03 * Pose.Bite), 1.0 / Swell);
 	Bend(Head, About(Z, -0.6 * Pose.LookLeft + 3.0 * Shake + 22.0 * Shies + 8.0 * Coat) * About(Y, 5.0 * Pose.Sleep + 17.0 * Leans + 3.0 * Wiggle - 8.0 * Coat) * About(X, 0.2 * Pitch - 0.7 * Low - 0.6 * Pose.LookDown + 4.0 * Chew));
 
 	// The ears go back when it is cross, hang when it sleeps, and flick now and then.
-	const double Back = 24.0 * FMath::Max3(Pose.Warn, Pose.Charge, Pose.Flinch) + 14.0 * FMath::Max(Pose.Sleep, Pose.Enjoy) + 14.0 * Coat;
+	const double Back = 24.0 * FMath::Max3(FMath::Max(Pose.Warn, 0.8 * FMath::Max(Pose.Raid, Pose.Loot)), Pose.Charge, Pose.Flinch) + 14.0 * FMath::Max(Pose.Sleep, Pose.Enjoy) + 14.0 * Coat;
 	const auto Flick = [Time, Circle](double Every, double Start)
 	{
 		const double Now = FMath::Fmod(Time + Start, Every);

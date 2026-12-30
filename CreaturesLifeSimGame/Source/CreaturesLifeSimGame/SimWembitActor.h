@@ -44,6 +44,7 @@ struct FShownWembit
 	int CourtsId = -1;
 	double HopSeconds = 0.0;   // In play. 0 when it does not hop.
 	FVector HoldStep = FVector::ZeroVector;   // How far it leans in to the one it holds.
+	int ScoldsId = -1;         // The Snaggle it scolds.
 	int HoldsId = -1;          // The baby it comforts, or the parent that comforts it.
 	bool bFond = false;        // Beside its mother, or its egg.
 	FVector FondAt = FVector::ZeroVector;

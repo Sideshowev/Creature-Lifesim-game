@@ -59,6 +59,11 @@ namespace
 	constexpr double RaidFright = 0.25;
 	constexpr double CarryOffSeconds = 6.0;     // After that it eats as soon as nobody is near.
 	constexpr double CarryOffAtMostSeconds = 60.0;
+	constexpr double ShoveApart = 0.9;          // It and a wembit it walks past are at least this far apart,
+	constexpr double ShoveSpeed = 3.0;          // as fast as this can make them.
+	constexpr double ScoldsWithin = 6.0;        // A grown wembit this near scolds the thief,
+	constexpr double ScoldsFrom = 2.4;          // and keeps this far away.
+	constexpr double ScoldFear = 0.09;          // Per second, from each. One alone does not make it drop the food.
 	constexpr double MouthAhead = 0.88;         // From its middle.
 
 	// Trust in the caretaker, from 0 to 1.
@@ -234,6 +239,43 @@ bool FWorld::SnaggleRaids(const FSnaggle& S, int FoodId) const
 		}
 	}
 	return false;
+}
+
+int FWorld::GetScoldedId(const FWorldCreature& Body) const
+{
+	const FCreature& Creature = Body.Creature;
+	const FChemistry& Chemistry = Creature.GetChemistry();
+	if (GetSnaggleCount() == 0 || Creature.IsDead() || Creature.IsSleeping() || Creature.GetStage() != ELifeStage::Adult || Creature.IsLaying()
+		|| Creature.GetWeakness() > 0.0 || Body.Danger > 0.0 || StepCount < Body.CalledUntilStep
+		|| Chemistry.GetDrive(EDrive::Fear) >= 0.4 || Chemistry.GetDrive(EDrive::Pain) >= 0.3)
+	{
+		return -1;
+	}
+	const FSnaggle* S = NearestSnaggle(Body.Position);
+	return S->Doing == ESnaggleDoing::CarryingOff && SnaggleApart(S->Position, Body.Position) < ScoldsWithin
+		&& CanReach(Body.Area, Body.Position, S->Area, S->Position) ? S->Id : -1;
+}
+
+bool FWorld::Scold(FWorldCreature& Body)
+{
+	const int Id = GetScoldedId(Body);
+	if (Id < 0)
+	{
+		return false;
+	}
+	if (Body.PlaysWithId != SimWorld::NoCreature)
+	{
+		EndPlay(Body);
+	}
+	FSnaggle& S = Snaggles[SnaggleAt(Id)];
+	if (SnaggleApart(S.Position, Body.Position) > ScoldsFrom)
+	{
+		WalkToward(Body, S.Area, S.Position, ScoldsFrom);
+	}
+	Body.Facing = std::atan2(S.Position.Y - Body.Position.Y, S.Position.X - Body.Position.X);
+	S.Fear = Limit(S.Fear + ScoldFear * StepSeconds);
+	S.AwayFrom = Body.Position;
+	return true;
 }
 
 void FWorld::SnaggleTakes(FSnaggle& S, const FWorldObject& Food)
@@ -539,6 +581,26 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	SnaggleDo(S, ESnaggleDoing::Roaming, 60.0);
 }
 
+void FWorld::SnaggleShoves(const FSnaggle& S)
+{
+	for (FWorldCreature& Body : Creatures)
+	{
+		const double Dx = Body.Position.X - S.Position.X;
+		const double Dy = Body.Position.Y - S.Position.Y;
+		const double Far = std::hypot(Dx, Dy);
+		if (Far >= ShoveApart || Body.Creature.IsDead() || Body.Creature.IsSleeping() || !CanReach(S.Area, S.Position, Body.Area, Body.Position))
+		{
+			continue;
+		}
+		// To the side that it is on already, so that nobody is pushed along in front.
+		const double SideX = -std::sin(S.Facing);
+		const double SideY = std::cos(S.Facing);
+		const double Way = Dx * SideX + Dy * SideY >= 0.0 ? 1.0 : -1.0;
+		const double Move = std::fmin(ShoveApart - Far, ShoveSpeed * StepSeconds);
+		Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Way * SideX * Move, Body.Position.Y + Way * SideY * Move});
+	}
+}
+
 void FWorld::StepSnaggle(FSnaggle& S)
 {
 	S.bWalkedLastStep = false;
@@ -714,5 +776,9 @@ void FWorld::StepSnaggle(FSnaggle& S)
 		SnaggleWalk(S, LeaveSpeed, 0.5);
 		break;
 	}
+	}
+	if (S.bWalkedLastStep && S.Doing != ESnaggleDoing::Charging)
+	{
+		SnaggleShoves(S);
 	}
 }

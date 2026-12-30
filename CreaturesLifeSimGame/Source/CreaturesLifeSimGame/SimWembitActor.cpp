@@ -451,6 +451,12 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		Out = ASimValleyActor::ToUnrealOnFloor(World, Held->Area, Held->Position, Held->Creature.GetStage() == ELifeStage::Baby ? 0.2 : 0.5);
 		return true;
 	}
+	if (Wembit.ScoldsId >= 0 && Wembit.ScoldsId < World.GetSnaggleCount())
+	{
+		const FSnaggle& Thief = World.GetSnaggleAt(Wembit.ScoldsId);
+		Out = ASimValleyActor::ToUnrealOnFloor(World, Thief.Area, Thief.Position, 0.6);
+		return true;
+	}
 	const FWorldCreature* Friend = Creature.PlaysWithId != SimWorld::NoCreature ? World.FindCreature(Creature.PlaysWithId) : nullptr;
 	if (Friend && (Creature.bChases || !Creature.bWalkedLastStep))
 	{
@@ -513,9 +519,11 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 	const double Hopped = Wembit.HopSeconds + Seconds;
 	const bool bLands = FMath::FloorToInt(Hopped / HopLasts) != FMath::FloorToInt(Wembit.HopSeconds / HopLasts);
 	Wembit.HoldsId = bCan || Self.GetStage() == ELifeStage::Baby ? World.GetHeldId(Creature) : SimWorld::NoCreature;
+	Wembit.ScoldsId = World.GetScoldedId(Creature);
 	Wembit.HopSeconds = bHops || (Wembit.HopSeconds > 0.0 && !bLands) ? Hopped : 0.0;
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
+		Anim->Pose.Scold = FMath::FInterpTo(Anim->Pose.Scold, Wembit.ScoldsId >= 0 ? 1.0 : 0.0, Seconds, 8.0);
 		const bool bHolds = Wembit.HoldsId != SimWorld::NoCreature;
 		Anim->Pose.Hug = FMath::FInterpTo(Anim->Pose.Hug, bHolds ? 1.0 : 0.0, Seconds, 5.0);
 		if (bHolds)
@@ -640,7 +648,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 
 	// Waking, falling asleep, fright and a touch of the hand show at once. The rest does not flicker.
 	Wembit.MoodSeconds += Seconds;
-	const bool bAtOnce = bLying || Wembit.MournsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
+	const bool bAtOnce = bLying || Wembit.ScoldsId >= 0 || Wembit.MournsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
 		|| FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) < TouchShowsWithin;
 	if (Mood != Wembit.Mood && (bAtOnce || Wembit.MoodSeconds >= ShortestMood))
 	{
@@ -836,6 +844,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		if (Wembit.CourtSeconds < CourtLasts && Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared)
 		{
 			Mood = EWembitMood::Happy;
+		}
+		else if (Wembit.ScoldsId >= 0)
+		{
+			Mood = EWembitMood::Cross;
 		}
 		else if (Wembit.MournsId != SimWorld::NoCreature)
 		{

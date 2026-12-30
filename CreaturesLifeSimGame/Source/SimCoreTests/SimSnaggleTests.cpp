@@ -451,3 +451,86 @@ SIM_TEST(Snaggle_RaidsFoodThatWembitsAreAtAndCarriesItOff)
 		}
 	}
 }
+
+SIM_TEST(Snaggle_DropsItsLootWhenTwoScoldItAndNotForOne)
+{
+	for (int Scolders = 1; Scolders <= 3; ++Scolders)
+	{
+		FMeadow M(33);
+		const int Fruit = M.World.AddObject(M.Types.Fruit, M.Area, FVec2{6.0, 0.0});
+		std::vector<int> Ids;
+		for (int Index = 0; Index < Scolders; ++Index)
+		{
+			Ids.push_back(M.World.AddCreature(SimGenome::MakeStarter(Index % 3), ESex::Female, M.Area, FVec2{7.0, 1.0 * Index - 1.0}));
+			M.World.FindCreature(Ids.back())->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		}
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		M.World.Step();
+		int Scolded = 0;
+		bool bCarried = false;
+		double Closest = 100.0;
+		for (int Step = 0; Step < 30 * 20 && !(bCarried && S.Doing != ESnaggleDoing::CarryingOff); ++Step)
+		{
+			for (int Index = 0; Index < Scolders && !bCarried; ++Index)
+			{
+				FWorldCreature& Body = *M.World.FindCreature(Ids[static_cast<std::size_t>(Index)]);
+				Body.Position = FVec2{7.0, 1.0 * Index - 1.0};
+				Body.Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+			}
+			const bool bHadIt = bCarried;
+			M.World.Step();
+			bCarried = bCarried || S.Doing == ESnaggleDoing::CarryingOff;
+			for (const int Id : Ids)
+			{
+				const FWorldCreature& Body = *M.World.FindCreature(Id);
+				if (bHadIt && M.World.GetScoldedId(Body) == 0)
+				{
+					++Scolded;
+					Closest = std::fmin(Closest, Body.bWalkedLastStep ? std::hypot(Body.Position.X - S.Position.X, Body.Position.Y - S.Position.Y) : Closest);
+				}
+			}
+		}
+		SIM_CHECK(bCarried && Scolded > 20);
+		SIM_CHECK(Closest > 2.2);
+		if (Scolders == 1)
+		{
+			SIM_CHECK(S.Doing == ESnaggleDoing::Eating);
+		}
+		else
+		{
+			SIM_CHECK(S.Doing == ESnaggleDoing::Leaving && S.BitesEaten == 0 && M.World.FindObject(Fruit) != nullptr);
+		}
+	}
+}
+
+SIM_TEST(Snaggle_ShouldersAsideWhoeverIsInItsWay)
+{
+	for (int Side = 0; Side < 3; ++Side)
+	{
+		FMeadow M(35);
+		M.World.AddObject(M.Types.Fruit, M.Area, FVec2{6.0, 0.0});
+		const FVec2 InTheWay{2.0, 0.1 * Side - 0.1};
+		const int Id = M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, InTheWay);
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		double Closest = 100.0;
+		double Health = 1.0;
+		for (int Step = 0; Step < 20 * 20 && S.Position.X < 4.0; ++Step)
+		{
+			// It would stand there, but for the Snaggle.
+			FWorldCreature& Body = *M.World.FindCreature(Id);
+			if (S.Position.X < 1.0)
+			{
+				Body.Position = InTheWay;
+				S.CalmUntilStep = 1000000;
+			}
+			M.World.Step();
+			Closest = std::fmin(Closest, std::hypot(Body.Position.X - S.Position.X, Body.Position.Y - S.Position.Y));
+			Health = std::fmin(Health, Body.Creature.GetChemistry().Get(EChemical::Health));
+		}
+		SIM_CHECK(S.Position.X >= 4.0);
+		SIM_CHECK(Closest > 0.55);
+		SIM_CHECK(Health > 0.99);
+	}
+}

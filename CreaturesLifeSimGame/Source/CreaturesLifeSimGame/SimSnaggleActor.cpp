@@ -153,6 +153,8 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	Pose.Shake = FMath::FInterpTo(Pose.Shake, bShakes ? FMath::Sin(UE_DOUBLE_PI * Shape.WokeSeconds / ShakeSeconds) : 0.0, Seconds, 14.0);
 	Pose.Warn = Toward(Pose.Warn, Snaggle.Doing == ESnaggleDoing::Warning, Seconds, 7.0);
 	Pose.Eat = Toward(Pose.Eat, Snaggle.Doing == ESnaggleDoing::Eating, Seconds, 4.0);
+	Pose.Raid = Toward(Pose.Raid, Snaggle.Doing == ESnaggleDoing::Raiding, Seconds, 7.0);
+	Pose.Loot = Toward(Pose.Loot, Snaggle.Doing == ESnaggleDoing::CarryingOff, Seconds, 6.0);
 	// Down for a bite, and up to chew it.
 	const double Meal = FMath::Frac(Pose.Time / SnaggleBiteSeconds);
 	Pose.Bite = Pose.Eat * FMath::SmoothStep(0.0, 0.2, Meal) * (1.0 - FMath::SmoothStep(0.35, 0.55, Meal));

@@ -2239,7 +2239,7 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	UpdateWeakness(Body);
 	if (!Creature.IsSleeping())
 	{
-		if (!Comfort(Body) && !Play(Body))
+		if (!Comfort(Body) && !Scold(Body) && !Play(Body))
 		{
 			CarryOutAction(Body);
 			FollowParent(Body);

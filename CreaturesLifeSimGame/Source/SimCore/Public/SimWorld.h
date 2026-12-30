@@ -397,7 +397,8 @@ enum class ESnaggleDoing : std::uint8_t
 // young or the caretaker's hand.
 //
 // A hungry one also raids: it runs in among wembits, takes one piece of food
-// and carries it off to eat in peace. A crowd or a slap makes it drop the food.
+// and carries it off to eat in peace. Two or more wembits that scold it, a crowd
+// or a slap make it drop the food.
 // One that is the caretaker's friend does not raid.
 struct FSnaggle
 {
@@ -669,6 +670,9 @@ public:
 	// two while they hold each other, or NoCreature.
 	int GetHeldId(const FWorldCreature& Body) const;
 
+	// The Snaggle that this one scolds for making off with food, or -1.
+	int GetScoldedId(const FWorldCreature& Body) const;
+
 	// The caretaker's hand. Each of these returns false, and does nothing, if
 	// the hand cannot do it: it is not in the world, too far away, already
 	// busy, or the thing is not one the hand may touch.
@@ -776,6 +780,7 @@ private:
 	int ComforterOf(const FWorldCreature& Baby) const;       // The parent that an upset baby can go to, or NoCreature.
 	const FWorldCreature* UpsetBabyOf(const FWorldCreature& Parent) const;
 	bool Comfort(FWorldCreature& Body);      // True while it seeks or gives comfort, and then it does nothing else.
+	bool Scold(FWorldCreature& Body);        // True while it scolds, and then it does nothing else.
 	bool WaitsForBaby(FWorldCreature& Body) const;
 	bool MayPlay(const FWorldCreature& Body) const;
 	void BeginPlay(FWorldCreature& Body);    // Looks for one to play with, once a second.
@@ -809,6 +814,7 @@ private:
 	bool SnaggleMayEnter(int Area) const;
 	bool SnaggleRaids(const FSnaggle& S, int FoodId) const;   // Is this food it would have to snatch?
 	void SnaggleTakes(FSnaggle& S, const FWorldObject& Food);
+	void SnaggleShoves(const FSnaggle& S);       // Those in its way go to the side.
 	const FSnaggle* NearestSnaggle(FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateTroubleOneSecond();

@@ -271,6 +271,19 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Ears[Side], Around(Y, Out * 22.0 * Pose.Hug));
 	}
 
+	// It leans at a thief, shakes a fist and nods hard with every word.
+	const double Shaken = FMath::Sin(UE_DOUBLE_TWO_PI * 3.4 * Pose.Clock);
+	const double Scolds = Pose.Scold * (1.0 - Pose.Carry);
+	Bend(Spine, Around(X, -9.0 * Pose.Scold));
+	Bend(Head, Around(X, Pose.Scold * (5.0 + 5.0 * Shaken)));
+	Bend(Arms[1], Around(Y, 40.0 * Scolds) * Around(X, Scolds * (88.0 + 34.0 * Shaken)));
+	Bend(Arms[0], Around(Y, -26.0 * Scolds));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		Bend(Ears[Side], Around(Y, (Side == 0 ? -10.0 : 10.0) * Pose.Scold));
+		Bend(Feelers[Side], Around(X, -16.0 * Pose.Scold));
+	}
+
 	// In play it throws out its arms.
 	Bend(Head, Around(X, 8.0 * Pose.Cheer));
 	for (int32 Side = 0; Side < 2; ++Side)
