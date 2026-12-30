@@ -89,6 +89,8 @@ namespace
 	// about a centimeter, so that the gene by itself can hardly be seen.
 	constexpr double LongFurShows = 2.0;      // At most twice as long.
 	constexpr double ShortFurShows = 1.6;
+	constexpr double BabyFluff = 0.7;         // Its fur is this much longer against its body, and it loses that as it grows.
+	constexpr double LongestFur = 1.4;        // Longer than this it looks like straw.
 	const TCHAR* const CoatParts[] = { TEXT("Body"), TEXT("Fur"), TEXT("Face") };
 
 	// Hue, richness and lightness as the eye sees them, for a material.
@@ -210,10 +212,6 @@ void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature&
 			Own->SetVectorParameterValue(TEXT("Eye"), Eye);
 		}
 	}
-
-	// A model without this shape (Tools/wembit_fur.py) keeps the fur that it has.
-	const double Longer = Looks.FurLength - Standard.FurLength;
-	Model.SetMorphTarget(TEXT("fur_long"), Longer * (Longer > 0.0 ? LongFurShows : ShortFurShows));
 }
 
 void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
@@ -232,6 +230,11 @@ void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature,
 		Dress(*Wembit.Model, Creature, Wembit.Age);
 		Wembit.AgeDressed = Wembit.Age;
 	}
+
+	// A model without this shape (Tools/wembit_fur.py) keeps the fur that it has.
+	const double Longer = Genes.Looks.FurLength - FLooksGenes().FurLength;
+	const double Fluff = Longer * (Longer > 0.0 ? LongFurShows : ShortFurShows) + BabyFluff * Wembit.Youth;
+	Wembit.Model->SetMorphTarget(TEXT("fur_long"), FMath::Min(Fluff, LongestFur));
 
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
