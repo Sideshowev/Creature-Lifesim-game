@@ -647,9 +647,13 @@ namespace
 
 		// Part one: pushing the toy, which it is born liking, slapped six times.
 		// A pair whose unslapped twin hardly pushes the toy either says nothing and is left out.
+		// The livelier the valley, the fewer wembits push the toy by themselves,
+		// so keep trying pairs until enough of them can be read.
+		const int WantedReadings = Seeds / 2 + 1;
+		const int MostPairs = Seeds * 3;
 		int Passed = 0;
 		int Read = 0;
-		for (int Index = 0; Index < Seeds; ++Index)
+		for (int Index = 0; Index < MostPairs && (Index < Seeds || Read < WantedReadings); ++Index)
 		{
 			const FTwinShares Twins = RunTouchTwins(Options.Seed + 200 + static_cast<std::uint64_t>(Index), EAction::Push, true, 6);
 			const bool bReading = Twins.Given >= 1 && Twins.Control >= 0.02;
@@ -660,7 +664,7 @@ namespace
 			Check.Lines.push_back(Text("pair %d %s: slapped %d times for pushing the toy. In the next 30 minutes it pushes the toy in %.1f%% of its decisions, its unslapped twin in %.1f%%",
 				Index + 1, bOk ? "ok " : (bReading ? "NOT" : "-- "), Twins.Given, 100.0 * Twins.Taught, 100.0 * Twins.Control));
 		}
-		const bool bActionOk = Read >= Seeds / 2 && Passed >= Read - 1;
+		const bool bActionOk = Read >= WantedReadings && Passed >= Read - 1;
 		Check.Lines.push_back(Text("%d of the %d pairs that gave a reading passed. The check allows one miss.", Passed, Read));
 
 		// Part two: the hand stays in one place. One twin is slapped whenever
