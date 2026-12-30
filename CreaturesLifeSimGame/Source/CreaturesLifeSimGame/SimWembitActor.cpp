@@ -36,6 +36,12 @@ namespace
 	constexpr double CourtLasts = 2.5;        // They stay close for a while after they have mated.
 	constexpr double CourtApart = 0.76;       // Metres between two that court, at a size of 1.
 	constexpr double SettleSit = 0.6;
+	constexpr double RestSit = 0.9;
+	constexpr double SitsAfterLeast = 2.5;    // Seconds of standing about.
+	constexpr double SitsAfterMost = 7.0;
+	constexpr double IdleWaitLeast = 0.8;     // From one small thing it does to the next.
+	constexpr double IdleWaitMost = 3.5;
+	constexpr double LetsGoSeconds = 0.6;
 	constexpr double LaidRests = 0.9;         // Then she gets up,
 	constexpr double StepOffMetres = 0.45;    // steps off it, at a size of 1,
 	constexpr double LaidTurns = 1.9;         // and turns round to look at it.
@@ -314,6 +320,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	}
 	Wembit.ActWait = Creature.ActWaitSteps;
 	Wembit.EffortSeconds += Seconds;
+	Wembit.LetGoSeconds = Creature.CarryingId != SimWorld::NoObject ? 0.0 : Wembit.LetGoSeconds + Seconds;
 
 	bool bTalks = false;
 	for (int Index = 0; Index < World.GetUtteranceCount() && bAwake && !bTalks; ++Index)
@@ -330,7 +337,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);
 	Ease(Pose.Pull, bTouching && Action == EAction::Pull);
-	Ease(Pose.Grab, (bTouching && Action == EAction::Get) || (bAwake && Action == EAction::Drop));
+	Ease(Pose.Grab, (bTouching && Action == EAction::Get) || (bAwake && Action == EAction::Drop && Wembit.LetGoSeconds < LetsGoSeconds)); // With empty hands there is nothing to put down.
 	Ease(Pose.Hit, bTouching && Action == EAction::Hit);
 	Ease(Pose.Carry, bAwake && Creature.CarryingId != SimWorld::NoObject);
 	Ease(Pose.Talk, bTalks);
@@ -367,13 +374,14 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 
 	// Shut in sleep, nearly shut under a scratch, and squeezed shut at the moment of a slap.
 	const double Squeeze = bAwake && (Wembit.FlinchSeconds < 0.45 || (Wembit.Settle > 0.9 && Wembit.LaidSeconds > LaidRests) || Wembit.LaidSeconds < 0.3) ? 1.0 : 0.0;
-	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, 0.85 * Pose.Enjoy, Pose.Stretch);
+	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, FMath::Max(0.85 * Pose.Enjoy, 0.9 * Pose.Wash), FMath::Max(Pose.Stretch, 0.5 * Pose.ScratchEar));
 	Wembit.LidsHeld = FMath::FInterpTo(Wembit.LidsHeld, FMath::Max(Held, Squeeze), Seconds, Squeeze > 0.0 ? 25.0 : 7.0);
 	Pose.Lids = FMath::Max(Blink, Wembit.LidsHeld);
 
 	// Not when it has somewhere to be.
 	const bool bStretches = bAwake && Wembit.WokeSeconds < StretchSeconds && Pose.Move < 0.1 && Wembit.Mood != EWembitMood::Scared && Pose.Carry < 0.1 && Pose.Flinch < 0.1;
-	const double Stretched = bStretches ? FMath::Square(FMath::Sin(UE_DOUBLE_PI * Wembit.WokeSeconds / StretchSeconds)) : 0.0;
+	const double Since = Wembit.IdleAct == 4 ? Wembit.IdleSeconds : Wembit.WokeSeconds;
+	const double Stretched = bStretches || Wembit.IdleAct == 4 ? FMath::Square(FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(Since / StretchSeconds, 0.0, 1.0))) : 0.0;
 	Pose.Stretch = FMath::FInterpTo(Pose.Stretch, Stretched, Seconds, 12.0);
 
 	const bool bPuffed = bAwake && (Pose.Pant > 0.5 || Pose.Scamper * Pose.Move > 0.5 || Wembit.Mood == EWembitMood::Scared);
@@ -603,6 +611,53 @@ void ASimWembitActor::ShowBreeding(FShownWembit& Wembit, const FWorldCreature& C
 	}
 }
 
+void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Seconds) const
+{
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	FWembitPose& Pose = Anim->Pose;
+	const double Busy = FMath::Max3(FMath::Max3(Pose.Eat, Pose.Push, Pose.Pull), FMath::Max3(Pose.Grab, Pose.Hit, Pose.Carry), FMath::Max3(Pose.Talk, Pose.Pant, Pose.Hug));
+	const bool bWithAnother = Wembit.HoldsId != SimWorld::NoCreature || Wembit.MournsId != SimWorld::NoCreature || Wembit.ScoldsId >= 0
+		|| Wembit.CourtSeconds < CourtLasts || Creature.PlaysWithId != SimWorld::NoCreature;
+	const bool bAbout = Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared && Mood != EWembitMood::Cross && Wembit.Lying <= 0.0 && Wembit.WokeSeconds > StretchSeconds
+		&& Wembit.Settle <= 0.0 && Wembit.StepOff <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds && FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) > TouchShowsWithin;
+	const bool bIdles = bAbout && !bWithAnother && Busy < 0.1 && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
+	if (!bIdles)
+	{
+		Wembit.StillSeconds = 0.0;
+		Wembit.IdleAct = 0;
+		Wembit.IdleSeconds = FMath::FRandRange(0.3, 0.7 * IdleWaitMost);
+		Wembit.SitsAfter = FMath::FRandRange(SitsAfterLeast, SitsAfterMost) * (1.0 - 0.6 * Wembit.Age);
+	}
+	else
+	{
+		Wembit.StillSeconds += Seconds;
+		Wembit.IdleSeconds -= Seconds;
+		if (Wembit.IdleSeconds <= 0.0 && Wembit.IdleAct != 0)
+		{
+			Wembit.IdleAct = 0;
+			Wembit.IdleSeconds = FMath::FRandRange(IdleWaitLeast, IdleWaitMost);
+		}
+		else if (Wembit.IdleSeconds <= 0.0)
+		{
+			// Down on its bottom it does not sniff at the ground.
+			Wembit.IdleAct = Wembit.Rests > 0.0 ? FMath::RandRange(1, 2) : FMath::RandRange(1, 4);
+			Wembit.IdleSeconds = Wembit.IdleAct == 1 ? FMath::FRandRange(1.8, 3.2) : Wembit.IdleAct == 4 ? StretchSeconds : FMath::FRandRange(1.0, 2.0);
+			Pose.EarSide = Pose.ScratchEar < 0.05 && FMath::RandBool() ? -Pose.EarSide : Pose.EarSide;
+		}
+	}
+	const bool bSits = bIdles && Wembit.StillSeconds > Wembit.SitsAfter && (Wembit.Rests > 0.0 || Wembit.IdleAct == 0);
+	Wembit.Rests = FMath::FInterpConstantTo(Wembit.Rests, bSits ? 1.0 : 0.0, Seconds, bSits ? 1.4 : 5.0);
+
+	const double Fast = bIdles ? 6.0 : 14.0;
+	Pose.Wash = FMath::FInterpTo(Pose.Wash, Wembit.IdleAct == 1 ? 1.0 : 0.0, Seconds, Fast);
+	Pose.ScratchEar = FMath::FInterpTo(Pose.ScratchEar, Wembit.IdleAct == 2 ? 1.0 : 0.0, Seconds, Fast);
+	Pose.Sniff = FMath::FInterpTo(Pose.Sniff, Wembit.IdleAct == 3 ? 1.0 : 0.0, Seconds, Fast);
+}
+
 // Turns it round to somebody behind it. It stays that way until it does something else.
 void ASimWembitActor::TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const
 {
@@ -779,7 +834,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.Dead = FMath::FInterpConstantTo(Wembit.Dead, Creature.Creature.IsDead() ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.0 / DropSeconds);
 		ShowMourning(Wembit, Creature, DeltaSeconds);
 		ShowBreeding(Wembit, Creature, DeltaSeconds);
-		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle));
+		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), FMath::Max(SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle), RestSit * FMath::SmoothStep(0.0, 1.0, Wembit.Rests)));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
 		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
 
@@ -881,6 +936,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowMoves(Wembit, Creature, Mood, Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
 		ShowTouches(Wembit, Creature, DeltaSeconds);
+		ShowIdling(Wembit, Creature, Mood, DeltaSeconds);
 		ShowEyesAndBreath(Wembit, Creature, DeltaSeconds);
 		if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 		{

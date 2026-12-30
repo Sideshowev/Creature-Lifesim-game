@@ -215,6 +215,22 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Part, Around(Z, 16.0 * Pose.Curl) * Around(X, -8.0 * Pose.Stretch));
 	}
 
+	// With nothing to do it washes its face, scratches an ear or sniffs at the ground.
+	const double Scrub = FMath::Sin(UE_DOUBLE_TWO_PI * 1.6 * Pose.Clock);
+	const double Itch = FMath::Sin(UE_DOUBLE_TWO_PI * 5.5 * Pose.Clock);
+	const double Whiff = FMath::Sin(UE_DOUBLE_TWO_PI * 3.2 * Pose.Clock);
+	Bend(Spine, Around(X, -5.0 * Pose.Wash - 17.0 * Pose.Sniff));
+	Bend(Head, Around(X, -(9.0 + 3.0 * Scrub) * Pose.Wash - (15.0 - 3.0 * Whiff) * Pose.Sniff) * Around(Y, 4.0 * Scrub * Pose.Wash + Pose.EarSide * (15.0 + 1.5 * Itch) * Pose.ScratchEar));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Itches = Out == Pose.EarSide ? Pose.ScratchEar : 0.0;
+		Bend(Arms[Side], Around(Z, Out * 35.0 * Pose.Wash) * Around(Y, -Out * 68.0 * Itches) * Around(X, (76.0 + 12.0 * Out * Scrub) * Pose.Wash + 100.0 * Itches - 14.0 * Pose.Sniff));
+		Bend(Hands[Side], Around(X, 46.0 * Pose.Wash + (12.0 + 13.0 * Itch) * Itches));
+		Bend(Ears[Side], Around(Y, Out * (14.0 * Pose.Wash + (10.0 + 7.0 * Itch) * Itches - 8.0 * Pose.Sniff)));
+		Bend(Feelers[Side], Around(X, -(14.0 + 5.0 * Whiff) * Pose.Sniff));
+	}
+
 	// It rises a little with each breath.
 	const double Rise = Pose.Breath * FMath::Lerp(2.4, 4.5, Pose.Deep);
 	Bend(Chest, Around(X, Rise));

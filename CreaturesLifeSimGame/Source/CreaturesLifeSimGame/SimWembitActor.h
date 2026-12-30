@@ -56,6 +56,12 @@ struct FShownWembit
 	FVector StepWay = FVector::ZeroVector; // Off her egg.
 	double StepOff = 0.0;      // Share.
 	double Settle = 0.0;       // Share: down on the ground to lay.
+	double StillSeconds = 0.0; // It stands about with nothing to do.
+	double SitsAfter = 5.0;    // Seconds of that.
+	double Rests = 0.0;        // Share: sits down meanwhile.
+	int IdleAct = 0;           // 0 none, 1 washes, 2 scratches an ear, 3 sniffs, 4 stretches.
+	double IdleSeconds = 0.0;  // Until that ends, or until the next one.
+	double LetGoSeconds = 1000.0; // Since it carried something.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
@@ -100,6 +106,7 @@ private:
 	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	void ShowMourning(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
+	void ShowIdling(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Seconds) const; // It never stands about like a statue.
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);

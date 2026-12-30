@@ -45,6 +45,13 @@ struct FWembitPose
 	double Talk = 0.0;
 	double Pant = 0.0;       // Stands and catches its breath.
 	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.
+
+	// With nothing to do, as shares.
+	double Wash = 0.0;       // Rubs its face with both hands.
+	double ScratchEar = 0.0;
+	double EarSide = 1.0;    // 1 its left ear, -1 its right.
+	double Sniff = 0.0;      // At the ground.
+
 	double Clock = 0.0;      // Seconds, for chewing, talking and panting.
 
 	// What is done to it, as shares.
