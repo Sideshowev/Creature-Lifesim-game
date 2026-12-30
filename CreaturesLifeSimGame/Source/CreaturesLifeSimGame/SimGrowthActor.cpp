@@ -287,11 +287,11 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		}
 		int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
 		FVector Middle;
-		const int Eater = Holder == FShownThing::Nobody ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
+		const int Eater = !bInMouth ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
 		if (Eater != SimWorld::NoCreature)
 		{
 			Holder = Eater;
-			Thing.Foot = Middle - FVector(0.0, 0.0, 100.0 * (Type.Kind == EObjectKind::Fruit ? 0.10 : 0.07) * Thing.Size);
+			Thing.Foot = Middle - FVector(0.0, 0.0, 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : Type.Kind == EObjectKind::Fruit ? 0.10 : 0.07) * Thing.Size);
 		}
 		FShownThing Next = Shown.FindRef(Object.Id);
 		const FVector Was = Next.Foot;

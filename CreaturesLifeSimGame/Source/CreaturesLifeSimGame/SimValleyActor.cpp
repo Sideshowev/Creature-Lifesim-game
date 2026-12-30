@@ -356,6 +356,11 @@ void ASimValleyActor::DrawThings()
 		}
 
 		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height + CarriedHeight(*SimWorld, Object));
+		FVector Hugged;
+		if (Object.CarriedById != SimWorld::NoCreature && FindInPaws(Object.Id, Hugged) == Object.CarriedById)
+		{
+			PlaceUnreal = Hugged; // Where it was held in the last frame. The wembits move after this.
+		}
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
 	}
 

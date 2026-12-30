@@ -3139,14 +3139,18 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 	const FObjectType& Type = Types[Idx(Object.Type)];
 	FChemistry& Chemistry = Body.Creature.GetChemistry();
 	const bool bGateIsShut = Type.bGate && Object.GateLink >= 0 && GetLink(Object.GateLink).bShut;
-	// Moves a loose thing straight away from the body, or towards it with less than nothing, and never into it. The body turns to it.
-	const auto Shove = [&](double Metres)
+	const auto TurnToIt = [&]()
 	{
-		const double Far = Distance(Body.Position, Object.Position);
-		if (Far > 0.05)
+		if (Distance(Body.Position, Object.Position) > 0.05)
 		{
 			Body.Facing = std::atan2(Object.Position.Y - Body.Position.Y, Object.Position.X - Body.Position.X);
 		}
+	};
+	// Moves a loose thing straight away from the body, or towards it with less than nothing, and never into it. The body turns to it.
+	const auto Shove = [&](double Metres)
+	{
+		TurnToIt();
+		const double Far = Distance(Body.Position, Object.Position);
 		const double Room = std::fmax(0.0, Far - Type.Radius - PullsUpTo);
 		const double Goes = std::fmax(Metres, -Room);
 		const auto Towards = [&](double Angle)
@@ -3255,6 +3259,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 	case EAction::Get:
 		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand && Body.CarryingId == SimWorld::NoObject)
 		{
+			TurnToIt();
 			Object.CarriedById = Body.Id;
 			Body.CarryingId = Object.Id;
 			Object.MovedAtStep = StepCount;

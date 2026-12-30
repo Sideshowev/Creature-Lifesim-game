@@ -43,7 +43,8 @@ struct FWembitPose
 	double Pull = 0.0;
 	double Grab = 0.0;       // Picks it up or puts it down.
 	double Hit = 0.0;
-	double Carry = 0.0;      // Holds a thing over its head.
+	double Carry = 0.0;      // Hugs a thing to its belly.
+	double CarryWide = 0.0;  // Of that thing: 0 is a fruit, 1 a ball.
 	double Talk = 0.0;
 	double Pant = 0.0;       // Stands and catches its breath.
 	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.

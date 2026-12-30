@@ -808,3 +808,23 @@ SIM_TEST(World_APushedToyGoesAwayFromTheBodyAndOutOfACorner)
 		SIM_CHECK(Farthest > 0.4);
 	}
 }
+
+SIM_TEST(World_TurnsToWhatItPicksUp)
+{
+	FWorld World(14);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	const int ToyId = World.AddObject(Types.Toy, Room, FVec2{0.0, 0.4});
+	const int Id = World.AddCreature(CreatureThatWill(SimBrain::NoDrive, EObjectKind::Toy, EAction::Get, 5), Room, FVec2{0.0, 0.0});
+	bool bTook = false;
+	for (int Step = 0; Step < 20 * StepsPerSecond && !bTook; ++Step)
+	{
+		World.FindCreature(Id)->Facing = 0.5; // Not quite at it, whatever it did before.
+		const FVec2 Lay = World.FindObject(ToyId)->Position;
+		World.Step();
+		const FWorldCreature& Body = *World.FindCreature(Id);
+		bTook = Body.CarryingId == ToyId;
+		SIM_CHECK(!bTook || std::cos(Body.Facing - std::atan2(Lay.Y - Body.Position.Y, Lay.X - Body.Position.X)) > 0.999);
+	}
+	SIM_CHECK(bTook);
+}

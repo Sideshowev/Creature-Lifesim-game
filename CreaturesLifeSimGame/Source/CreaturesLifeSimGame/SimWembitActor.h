@@ -101,6 +101,7 @@ private:
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
+	void HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);

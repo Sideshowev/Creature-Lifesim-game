@@ -78,6 +78,9 @@ namespace
 	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
 	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
 	constexpr double HoldAhead = 0.9;         // From between its paws to the middle of the food, in radii of the food.
+	constexpr double HugAhead = 7.0;          // Centimetres, at a size of 1: from its chest to its fur in front.
+	constexpr double HugShare = 0.85;         // Of the radius of what it hugs. The rest sinks into the fur.
+	constexpr double HugUp = -4.0;
 	constexpr double HoldUp = -2.5;           // Centimetres, at a size of 1.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
@@ -303,6 +306,26 @@ EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
 	return Mood;
 }
 
+// It hugs a thing that it carries to its belly. Its arms are too short to reach over its head.
+void ASimWembitActor::HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature)
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const FWorldObject* Thing = Creature.CarryingId != SimWorld::NoObject ? World.FindObject(Creature.CarryingId) : nullptr;
+	if (!Thing || Creature.Creature.IsSleeping() || Creature.Creature.IsDead())
+	{
+		return;
+	}
+	const FObjectType& Type = World.GetObjectType(Thing->Type);
+	const double Radius = 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : FMath::Min(Type.Radius, 0.2)); // As it is drawn.
+	FVector Middle = Wembit.Model->GetBoneLocation(TEXT("spine_02")) + FRotator(0.0, Wembit.Yaw, 0.0).RotateVector(FVector(HugAhead * Wembit.Size + HugShare * Radius, 0.0, HugUp * Wembit.Size));
+	Middle.Z = FMath::Max(Middle.Z, Wembit.Model->GetComponentLocation().Z + Radius + 1.0); // A baby holds a big one just off the ground.
+	Valley->HoldInPaws(Thing->Id, Creature.Id, Middle);
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+	{
+		Anim->Pose.CarryWide = FMath::Clamp((Radius / Wembit.Size - 10.0) / 6.0, 0.0, 1.0);
+	}
+}
+
 bool ASimWembitActor::HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature)
 {
 	const int Before = Wembit.FoodId;
@@ -375,6 +398,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		Share = FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, 9.0);
 	};
 	Ease(Pose.Holds, HoldsFood(Wembit, Creature));
+	HugsWhatItCarries(Wembit, Creature);
 	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);
