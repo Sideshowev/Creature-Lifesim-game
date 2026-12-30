@@ -9,6 +9,7 @@
 #include "SimPlayerController.h"
 #include "SimSkyActor.h"
 #include "SimTreeHouseActor.h"
+#include "SimWembitActor.h"
 
 ASimGameMode::ASimGameMode()
 {
@@ -32,7 +33,7 @@ void ASimGameMode::BeginPlay()
 	const FVector PlayerSpawnLocation(-900.0f, 1100.0f, 900.0f); // South-west of the Cradle, with the meadows beyond it.
 	const FVector FirstLook(500.0f, 0.0f, 0.0f);
 
-	// The valley, the sky that shows its hour, the lamps, the cottages, and the tree house
+	// The valley, the sky that shows its hour, the lamps, the cottages, the tree house, and the wembits
 	ASimValleyActor* Valley = World->SpawnActor<ASimValleyActor>(OriginLocation, OriginRotation);
 	ASimSkyActor* Sky = World->SpawnActor<ASimSkyActor>(OriginLocation, OriginRotation);
 	if (Sky)
@@ -58,6 +59,11 @@ void ASimGameMode::BeginPlay()
 	if (Growth)
 	{
 		Growth->SetValley(Valley);
+	}
+	ASimWembitActor* Wembits = World->SpawnActor<ASimWembitActor>(OriginLocation, OriginRotation);
+	if (Wembits)
+	{
+		Wembits->SetValley(Valley);
 	}
 
 	// Position player

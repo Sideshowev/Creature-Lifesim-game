@@ -137,6 +137,12 @@ SimOpenValley::FOpenValley SimOpenValley::Build(FWorld& World)
 	return V;
 }
 
+int SimOpenValley::AddSnaggle(FWorld& World, const FOpenValley& Valley)
+{
+	const FVec2 Middle = World.GetArea(Valley.Places.Tangle).Setup.Centre;
+	return World.AddSnaggle(Valley.Places.Tangle, FVec2{Middle.X + 7.0, Middle.Y - 5.0});
+}
+
 bool SimOpenValley::IsCottage(const FWorld& World, int Area)
 {
 	if (Area < 0 || Area >= World.GetAreaCount() || World.GetArea(Area).Setup.Openness > 0.5)

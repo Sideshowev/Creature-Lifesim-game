@@ -13,6 +13,22 @@ you make. Follow these rules exactly.
   unless the brief names them.
 - Never edit files in `briefs/` or `reviews/`.
 
+## Two PCs, one game
+
+Two PCs work on this game. The split keeps them from doing the same work twice.
+
+- GSERVER takes the world: plants, fruit, toys, valley objects, buildings,
+  speed and tests. Its branches start with `gserver/` and its briefs are
+  numbered from 0201.
+- The main PC takes the creatures: the wembit model, animation, moods, and the
+  Snaggle. Its branches start with `job/` and its briefs are numbered from 0101.
+- Whoever sets up a job fetches first, starts from the newest shared work on
+  GitHub, and checks that no branch there already does the job.
+- One branch for each job, and only one PC works on a branch.
+- Each finished job is pushed as its own branch. Nothing is merged into `main`
+  without the developer's yes.
+- The repository is public. Put nothing private in it.
+
 ## When to stop
 
 - Check your work only with the commands the brief and this file name. Write

@@ -1247,6 +1247,7 @@ int FWorld::SoundBeacon()
 bool FWorld::PutDown()
 {
 	FWorldObject* Held = FindObjectMutable(Hand.CarryingId);
+	Hand.LastPutDownId = Hand.CarryingId;
 	Hand.CarryingId = SimWorld::NoObject;
 	if (Held == nullptr)
 	{
@@ -1535,8 +1536,12 @@ void FWorld::NoteDeaths()
 		Record->bDead = true;
 		Record->DiedAtSeconds = GetSeconds();
 		Record->AgeHours = Chemistry.Get(EChemical::Age) * Body.Creature.GetGenes().Chemistry.LifespanHours;
-		// Health falls for three reasons only: energy runs out, a hazard hurts, or it is old.
-		if (Chemistry.Get(EChemical::Energy) <= 0.0)
+		// Health falls for four reasons only: a Snaggle runs into it, energy runs out, a hazard hurts, or it is old.
+		if (StepCount < Body.HurtUntilStep[Idx(static_cast<int>(EObjectKind::Critter))])
+		{
+			Record->Cause = ECauseOfDeath::Snaggle;
+		}
+		else if (Chemistry.Get(EChemical::Energy) <= 0.0)
 		{
 			Record->Cause = ECauseOfDeath::Starved;
 		}
@@ -1807,6 +1812,10 @@ void FWorld::Step()
 	{
 		StepCreature(Creatures[Index]);
 	}
+	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
+	{
+		StepSnaggle(Snaggles[Idx(Index)]);
+	}
 	UpdateHand();
 	UpdateBreeding();
 	ForgetOldUtterances();
@@ -1913,6 +1922,19 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		if (bNextDoor && Far <= Rules.CompanyRange)
 		{
 			Body.bHasCompany = true;
+		}
+	}
+
+	// A Snaggle.
+	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
+	{
+		const FSnaggle& Snaggle = Snaggles[Idx(Index)];
+		const double Far = Distance(Body.Position, Snaggle.Position);
+		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Snaggle.Area, Snaggle.Position);
+		const bool bTouching = bNextDoor && Far <= Reach + SimWorld::SnaggleRadius;
+		if (bTouching || (!bAsleep && bNextDoor && InCone(Cone, Body.Position, Snaggle.Position, Far)))
+		{
+			Notice(EObjectKind::Critter, Far, bTouching, SimWorld::NoObject, SimWorld::NoCreature, Snaggle.Position);
 		}
 	}
 
@@ -2587,9 +2609,10 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	FWorldObject* Object = (bHasFocus && Target.ObjectId != SimWorld::NoObject) ? FindObjectMutable(Target.ObjectId) : nullptr;
 	FWorldCreature* Other = (bHasFocus && Target.CreatureId != SimWorld::NoCreature) ? FindCreature(Target.CreatureId) : nullptr;
 	const bool bIsHand = bHasFocus && Target.bHand && Hand.bPresent;
-	const bool bThing = Object != nullptr || Other != nullptr || bIsHand;
-	const int ThingArea = Object != nullptr ? Object->Area : (Other != nullptr ? Other->Area : (bIsHand ? Hand.Area : Body.Area));
-	const double ThingRadius = Object != nullptr ? Types[Idx(Object->Type)].Radius : (bIsHand ? HandRadius : BodyRadius);
+	const FSnaggle* Snaggle = (bHasFocus && Object == nullptr && Focus == static_cast<int>(EObjectKind::Critter)) ? NearestSnaggle(Target.Position) : nullptr;
+	const bool bThing = Object != nullptr || Other != nullptr || bIsHand || Snaggle != nullptr;
+	const int ThingArea = Object != nullptr ? Object->Area : (Other != nullptr ? Other->Area : (bIsHand ? Hand.Area : (Snaggle != nullptr ? Snaggle->Area : Body.Area)));
+	const double ThingRadius = Object != nullptr ? Types[Idx(Object->Type)].Radius : (bIsHand ? HandRadius : (Snaggle != nullptr ? SimWorld::SnaggleRadius : BodyRadius));
 	const bool bSmellOnly = bHasFocus && Target.bSmellOnly;
 	const int SmellKind = bHasFocus ? SimWorld::SmellOfKind(static_cast<EObjectKind>(Focus)) : -1;
 
@@ -2680,7 +2703,7 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 					}
 					else
 					{
-						// The hand cannot be eaten, pushed, picked up or hurt.
+						// Neither the hand nor a Snaggle can be eaten, pushed, picked up or hurt.
 						NothingHappened(Body);
 					}
 				}

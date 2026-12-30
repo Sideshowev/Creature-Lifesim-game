@@ -31,7 +31,7 @@ struct FPlayRules
 	double SaveEverySeconds = 300.0;   // The world saves by itself after this much play.
 };
 
-// What the view finds under the mouse. At most one of the two ids is set.
+// What the view finds under the mouse. At most one of the three ids is set.
 struct FPlayPointer
 {
 	bool bOverWorld = false;                 // False over a screen, or the sky.
@@ -39,6 +39,7 @@ struct FPlayPointer
 	FVec2 Position;
 	int CreatureId = SimWorld::NoCreature;
 	int ObjectId = SimWorld::NoObject;
+	int SnaggleId = -1;
 };
 
 // What the hand did last, for the view to show and sound.
@@ -150,6 +151,7 @@ public:
 	// step ago to where it is now. False if there is no such thing.
 	bool GetCreaturePose(int CreatureId, FPlaySpot& Out) const;
 	bool GetObjectPose(int ObjectId, FPlaySpot& Out) const;
+	bool GetSnagglePose(int SnaggleId, FPlaySpot& Out) const;
 
 private:
 	struct FOldPose
@@ -174,6 +176,7 @@ private:
 	bool bReleasedWhilePaused = false;
 	bool bBlocked = false;
 	int PressedCreatureId = SimWorld::NoCreature;    // The creature this press began on.
+	int PressedSnaggleId = -1;                       // Or the Snaggle.
 	bool bRubbed = false;
 	double PressedSeconds = 0.0;
 	double RubbedMetres = 0.0;
@@ -191,6 +194,7 @@ private:
 
 	std::vector<FOldPose> OldCreatures;
 	std::vector<FOldPose> OldObjects;
+	std::vector<FOldPose> OldSnaggles;
 };
 
 namespace SimPlay

@@ -15,7 +15,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSimValley, Log, All);
 
 namespace
 {
-	enum ELook { Ground, WildGround, CottageFloor, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, GadgetLook, CaseLook, HandLook, PointLook, LookCount };
+	enum ELook { Ground, WildGround, CottageFloor, Body, Nose, EggLook, FoodLook, PlantLook, ToyLook, BedLook, HazardLook, OtherLook, GadgetLook, CaseLook, HandLook, PointLook, FurLook, SnoutLook, DarkLook, TuskLook, LookCount };
 	enum EShape { Cube, Sphere, Cone, Cylinder, ShapeCount };
 
 	struct FLook
@@ -60,7 +60,12 @@ namespace
 		{ Cylinder, FLinearColor(0.05f, 0.75f, 0.80f), FVector(0.35, 0.35, 0.12), 0.06 },
 		{ Cube,     FLinearColor(0.03f, 0.40f, 0.45f), FVector(0.70, 0.70, 0.60), 0.30 },
 		{ Sphere,   FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.35, 0.25, 0.15), 0.90 },
-		{ Cone,     FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.10, 0.10, 0.30), 0.70 }
+		{ Cone,     FLinearColor(1.0f, 0.95f, 0.80f), FVector(0.10, 0.10, 0.30), 0.70 },
+		// The parts of a Snaggle. DrawSnaggle says how big each is and where.
+		{ Sphere,   FLinearColor(0.22f, 0.09f, 0.035f), FVector(1.0, 1.0, 1.0), 0.0 },
+		{ Sphere,   FLinearColor(0.60f, 0.38f, 0.22f), FVector(1.0, 1.0, 1.0), 0.0 },
+		{ Sphere,   FLinearColor(0.015f, 0.01f, 0.01f), FVector(1.0, 1.0, 1.0), 0.0 },
+		{ Cone,     FLinearColor(0.85f, 0.78f, 0.60f), FVector(1.0, 1.0, 1.0), 0.0 }
 	};
 }
 
@@ -130,7 +135,9 @@ void ASimValleyActor::BeginPlay()
 TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld(const FFirstEggs& Eggs) const
 {
 	TUniquePtr<FWorld> NewWorld = MakeUnique<FWorld>(bShotRun ? 1u : FMath::Rand32());
-	const SimWorldKit::FTestValley Valley = SimOpenValley::Build(*NewWorld).Places;
+	const SimOpenValley::FOpenValley Open = SimOpenValley::Build(*NewWorld);
+	const SimWorldKit::FTestValley& Valley = Open.Places;
+	SimOpenValley::AddSnaggle(*NewWorld, Open);
 
 	SimPlay::LayFirstEggs(*NewWorld, Valley.Cradle, NewWorld->GetArea(Valley.Cradle).Setup.Centre, Eggs.GetStarters(), FFirstEggs::EggCount);
 
@@ -288,7 +295,7 @@ void ASimValleyActor::DrawThings()
 		Looks[Row]->ClearInstances();
 	}
 
-	const int CreatureCount = SimWorld->GetCreatureCount();
+	const int CreatureCount = bPlainWembits ? SimWorld->GetCreatureCount() : 0;
 	for (int Index = 0; Index < CreatureCount; ++Index)
 	{
 		const FWorldCreature& Creature = SimWorld->GetCreatureAt(Index);
@@ -315,6 +322,11 @@ void ASimValleyActor::DrawThings()
 		FRotator NoseRotation(-90.0f, ToYaw(Spot.Facing), 0.0f);
 
 		Looks[Nose]->AddInstance(FTransform(NoseRotation, NosePlaceUnreal, Table[Nose].Size * Size), true);
+	}
+
+	for (int Id = 0; Id < SimWorld->GetSnaggleCount(); ++Id)
+	{
+		DrawSnaggle(Id);
 	}
 
 	const int ObjectCount = SimWorld->GetObjectCount();
@@ -363,6 +375,59 @@ void ASimValleyActor::DrawThings()
 			// Tip down.
 			const FRotator TipDown(180.0, 0.0, 0.0);
 			Looks[PointLook]->AddInstance(FTransform(TipDown, ToUnrealOnFloor(*SimWorld, Hand.Area, Hand.Position, Table[PointLook].Height + Lift), Table[PointLook].Size), true);
+		}
+	}
+}
+
+void ASimValleyActor::DrawSnaggle(int Id)
+{
+	FPlaySpot Spot;
+	if (!Session->GetSnagglePose(Id, Spot))
+	{
+		return;
+	}
+	const FSnaggle& Snaggle = SimWorld->GetSnaggleAt(Id);
+	const double Time = GetWorld()->GetTimeSeconds();
+	const bool bAsleep = Snaggle.Doing == ESnaggleDoing::Sleeping;
+	const bool bWarning = Snaggle.Doing == ESnaggleDoing::Warning;
+	const bool bCharging = Snaggle.Doing == ESnaggleDoing::Charging;
+
+	// Asleep it lies low and breathes. When it warns it bristles, shakes and stamps.
+	const double Puff = bWarning || bCharging ? 1.12 : bAsleep ? 1.0 + 0.02 * FMath::Sin(UE_DOUBLE_TWO_PI * Time / 4.0) : 1.0;
+	const double Sink = bAsleep ? 0.24 : 0.0;
+	const double Nod = bAsleep ? 0.22 : Snaggle.Doing == ESnaggleDoing::Eating ? 0.22 + 0.04 * FMath::Sin(Time * 9.0) : bWarning ? 0.1 : bCharging ? 0.2 : 0.0;
+	const double Shake = bWarning ? 1.5 * FMath::Sin(Time * 40.0) : 0.0;
+
+	const FQuat Turn = FRotator(0.0, ToYaw(Spot.Facing) + Shake, 0.0).Quaternion();
+	const FVector Ground = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, 0.0);
+	// Metres from the middle of it, on the ground: ahead, to its right, up.
+	const auto Part = [&](ELook Row, const FVector& Where, const FVector& Size, double Pitch = 0.0)
+	{
+		Looks[Row]->AddInstance(FTransform(Turn * FRotator(Pitch, 0.0, 0.0).Quaternion(), Ground + Turn.RotateVector(Where * 100.0), Size), true);
+	};
+
+	Part(FurLook, FVector(-0.12, 0.0, 0.62 - Sink), FVector(1.45, 0.92, 0.86) * Puff);   // Back and rump.
+	Part(FurLook, FVector(0.30, 0.0, 0.70 - Sink), FVector(0.85, 0.88, 0.84) * Puff);    // Shoulders.
+	Part(FurLook, FVector(0.72, 0.0, 0.62 - Sink - Nod), FVector(0.58, 0.62, 0.56));     // Head.
+	Part(SnoutLook, FVector(0.97, 0.0, 0.54 - Sink - Nod), FVector(0.30, 0.34, 0.26));
+	Part(DarkLook, FVector(1.10, 0.0, 0.59 - Sink - Nod), FVector(0.12, 0.15, 0.11));    // Nose.
+	for (const double Side : { -1.0, 1.0 })
+	{
+		Part(FurLook, FVector(0.62, 0.25 * Side, 0.88 - Sink - Nod), FVector(0.12, 0.18, 0.18));   // Ear.
+		Part(TuskLook, FVector(1.02, 0.17 * Side, 0.52 - Sink - Nod), FVector(0.07, 0.07, 0.20));
+		if (!bAsleep)
+		{
+			Part(DarkLook, FVector(0.955, 0.14 * Side, 0.72 - Nod), FVector(0.07, 0.09, 0.10));    // Eye.
+		}
+		Part(FurLook, FVector(0.95, 0.14 * Side, 0.785 - Sink - Nod), FVector(0.10, 0.17, 0.05));  // Brow.
+
+		for (const double End : { -1.0, 1.0 })
+		{
+			// Legs cross over: the near front one goes with the far back one.
+			const double Swing = Snaggle.bWalkedLastStep ? FMath::Sin(Snaggle.MetresWalked * 7.0 + (Side * End > 0.0 ? 0.0 : UE_DOUBLE_PI)) : 0.0;
+			const double Stamp = bWarning && End > 0.0 && Side > 0.0 ? 0.14 * FMath::Max(0.0, FMath::Sin(Time * 8.0)) : 0.0;
+			const double Lift = 0.05 * FMath::Max(0.0, Swing) + Stamp;
+			Part(FurLook, FVector(0.42 * End - 0.05 + 0.12 * Swing, 0.27 * Side, 0.20 + Lift), FVector(0.30, 0.28, 0.46));
 		}
 	}
 }

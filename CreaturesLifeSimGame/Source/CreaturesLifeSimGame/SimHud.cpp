@@ -21,7 +21,7 @@ namespace
 	constexpr int MostWordsShown = 64;
 	constexpr int WordsOnALine = 6;
 	constexpr int MostPageLines = 15;
-	constexpr int MostRosterLines = 256;
+	constexpr int MostListedLines = 256;
 	constexpr float PageWidth = 760.0f;
 	constexpr float BarStart = 100.0f;
 	constexpr float BarWidth = 120.0f;
@@ -76,6 +76,7 @@ namespace
 		case ECauseOfDeath::Starved: return TEXT("starved");
 		case ECauseOfDeath::Hurt: return TEXT("died of its wounds");
 		case ECauseOfDeath::OldAge: return TEXT("died of old age");
+		case ECauseOfDeath::Snaggle: return TEXT("was killed by a Snaggle");
 		default: break;
 		}
 		return TEXT("died");
@@ -471,6 +472,9 @@ void ASimHud::DrawNotices(const FWorld& World, const FPlaySession& Session)
 			case EWorldEvent::InTrouble:
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" is in trouble");
 				break;
+			case EWorldEvent::SnaggleStruck:
+				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" was hurt by a Snaggle");
+				break;
 			case EWorldEvent::Died:
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" died");
 				break;
@@ -530,8 +534,8 @@ void ASimHud::DrawWorlds(const ASimPlayerController& PlayerController, int World
 
 void ASimHud::DrawWembits(const FPlaySession& Session, int MarkedLine)
 {
-	FRosterLine Roster[MostRosterLines];
-	const int Count = Session.ReadRoster(Roster, MostRosterLines);
+	FRosterLine Roster[MostListedLines];
+	const int Count = Session.ReadRoster(Roster, MostListedLines);
 
 	TArray<FString> Lines;
 	for (int Index = 0; Index < Count; ++Index)

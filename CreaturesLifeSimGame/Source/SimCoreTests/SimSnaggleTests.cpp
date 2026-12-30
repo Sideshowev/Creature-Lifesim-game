@@ -1,0 +1,359 @@
+#include "SimOpenValley.h"
+#include "SimPlay.h"
+#include "SimTest.h"
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace
+{
+	constexpr int StepsPerDay = 3600 * 20;
+
+	void Run(FWorld& World, double Seconds)
+	{
+		const int Steps = static_cast<int>(Seconds * 20.0);
+		for (int Step = 0; Step < Steps; ++Step)
+		{
+			World.Step();
+		}
+	}
+
+	std::vector<std::uint8_t> BytesOf(const FWorld& World)
+	{
+		std::vector<std::uint8_t> Bytes;
+		World.Save(Bytes);
+		return Bytes;
+	}
+
+	// One meadow with a Snaggle in the middle of its west half.
+	struct FMeadow
+	{
+		FWorld World;
+		int Area = SimWorld::NoArea;
+		SimWorldKit::FStandardTypes Types;
+
+		explicit FMeadow(std::uint64_t Seed)
+			: World(Seed)
+		{
+			Types = SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{10.0, 8.0};
+			Area = World.AddArea(Setup);
+			World.AddSnaggle(Area, FVec2{-3.0, 0.0});
+		}
+	};
+}
+
+SIM_TEST(Snaggle_LivesByItselfFindsFoodAndSleepsInItsDen)
+{
+	FWorld World(5);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SIM_CHECK(SimOpenValley::AddSnaggle(World, Valley) == 0);
+	double HungriestLater = 0.0;
+	int Slept = 0;
+	bool bSleptAway = false;
+	std::vector<bool> bSeen(static_cast<std::size_t>(World.GetAreaCount()), false);
+	for (int Step = 0; Step < 3 * StepsPerDay; ++Step)
+	{
+		World.Step();
+		const FSnaggle& S = World.GetSnaggleAt(0);
+		bSeen[static_cast<std::size_t>(S.Area)] = true;
+		HungriestLater = Step > StepsPerDay && S.Hunger > HungriestLater ? S.Hunger : HungriestLater;
+		if (S.Doing == ESnaggleDoing::Sleeping)
+		{
+			++Slept;
+			bSleptAway = bSleptAway || S.Area != S.DenArea || std::hypot(S.Position.X - S.Den.X, S.Position.Y - S.Den.Y) > 0.2;
+		}
+	}
+	const FSnaggle& S = World.GetSnaggleAt(0);
+	int Places = 0;
+	for (const bool bOne : bSeen)
+	{
+		Places += bOne ? 1 : 0;
+	}
+	SIM_CHECK(S.BitesEaten > 20);
+	SIM_CHECK(HungriestLater < 0.95);
+	SIM_CHECK(Slept > StepsPerDay / 2 && Slept < 2 * StepsPerDay);
+	SIM_CHECK(!bSleptAway);
+	SIM_CHECK(Places >= 4);
+}
+
+SIM_TEST(Snaggle_KeepsOutOfLamplightAndOffTheRamp)
+{
+	FWorld World(6);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SimOpenValley::AddSnaggle(World, Valley);
+	for (int Step = 0; Step < 4 * StepsPerDay; ++Step)
+	{
+		World.Step();
+		const FSnaggle& S = World.GetSnaggleAt(0);
+		const FAreaSetup& Setup = World.GetArea(S.Area).Setup;
+		if (Setup.Lamp >= 0.2 || Setup.FloorHeight > 0.0)
+		{
+			SIM_CHECK(false);
+			break;
+		}
+		SIM_CHECK(std::fabs(S.Position.X - Setup.Centre.X) <= Setup.HalfSize.X + 1e-6 && std::fabs(S.Position.Y - Setup.Centre.Y) <= Setup.HalfSize.Y + 1e-6);
+	}
+}
+
+SIM_TEST(Snaggle_WarnsAWembitThatComesTooCloseAndDoesNotHurtIt)
+{
+	FMeadow M(7);
+	const int Wembit = M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, FVec2{-2.0, 0.0});
+	const double Health = M.World.FindCreature(Wembit)->Creature.GetChemistry().Get(EChemical::Health);
+	bool bFacing = false;
+	bool bNoticed = false;
+	for (int Step = 0; Step < 20 * 20; ++Step)
+	{
+		M.World.Step();
+		const FSnaggle& S = M.World.GetSnaggleAt(0);
+		const FWorldCreature& Body = *M.World.FindCreature(Wembit);
+		if (S.Doing == ESnaggleDoing::Warning)
+		{
+			const double Toward = std::atan2(Body.Position.Y - S.Position.Y, Body.Position.X - S.Position.X);
+			bFacing = bFacing || std::cos(Toward - S.Facing) > 0.9;
+		}
+		bNoticed = bNoticed || Body.Sensed[static_cast<std::size_t>(EObjectKind::Critter)].Nearness > 0.0;
+	}
+	const FWorldCreature& Body = *M.World.FindCreature(Wembit);
+	SIM_CHECK(M.World.GetSnaggleAt(0).TimesWarned >= 1);
+	SIM_CHECK(bFacing);
+	SIM_CHECK(bNoticed);
+	SIM_CHECK(!Body.Creature.IsDead());
+	SIM_CHECK(Body.Creature.GetChemistry().Get(EChemical::Pain) < 0.05);
+	SIM_CHECK(Body.Creature.GetChemistry().Get(EChemical::Health) >= Health - 0.01);
+}
+
+SIM_TEST(Snaggle_LearnsToTrustAHandThatFeedsItAndASlapUndoesSome)
+{
+	FMeadow M(8);
+	const auto Near = [&M]()
+	{
+		const FSnaggle& S = M.World.GetSnaggleAt(0);
+		const double Side = S.Position.X > 0.0 ? -1.0 : 1.0;
+		return FVec2{S.Position.X + Side * 2.5, S.Position.Y};
+	};
+	SIM_CHECK(M.World.GetSnaggleAt(0).Trust <= 0.0);
+	int GiftsToFriend = 0;
+	for (int Gift = 0; Gift < 60 && M.World.GetSnaggleAt(0).Trust < 0.7; ++Gift)
+	{
+		const FVec2 There = Near();
+		M.World.MoveHand(M.Area, There);
+		const int Fruit = M.World.AddObject(M.Types.Fruit, M.Area, There);
+		SIM_CHECK(M.World.PickUp(Fruit));
+		SIM_CHECK(M.World.PutDown());
+		// It does not come to food with a stranger's hand over it, so the hand draws back.
+		M.World.MoveHand(M.Area, FVec2{There.X, There.Y > 0.0 ? There.Y - 3.5 : There.Y + 3.5});
+		for (int Second = 0; Second < 900 && M.World.FindObject(Fruit) != nullptr; ++Second)
+		{
+			Run(M.World, 1.0);
+		}
+		++GiftsToFriend;
+	}
+	const double Friend = M.World.GetSnaggleAt(0).Trust;
+	SIM_CHECK(Friend >= 0.7);
+	SIM_CHECK(GiftsToFriend >= 4);   // Slowly.
+
+	// A friend may be scratched, and stays.
+	M.World.MoveHand(M.Area, M.World.GetSnaggleAt(0).Position);
+	Run(M.World, 3.0);
+	M.World.MoveHand(M.Area, M.World.GetSnaggleAt(0).Position);
+	SIM_CHECK(M.World.ScratchSnaggle(0));
+	SIM_CHECK(!M.World.ScratchSnaggle(0));   // Too soon after.
+	SIM_CHECK(M.World.GetSnaggleAt(0).Trust > Friend);
+
+	Run(M.World, 3.0);
+	M.World.MoveHand(M.Area, M.World.GetSnaggleAt(0).Position);
+	const FVec2 Before = M.World.GetSnaggleAt(0).Position;
+	const double Trust = M.World.GetSnaggleAt(0).Trust;
+	SIM_CHECK(M.World.SlapSnaggle(0));
+	SIM_CHECK(M.World.GetSnaggleAt(0).Trust < Trust - 0.2);
+	SIM_CHECK(M.World.GetSnaggleAt(0).Doing == ESnaggleDoing::Leaving);
+	Run(M.World, 3.0);
+	const FVec2 After = M.World.GetSnaggleAt(0).Position;
+	SIM_CHECK(std::hypot(After.X - Before.X, After.Y - Before.Y) > 1.0);
+}
+
+SIM_TEST(Snaggle_FoodItFindsByItselfIsNoGift)
+{
+	FMeadow M(9);
+	M.World.AddObject(M.Types.Fruit, M.Area, FVec2{2.0, 0.0});
+	M.World.MoveHand(M.Area, FVec2{2.0, 4.0});
+	Run(M.World, 900.0);
+	SIM_CHECK(M.World.GetSnaggleAt(0).BitesEaten > 0);
+	SIM_CHECK(M.World.GetSnaggleAt(0).Trust <= 0.0);
+}
+
+SIM_TEST(Snaggle_ASavedOneCarriesOnTheSame)
+{
+	FWorld World(10);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SimOpenValley::AddSnaggle(World, Valley);
+	World.AddCreature(SimGenome::MakeStarter(0), ESex::Male, Valley.Green, World.GetArea(Valley.Green).Setup.Centre);
+	Run(World, 1500.0);
+	const std::vector<std::uint8_t> Bytes = BytesOf(World);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.GetSnaggleCount() == 1);
+	Run(World, 1200.0);
+	Run(Copy, 1200.0);
+	SIM_CHECK(BytesOf(World) == BytesOf(Copy));
+}
+
+SIM_TEST(Snaggle_SwitchedOffItIsNotInTheWorld)
+{
+	// A world whose Snaggle is off goes exactly as one that has none.
+	FWorld With(11);
+	FWorld Without(11);
+	for (FWorld* World : {&With, &Without})
+	{
+		const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(*World);
+		World->AddCreature(SimGenome::MakeStarter(0), ESex::Female, Valley.Places.Tangle, World->GetArea(Valley.Places.Tangle).Setup.Centre);
+		if (World == &With)
+		{
+			SimOpenValley::AddSnaggle(*World, Valley);
+			World->SetSnagglesOn(false);
+		}
+	}
+	SIM_CHECK(With.GetSnaggleCount() == 0);
+	SIM_CHECK(With.HasSnaggles() && !Without.HasSnaggles());
+	SIM_CHECK(!With.ScratchSnaggle(0) && !With.SlapSnaggle(0));
+	Run(With, 1800.0);
+	Run(Without, 1800.0);
+	const FWorldCreature& A = With.GetCreatureAt(0);
+	const FWorldCreature& B = Without.GetCreatureAt(0);
+	SIM_CHECK(std::fabs(A.Position.X - B.Position.X) + std::fabs(A.Position.Y - B.Position.Y) <= 0.0);
+	SIM_CHECK(A.BitesEaten == B.BitesEaten);
+	With.SetSnagglesOn(true);
+	SIM_CHECK(With.GetSnaggleCount() == 1);
+}
+
+SIM_TEST(Snaggle_ThePlayersMouseScratchesAndSlapsIt)
+{
+	FMeadow M(12);
+	FPlaySession Session(M.World);
+	const FVec2 Start = M.World.GetSnaggleAt(0).Position;
+	FPlayPointer Pointer = Session.PickAt(FVec2{Start.X + 0.4, Start.Y});
+	SIM_CHECK(Pointer.SnaggleId == 0);
+	SIM_CHECK(Pointer.CreatureId == SimWorld::NoCreature && Pointer.ObjectId == SimWorld::NoObject);
+	SIM_CHECK(Session.PickAt(FVec2{Start.X + 2.0, Start.Y}).SnaggleId == -1);
+
+	// Rubbed to and fro.
+	Session.MovePointer(Pointer);
+	Session.Press();
+	for (int Move = 0; Move < 40; ++Move)
+	{
+		Pointer.Position.X = Start.X + (Move % 2 == 0 ? 0.3 : -0.3);
+		Session.MovePointer(Pointer);
+	}
+	Session.Release();
+	SIM_CHECK(Session.TakeDeed() == EHandDeed::Scratched);
+	SIM_CHECK(M.World.GetSnaggleAt(0).Trust > 0.0);
+
+	for (int Step = 0; Step < 60; ++Step)
+	{
+		M.World.Step();
+	}
+	const FVec2 Now = M.World.GetSnaggleAt(0).Position;
+	Session.MovePointer(Session.PickAt(Now));
+	Session.Press();
+	Session.Release();
+	SIM_CHECK(Session.TakeDeed() == EHandDeed::Slapped);
+	SIM_CHECK(M.World.GetSnaggleAt(0).bLastTouchWasSlap);
+}
+
+namespace
+{
+	// So small that whoever is in it is always too close. One grown wembit, or
+	// one just hatched, and a Snaggle.
+	struct FPen
+	{
+		FWorld World;
+		int Wembit = SimWorld::NoCreature;
+
+		FPen(std::uint64_t Seed, bool bGrown)
+			: World(Seed)
+		{
+			SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{0.5, 0.5};
+			const int Area = World.AddArea(Setup);
+			World.AddSnaggle(Area, FVec2{-0.4, 0.0});
+			Wembit = World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, Area, FVec2{0.4, 0.0});
+			if (bGrown)
+			{
+				World.FindCreature(Wembit)->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+			}
+		}
+
+		double Get(EChemical Chemical)
+		{
+			return World.FindCreature(Wembit)->Creature.GetChemistry().Get(Chemical);
+		}
+	};
+}
+
+SIM_TEST(Snaggle_ChargesOnlyAfterWarningsAndTheChargeInjures)
+{
+	FPen Pen(21, true);
+	Pen.World.Step();
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetStage() == ELifeStage::Adult);
+	ESnaggleDoing Before = ESnaggleDoing::Resting;
+	bool bAlwaysWarned = true;
+	int Step = 0;
+	while (Step < 600 * 20 && Pen.World.GetSnaggleAt(0).TimesStruck == 0)
+	{
+		Pen.World.Step();
+		++Step;
+		const FSnaggle& S = Pen.World.GetSnaggleAt(0);
+		if (S.Doing == ESnaggleDoing::Charging && Before != ESnaggleDoing::Charging)
+		{
+			bAlwaysWarned = bAlwaysWarned && Before == ESnaggleDoing::Warning;
+		}
+		Before = S.Doing;
+	}
+	const FSnaggle& S = Pen.World.GetSnaggleAt(0);
+	SIM_CHECK(S.TimesStruck == 1);
+	SIM_CHECK(S.TimesWarned >= 2);      // The first warning that nobody takes is let go.
+	SIM_CHECK(bAlwaysWarned);
+	SIM_CHECK(S.Temper <= 0.0);
+	SIM_CHECK(Pen.Get(EChemical::Health) < 0.85 && Pen.Get(EChemical::Health) > 0.7);
+	SIM_CHECK(Pen.Get(EChemical::Pain) > 0.3);
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetWariness(EObjectKind::Critter) > 0.45);
+}
+
+SIM_TEST(Snaggle_CanKillAWeakOneAndTheRecordSaysSo)
+{
+	FPen Pen(22, true);
+	Pen.World.FindCreature(Pen.Wembit)->Creature.GetChemistry().Set(EChemical::Health, 0.15);
+	Run(Pen.World, 600.0);
+	const FLifeRecord* Record = Pen.World.FindRecord(Pen.Wembit);
+	SIM_CHECK(Record != nullptr && Record->bDead);
+	SIM_CHECK(Record != nullptr && Record->Cause == ECauseOfDeath::Snaggle);
+}
+
+SIM_TEST(Snaggle_NeverChargesTheYoung)
+{
+	FPen Pen(23, false);
+	Run(Pen.World, 900.0);
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetStage() == ELifeStage::Baby);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesWarned >= 3);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesCharged == 0);
+}
+
+SIM_TEST(Snaggle_HarmlessOnesWarnAndNeverCharge)
+{
+	FPen Pen(21, true);
+	Pen.World.SetSnagglesHarmless(true);
+	Run(Pen.World, 900.0);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesWarned >= 3);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesCharged == 0);
+
+	// The setting is saved with the world.
+	const std::vector<std::uint8_t> Bytes = BytesOf(Pen.World);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.AreSnagglesHarmless());
+}

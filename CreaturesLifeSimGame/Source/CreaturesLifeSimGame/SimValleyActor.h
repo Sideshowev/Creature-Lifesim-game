@@ -44,6 +44,7 @@ public:
 	int GetWorldsShown() const { return WorldsShown; } // Goes up each time another world is put in play.
 	std::vector<FWorldCard> ReadWorlds() const { return Shelf->List(); }
 	bool DidLastSaveFail() const { return bSaveFailed; }
+	void HidePlainWembits() { bPlainWembits = false; } // Something else draws them.
 
 protected:
 	virtual void BeginPlay() override;
@@ -54,6 +55,7 @@ private:
 	void PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId);
 	void DrawGround();
 	void DrawThings();
+	void DrawSnaggle(int Id);
 
 	// In this order, so the session is destroyed first.
 	TUniquePtr<FWorld> SimWorld;
@@ -63,6 +65,7 @@ private:
 	int WorldsShown = 0;
 	int WorldId = 0;             // 0 until the world is on the shelf.
 	bool bSaveFailed = false;
+	bool bPlainWembits = true;   // Drawn here, as a ball and a cone.
 	bool bShotRun = false;       // Started with -SimShot: the same world each time, never saved.
 
 	// One for each row of the table.

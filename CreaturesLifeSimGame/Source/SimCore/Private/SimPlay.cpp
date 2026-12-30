@@ -178,6 +178,15 @@ FPlayPointer FPlaySession::PickAt(FVec2 Ground) const
 	{
 		return Found;
 	}
+	for (int Id = 0; Id < World.GetSnaggleCount(); ++Id)
+	{
+		// It is big, so anywhere on it will do.
+		if (Apart(World.GetSnaggleAt(Id).Position, Ground) <= SimWorld::SnaggleRadius)
+		{
+			Found.SnaggleId = Id;
+			return Found;
+		}
+	}
 	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
 	{
 		const FWorldObject& Object = World.GetObjectAt(Index);
@@ -201,7 +210,7 @@ void FPlaySession::MovePointer(const FPlayPointer& NewPointer)
 	}
 	PlaceHand();
 
-	const bool bSameThing = Before.CreatureId == Pointer.CreatureId && Before.ObjectId == Pointer.ObjectId;
+	const bool bSameThing = Before.CreatureId == Pointer.CreatureId && Before.ObjectId == Pointer.ObjectId && Before.SnaggleId == Pointer.SnaggleId;
 	if (!bSameThing || Apart(StillAt, Pointer.Position) >= Rules.StillMetres)
 	{
 		StillAt = Pointer.Position;
@@ -209,14 +218,15 @@ void FPlaySession::MovePointer(const FPlayPointer& NewPointer)
 		World.StopPointing();
 	}
 
-	if (!bPressed || PressedCreatureId == SimWorld::NoCreature)
+	if (!bPressed || (PressedCreatureId == SimWorld::NoCreature && PressedSnaggleId < 0))
 	{
 		return;
 	}
-	if (Pointer.CreatureId != PressedCreatureId)
+	if (Pointer.CreatureId != PressedCreatureId || Pointer.SnaggleId != PressedSnaggleId)
 	{
 		// The hand slid off, or the creature walked away. That is neither a scratch nor a slap.
 		PressedCreatureId = SimWorld::NoCreature;
+		PressedSnaggleId = -1;
 		return;
 	}
 	RubbedMetres += Apart(Before.Position, Pointer.Position);
@@ -224,7 +234,7 @@ void FPlaySession::MovePointer(const FPlayPointer& NewPointer)
 	{
 		RubbedMetres = 0.0;
 		bRubbed = true;
-		if (World.Scratch(PressedCreatureId))
+		if (PressedSnaggleId >= 0 ? World.ScratchSnaggle(PressedSnaggleId) : World.Scratch(PressedCreatureId))
 		{
 			Deed = EHandDeed::Scratched;
 		}
@@ -247,6 +257,7 @@ void FPlaySession::Press()
 	PressedSeconds = 0.0;
 	RubbedMetres = 0.0;
 	PressedCreatureId = Pointer.CreatureId;
+	PressedSnaggleId = Pointer.SnaggleId;
 	World.StopPointing();
 	if (PressedCreatureId == SimWorld::NoCreature && IsLooseOrTool(World, Pointer.ObjectId))
 	{
@@ -267,7 +278,9 @@ void FPlaySession::Release()
 	}
 	bPressed = false;
 	const int Creature = PressedCreatureId;
+	const int Snaggle = PressedSnaggleId;
 	PressedCreatureId = SimWorld::NoCreature;
+	PressedSnaggleId = -1;
 	if (Clock.IsPaused())
 	{
 		bReleasedWhilePaused = World.GetHand().CarryingId != SimWorld::NoObject;
@@ -278,7 +291,8 @@ void FPlaySession::Release()
 		Deed = EHandDeed::PutDown;
 		return;
 	}
-	if (Creature != SimWorld::NoCreature && !bRubbed && PressedSeconds <= Rules.TapSeconds && World.Slap(Creature))
+	const bool bTap = !bRubbed && PressedSeconds <= Rules.TapSeconds;
+	if (bTap && ((Creature != SimWorld::NoCreature && World.Slap(Creature)) || (Snaggle >= 0 && World.SlapSnaggle(Snaggle))))
 	{
 		Deed = EHandDeed::Slapped;
 	}
@@ -462,6 +476,12 @@ void FPlaySession::RememberPoses()
 		const FWorldCreature& Body = World.GetCreatureAt(Index);
 		OldCreatures.push_back(FOldPose{Body.Id, FPlaySpot{Body.Area, Body.Position, Body.Facing}});
 	}
+	OldSnaggles.clear();
+	for (int Id = 0; Id < World.GetSnaggleCount(); ++Id)
+	{
+		const FSnaggle& Snaggle = World.GetSnaggleAt(Id);
+		OldSnaggles.push_back(FOldPose{Id, FPlaySpot{Snaggle.Area, Snaggle.Position, Snaggle.Facing}});
+	}
 	OldObjects.clear();
 	for (int Index = 0; Index < World.GetObjectCount(); ++Index)
 	{
@@ -505,6 +525,17 @@ bool FPlaySession::GetObjectPose(int ObjectId, FPlaySpot& Out) const
 	}
 	// What the hand carries is drawn at the hand, with no lag behind the mouse.
 	Out = World.GetHand().CarryingId == ObjectId ? Now : Between(OldObjects, ObjectId, Now);
+	return true;
+}
+
+bool FPlaySession::GetSnagglePose(int SnaggleId, FPlaySpot& Out) const
+{
+	if (SnaggleId < 0 || SnaggleId >= World.GetSnaggleCount())
+	{
+		return false;
+	}
+	const FSnaggle& Snaggle = World.GetSnaggleAt(SnaggleId);
+	Out = Between(OldSnaggles, SnaggleId, FPlaySpot{Snaggle.Area, Snaggle.Position, Snaggle.Facing});
 	return true;
 }
 

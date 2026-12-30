@@ -39,6 +39,22 @@ The build command in `AGENTS.md`: `Result: Succeeded` (`build-logs/0201.txt`).
 - Not looked at: made food, old fruit, a half-eaten fruit, the bush on the tree
   house deck, and changing worlds during play.
 
+## Combined with job 0126
+
+On the branch `gserver/0201-plants-fruit-toys`, after merging
+`job/0126-snaggle-danger`:
+
+- `SimGameMode.cpp`: both jobs added an actor in the same place. Both are kept.
+- `SimGrowthActor.cpp`: `Stone` is now `FootStone`. Unreal compiled it together
+  with `SimCottageActor.cpp`, which has a `Stone` of its own.
+- `AGENTS.md`: a new part, "Two PCs, one game".
+- Build: `Result: Succeeded` (`build-logs/0201-combined.txt`).
+- `run-tests.ps1`: 240 run, 0 failed.
+- The game ran with `-SimShot`: exit code 0, no errors, 4 living and 2 eggs.
+  About 11 frames a second.
+- Not tested: the real wembit model with the bushes. The model is not in the
+  repository, so this PC draws plain shapes. The Snaggle was not looked at.
+
 ## Questions
 
 - A toy pushed against a cottage wall sticks through it. Toys can reach the edge

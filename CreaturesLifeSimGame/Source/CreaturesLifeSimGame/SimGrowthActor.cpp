@@ -14,7 +14,7 @@
 namespace
 {
 	// The parts before Fruit are drawn once for each world, the others in every frame.
-	enum EPart { Trunk, Core, LeafLow, LeafMid, LeafHigh, Stone, Grass, Fruit, OldFruit, Stalk, FruitLeaf, Bun, BunTop, Ball, Band, PartCount };
+	enum EPart { Trunk, Core, LeafLow, LeafMid, LeafHigh, FootStone, Grass, Fruit, OldFruit, Stalk, FruitLeaf, Bun, BunTop, Ball, Band, PartCount };
 	enum EPartShape { RoundShape, ConeShape, PostShape, LeafShape };
 
 	struct FPart
@@ -216,7 +216,7 @@ void ASimGrowthActor::BuildPlants(const FWorld& World)
 
 		for (const double Side : { -1.0, 1.0 })
 		{
-			Placed[Stone].Add(Bush.Put(FVector(Side * 0.24, 0.0, 0.05), FQuat::Identity, FVector(0.30, 0.22, 0.20)));
+			Placed[FootStone].Add(Bush.Put(FVector(Side * 0.24, 0.0, 0.05), FQuat::Identity, FVector(0.30, 0.22, 0.20)));
 		}
 
 		for (int Blade = 0; Blade < BladeCount; ++Blade)
