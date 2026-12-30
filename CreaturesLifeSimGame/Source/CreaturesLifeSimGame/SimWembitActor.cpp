@@ -67,6 +67,9 @@ namespace
 	constexpr double PartsFrom = 5.0;         // once they were this far apart,
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
+	constexpr double WatchLasts = 5.0;        // A Snaggle at play is worth a look, for this many seconds,
+	constexpr double WatchYoung = 9.0;        // and longer for the young.
+	constexpr double WatchRests = 14.0;
 	constexpr double WoosWithin = 4.0;        // Metres.
 	constexpr double WooLasts = 5.0;
 	constexpr double WooRests = 20.0;
@@ -631,6 +634,12 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 			Out = Wembit.TouchedFrom + FVector(0.0, 0.0, 40.0);
 			return true;
 		}
+		if (Wembit.WatchesId >= 0 && Wembit.WatchesId < World.GetSnaggleCount())
+		{
+			const FSnaggle& Player = World.GetSnaggleAt(Wembit.WatchesId);
+			Out = ASimValleyActor::ToUnrealOnFloor(World, Player.Area, Player.Position, 0.4);
+			return true;
+		}
 		if (Wembit.bFond)
 		{
 			Out = Wembit.FondAt;
@@ -664,6 +673,23 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 		Wembit.bFond = FMath::Square(Other->Position.X - Creature.Position.X) + FMath::Square(Other->Position.Y - Creature.Position.Y) < FMath::Square(FondWithin + 0.4);
 		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Other->Area, Other->Position, 0.4);
 	}
+
+	// A Snaggle that plays with a ball: it stops and stares, from where it is safe. One that walks only looks, if it need not look back.
+	const FSnaggle* Player = nullptr;
+	const int Game = bCan && !Lost && CanGreet(Creature) && Creature.ActWaitSteps == 0 ? World.FindGameToWatch(Creature) : -1;
+	if (Game >= 0)
+	{
+		Player = &World.GetSnaggleAt(Game);
+		const double Way = FMath::Atan2(Player->Position.Y - Creature.Position.Y, Player->Position.X - Creature.Position.X);
+		Player = !Creature.bWalkedLastStep || FMath::Abs(FMath::FindDeltaAngleRadians(Creature.Facing, Way)) < 1.75 ? Player : nullptr;
+	}
+	const bool bWatched = Wembit.WatchSeconds > 0.0;
+	Wembit.WatchSeconds = Player || Wembit.WatchSeconds < 0.0 ? Wembit.WatchSeconds + Seconds : bWatched ? -WatchRests : 0.0;
+	if (Wembit.WatchSeconds > (Self.GetStage() == ELifeStage::Baby || Self.GetStage() == ELifeStage::Child ? WatchYoung : WatchLasts))
+	{
+		Wembit.WatchSeconds = -WatchRests;
+	}
+	Wembit.WatchesId = Player && Wembit.WatchSeconds > 0.0 ? Game : -1;
 
 	// It hops when a game begins and when it is caught, and always lands again.
 	const bool bHops = bCan && Creature.PlaysWithId != SimWorld::NoCreature && World.GetStepCount() < Creature.PlayWaitUntilStep;
@@ -832,7 +858,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	FWembitPose& Pose = Anim->Pose;
 	const double Busy = FMath::Max3(FMath::Max3(Pose.Eat, Pose.Push, Pose.Pull), FMath::Max3(Pose.Grab, Pose.Hit, Pose.Carry), FMath::Max3(Pose.Talk, Pose.Pant, Pose.Hug));
 	const bool bWithAnother = Wembit.HoldsId != SimWorld::NoCreature || Wembit.MournsId != SimWorld::NoCreature || Wembit.ScoldsId >= 0
-		|| Wembit.CourtSeconds < CourtLasts || Wembit.GreetSeconds < GreetLasts || Wembit.WoosId != SimWorld::NoCreature || Creature.PlaysWithId != SimWorld::NoCreature;
+		|| Wembit.CourtSeconds < CourtLasts || Wembit.GreetSeconds < GreetLasts || Wembit.WoosId != SimWorld::NoCreature || Creature.PlaysWithId != SimWorld::NoCreature || Wembit.WatchesId >= 0;
 	const bool bAbout = Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared && Mood != EWembitMood::Cross && Wembit.Lying <= 0.0 && Wembit.WokeSeconds > StretchSeconds
 		&& Wembit.Settle <= 0.0 && Wembit.StepOff <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds && FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) > TouchShowsWithin;
 	const bool bIdles = bAbout && !bWithAnother && Busy < 0.1 && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
@@ -1179,6 +1205,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		else if (Wembit.MournsId != SimWorld::NoCreature)
 		{
 			Mood = EWembitMood::Sad;
+		}
+		else if (Wembit.WatchesId >= 0 && (Mood == EWembitMood::Calm || Mood == EWembitMood::Bored))
+		{
+			Mood = EWembitMood::Curious;
 		}
 		else if ((Wembit.bFond || Wembit.WoosId != SimWorld::NoCreature || (Wembit.bWaves && Wembit.GreetSeconds < GreetLasts) || Creature.PlaysWithId != SimWorld::NoCreature) && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
 		{

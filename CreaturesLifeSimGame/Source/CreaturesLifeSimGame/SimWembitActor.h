@@ -59,6 +59,8 @@ struct FShownWembit
 	int GreetsId = -1;
 	double GreetSeconds = 1000.0; // Since it met that one.
 	bool bWaves = false;       // To one it is fond of.
+	int WatchesId = -1;        // The Snaggle whose ball game it watches.
+	double WatchSeconds = 0.0; // For so long now. Below zero it has seen enough for a while.
 	int WoosId = -1;           // The one it shows itself off to.
 	double WooSeconds = 0.0;   // For so long now. Below zero it takes a break.
 	double CourtStep = 0.0;    // Share: a step towards the other.

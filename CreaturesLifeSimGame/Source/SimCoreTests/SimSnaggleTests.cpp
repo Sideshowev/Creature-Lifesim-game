@@ -837,6 +837,44 @@ SIM_TEST(Snaggle_ASaveWhileItStealsAnEggCarriesOnExactly)
 	}
 }
 
+SIM_TEST(Snaggle_ItsGameCanBeWatched)
+{
+	// A wembit sees the game from where it is safe, and only while there is one. Not asleep, too close or too far off.
+	int Watched = 0;
+	int Wrong = 0;
+	for (int Seed = 0; Seed < 4; ++Seed)
+	{
+		FWorld World(400 + static_cast<std::uint64_t>(Seed));
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		FAreaSetup Setup;
+		Setup.HalfSize = FVec2{8.0, 8.0};
+		const int Meadow = World.AddArea(Setup);
+		World.AddSnaggle(Meadow, FVec2{-3.0, 0.0});
+		World.AddObject(Types.Toy, Meadow, FVec2{1.0, 0.0});
+		const int Id = World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, Meadow, FVec2{7.0, 7.0});
+		for (int Step = 0; Step < 400 * 20; ++Step)
+		{
+			World.Step();
+			const FSnaggle& Snaggle = World.GetSnaggleAt(0);
+			FWorldCreature& Body = *World.FindCreature(Id);
+			const double East = Snaggle.Position.X > 0.0 ? -1.0 : 1.0;
+			const bool bPlays = Snaggle.Doing == ESnaggleDoing::Playing;
+			const bool bAwake = !Body.Creature.IsSleeping();
+			const FVec2 Was = Body.Position;
+			for (const double Far : { 1.0, 5.0, 9.5 })
+			{
+				Body.Position = FVec2{Snaggle.Position.X + East * Far, Snaggle.Position.Y};
+				const bool bShould = bPlays && bAwake && Far == 5.0;
+				Wrong += (World.FindGameToWatch(Body) == 0) != bShould;
+				Watched += bShould;
+			}
+			Body.Position = Was;
+		}
+	}
+	SIM_CHECK(Watched > 100);
+	SIM_CHECK(Wrong == 0);
+}
+
 SIM_TEST(Snaggle_PlaysWithABallThatNobodyIsAt)
 {
 	// 0 alone, 1 with a grown wembit that is awake beside the ball.

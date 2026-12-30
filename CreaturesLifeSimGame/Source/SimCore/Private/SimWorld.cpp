@@ -79,6 +79,8 @@ namespace
 	constexpr int CompanyRoundSeconds = 150;  // A child visits an old one once in every round,
 	constexpr int CompanySeconds = 40;        // for this long, the way there included.
 	constexpr double CompanyWithin = 15.0;    // Metres.
+	constexpr double WatchesFrom = 2.5;       // Metres. Closer than this a Snaggle is no show,
+	constexpr double WatchesWithin = 8.0;     // and from further off its game is hard to see.
 	constexpr double WaitsForChildWithin = 5.0;
 
 	// Nothing drives it, and it has time for somebody.
@@ -2658,6 +2660,24 @@ bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
 	Out.Position = Ahead->Position;
 	Out.CreatureId = Ahead->Id;
 	return true;
+}
+
+int FWorld::FindGameToWatch(const FWorldCreature& Body) const
+{
+	if (Body.Creature.IsSleeping() || Body.Creature.IsDead())
+	{
+		return -1;
+	}
+	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
+	{
+		const FSnaggle& Snaggle = GetSnaggleAt(Index);
+		if (Snaggle.Doing == ESnaggleDoing::Playing && Distance(Body.Position, Snaggle.Position) > WatchesFrom
+			&& CanSee(Body.Area, Body.Position, Body.Facing, Snaggle.Area, Snaggle.Position, WatchesWithin, Pi))
+		{
+			return Index;
+		}
+	}
+	return -1;
 }
 
 const FWorldCreature* FWorld::FindCompany(const FWorldCreature& Body) const
