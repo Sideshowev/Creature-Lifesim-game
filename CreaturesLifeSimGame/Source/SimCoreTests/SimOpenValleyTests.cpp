@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 SIM_TEST(OpenValley_EveryPlaceCanBeWalkedTo)
@@ -169,4 +170,37 @@ SIM_TEST(OpenValley_AFamilyFeedsItselfForSixHours)
 	{
 		SIM_CHECK(World->GetCreatureAt(Index).Creature.GetChemistry().Get(EChemical::Health) > 0.8);
 	}
+}
+
+SIM_TEST(OpenValley_EveryPlaceHasItsOwnName)
+{
+	const auto IsCalled = [](const FWorld& World, int Area, const char* Name)
+	{
+		return std::string(SimOpenValley::NameOfPlace(World, Area)) == Name;
+	};
+	FWorld World(1);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SIM_CHECK(IsCalled(World, Valley.Places.Cradle, "the Cradle"));
+	SIM_CHECK(IsCalled(World, Valley.Green, "the Green"));
+	SIM_CHECK(IsCalled(World, Valley.Places.Works, "the Works"));
+	SIM_CHECK(IsCalled(World, Valley.SouthMeadow, "the south meadow"));
+	SIM_CHECK(IsCalled(World, Valley.RestCottage, "the rest cottage"));
+	SIM_CHECK(IsCalled(World, Valley.Places.Terraces, "the Terraces"));
+	SIM_CHECK(IsCalled(World, Valley.EastMeadow, "the east meadow"));
+	SIM_CHECK(IsCalled(World, Valley.NorthMeadow, "the north meadow"));
+	SIM_CHECK(IsCalled(World, Valley.Places.Tangle, "the Tangle"));
+	SIM_CHECK(IsCalled(World, Valley.FarMeadow, "the far meadow"));
+	SIM_CHECK(IsCalled(World, Valley.Ramp, "the ramp"));
+	SIM_CHECK(IsCalled(World, Valley.Deck, "the deck"));
+	SIM_CHECK(IsCalled(World, Valley.TreeHouse, "the tree house"));
+	SIM_CHECK(IsCalled(World, SimWorld::NoArea, "nowhere"));
+	SIM_CHECK(IsCalled(World, World.GetAreaCount(), "nowhere"));
+
+	FWorld Old(1);
+	const SimWorldKit::FTestValley Places = SimWorldKit::BuildTestValley(Old);
+	SIM_CHECK(IsCalled(Old, Places.Cradle, "the Cradle"));
+	SIM_CHECK(IsCalled(Old, Places.Terraces, "the Terraces"));
+	SIM_CHECK(IsCalled(Old, Places.Works, "the Works"));
+	SIM_CHECK(IsCalled(Old, Places.Tangle, "the Tangle"));
+	SIM_CHECK(IsCalled(Old, Old.GetAreaCount(), "nowhere"));
 }

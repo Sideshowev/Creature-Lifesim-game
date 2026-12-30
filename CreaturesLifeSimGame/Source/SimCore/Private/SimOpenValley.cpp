@@ -159,3 +159,25 @@ bool SimOpenValley::IsCottage(const FWorld& World, int Area)
 	}
 	return false;
 }
+
+const char* SimOpenValley::NameOfPlace(const FWorld& World, int Area)
+{
+	// In the order that Build adds them. The first open valleys ended before the ramp.
+	static constexpr const char* Open[] = { "the Cradle", "the Green", "the Works", "the south meadow", "the rest cottage", "the Terraces",
+		"the east meadow", "the north meadow", "the Tangle", "the far meadow", "the ramp", "the deck", "the tree house" };
+	static constexpr const char* Old[] = { "the Cradle", "the Terraces", "the Works", "the Tangle" };
+	constexpr int OpenCount = static_cast<int>(sizeof(Open) / sizeof(Open[0]));
+	constexpr int OldCount = static_cast<int>(sizeof(Old) / sizeof(Old[0]));
+	constexpr int FirstOpenCount = 10;
+
+	if (Area < 0 || Area >= World.GetAreaCount())
+	{
+		return "nowhere";
+	}
+	const bool bOpen = World.GetAreaCount() >= FirstOpenCount;
+	if (Area >= (bOpen ? OpenCount : OldCount))
+	{
+		return "a hall";
+	}
+	return bOpen ? Open[Area] : Old[Area];
+}

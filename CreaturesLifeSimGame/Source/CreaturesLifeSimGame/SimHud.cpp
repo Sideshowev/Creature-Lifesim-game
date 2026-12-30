@@ -8,6 +8,7 @@
 #include "SimViews.h"
 #include "SimWorldGraphs.h"
 #include "SimInspect.h"
+#include "SimOpenValley.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -37,19 +38,6 @@ namespace
 	}
 
 	// The areas of the valley, in the order SimWorldKit makes them.
-	const TCHAR* PlaceName(int Area)
-	{
-		switch (Area)
-		{
-		case 0: return TEXT("in the Cradle");
-		case 1: return TEXT("on the Terraces");
-		case 2: return TEXT("in the Works");
-		case 3: return TEXT("in the Tangle");
-		default: break;
-		}
-		return TEXT("in a hall");
-	}
-
 	FString ParentName(const FWorld& World, int ParentId)
 	{
 		const FLifeRecord* Parent = World.FindRecord(ParentId);
@@ -142,7 +130,7 @@ namespace
 		case EObjectKind::Lift: return TEXT("a lift");
 		case EObjectKind::Bed: return TEXT("a bed");
 		case EObjectKind::Hazard: return TEXT("a danger");
-		case EObjectKind::Critter: return TEXT("a small animal");
+		case EObjectKind::Critter: return TEXT("a Snaggle");
 		case EObjectKind::Gadget: return TEXT("a device");
 		default: break;
 		}
@@ -543,12 +531,12 @@ void ASimHud::DrawWembits(const FPlaySession& Session, int MarkedLine)
 		const FRosterLine& Line = Roster[Index];
 		if (Line.bEgg)
 		{
-			Lines.Add(FString::Printf(TEXT("An egg, %s"), PlaceName(Line.Where.Area)));
+			Lines.Add(FString::Printf(TEXT("An egg, at %s"), UTF8_TO_TCHAR(SimOpenValley::NameOfPlace(Session.GetWorld(), Line.Where.Area))));
 		}
 		else
 		{
 			const FString Stage = FString(UTF8_TO_TCHAR(SimInspect::NameOf(Line.Stage))).ToLower();
-			Lines.Add(FString::Printf(TEXT("%s, %s, %s"), *NameOr(Line.Name.data(), TEXT("No name yet")), *Stage, PlaceName(Line.Where.Area)));
+			Lines.Add(FString::Printf(TEXT("%s, %s, at %s"), *NameOr(Line.Name.data(), TEXT("No name yet")), *Stage, UTF8_TO_TCHAR(SimOpenValley::NameOfPlace(Session.GetWorld(), Line.Where.Area))));
 		}
 	}
 	DrawPage(FString::Printf(TEXT("Wembits and eggs: %d"), Lines.Num()), Lines, MarkedLine, TEXT("Up, Down: move   Enter: go there   L: close"));

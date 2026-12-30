@@ -1,24 +1,11 @@
 #include "SimDeveloperPages.h"
 #include "SimClock.h"
 #include "SimInspect.h"
+#include "SimOpenValley.h"
 #include "SimWorld.h"
 
 namespace
 {
-	FString AreaName(int Area)
-	{
-		switch (Area)
-		{
-		case SimWorld::NoArea: return TEXT("nowhere");
-		case 0: return TEXT("the Cradle");
-		case 1: return TEXT("the Terraces");
-		case 2: return TEXT("the Works");
-		case 3: return TEXT("the Tangle");
-		default: break;
-		}
-		return FString::Printf(TEXT("hall %d"), Area - 3);
-	}
-
 	int Percent(double Share)
 	{
 		return FMath::RoundToInt(Share * 100.0);
@@ -94,7 +81,7 @@ TArray<FString> SimDeveloperPages::ReadAreas(const FWorld& World)
 			continue;
 		}
 
-		FString Name = AreaName(Area);
+		FString Name = UTF8_TO_TCHAR(SimOpenValley::NameOfPlace(World, Area));
 		Name[0] = FChar::ToUpper(Name[0]);
 
 		Lines.Add(FString::Printf(TEXT("%s%s: light %d%%, warmth %d%%, wembits %d, eggs %d, fruit %d, food %d"), *Name, World.IsSealed(Area) ? TEXT(" (shut)") : TEXT(""), Percent(View.Light), Percent(View.Warmth), View.Creatures, View.Eggs, View.Fruit, View.Food));
@@ -115,7 +102,8 @@ TArray<FString> SimDeveloperPages::ReadEvents(const FWorld& World)
 
 		if (Event.Area != SimWorld::NoArea)
 		{
-			Line += TEXT(", ") + AreaName(Event.Area);
+			Line += TEXT(", ");
+			Line += UTF8_TO_TCHAR(SimOpenValley::NameOfPlace(World, Event.Area));
 		}
 
 		Lines.Add(Line);

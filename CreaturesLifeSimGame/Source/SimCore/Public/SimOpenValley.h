@@ -43,4 +43,8 @@ namespace SimOpenValley
 
 	// Is this area a cottage or a tree house: indoors, and reached through a doorway?
 	SIMCORE_API bool IsCottage(const FWorld& World, int Area);
+
+	// What a place is called, with its article, as in "the Green". Works for the old
+	// test valley too. "a hall" for an added room, "nowhere" for an area that does not exist.
+	SIMCORE_API const char* NameOfPlace(const FWorld& World, int Area);
 }
