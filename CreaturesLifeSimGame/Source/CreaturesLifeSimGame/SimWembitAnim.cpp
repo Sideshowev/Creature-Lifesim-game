@@ -231,6 +231,25 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Feelers[Side], Around(X, -(14.0 + 5.0 * Whiff) * Pose.Sniff));
 	}
 
+	// These two show from far off what it wants.
+	const double Rubs = UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock;
+	const double Loll = UE_DOUBLE_TWO_PI * 0.42 * Pose.Clock;
+	const double Pang = Pose.Peckish * FMath::SmoothStep(0.1, 0.8, FMath::Sin(UE_DOUBLE_TWO_PI * 0.3 * Pose.Clock)); // It doubles over, and comes up again.
+	Bend(Spine, Around(X, 6.0 * Pose.Peckish - 28.0 * Pang) * Around(Y, 5.0 * Pose.Peckish * FMath::Sin(Rubs) + 11.0 * Pose.Fidget * FMath::Sin(Loll)));
+	Bend(Head, Around(X, 4.0 * Pose.Peckish - 8.0 * Pang + 12.0 * Pose.Fidget) * Around(Y, 15.0 * Pose.Fidget * FMath::Sin(Loll - 0.7)));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Kicks = FMath::Max(0.0, Out * FMath::Sin(2.0 * Loll));
+		Bend(Arms[Side], Around(Z, Pose.Peckish * (Out * 12.0 + 14.0 * FMath::Cos(Rubs))) * Around(X, Pose.Peckish * (14.0 + 13.0 * FMath::Sin(Rubs))));
+		Bend(Ears[Side], Around(Y, Out * (10.0 * Pose.Peckish + 16.0 * Pang)));
+		Bend(Thighs[Side], Around(X, 26.0 * Pose.Fidget * Pose.Sit * Kicks));
+	}
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		Bend(Tail[Part], Around(Z, 14.0 * Pose.Fidget * FMath::Sin(2.0 * Loll - 0.6 * Part)));
+	}
+
 	// It rises a little with each breath.
 	const double Rise = Pose.Breath * FMath::Lerp(2.4, 4.5, Pose.Deep);
 	Bend(Chest, Around(X, Rise));

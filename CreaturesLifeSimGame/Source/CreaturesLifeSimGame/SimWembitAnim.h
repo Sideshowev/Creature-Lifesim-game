@@ -54,6 +54,8 @@ struct FWembitPose
 	double ScratchEar = 0.0;
 	double EarSide = 1.0;    // 1 its left ear, -1 its right.
 	double Sniff = 0.0;      // At the ground.
+	double Peckish = 0.0;    // Rubs its empty belly.
+	double Fidget = 0.0;     // Bored: rocks from side to side, lolls its head and kicks its feet.
 
 	double Clock = 0.0;      // Seconds, for chewing, talking and panting.
 

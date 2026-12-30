@@ -720,13 +720,16 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 			Pose.EarSide = Pose.ScratchEar < 0.05 && FMath::RandBool() ? -Pose.EarSide : Pose.EarSide;
 		}
 	}
-	const bool bSits = bIdles && Wembit.StillSeconds > Wembit.SitsAfter && (Wembit.Rests > 0.0 || Wembit.IdleAct == 0);
+	const bool bSits = bIdles && Mood != EWembitMood::Hungry && Wembit.StillSeconds > Wembit.SitsAfter && (Wembit.Rests > 0.0 || Wembit.IdleAct == 0);
 	Wembit.Rests = FMath::FInterpConstantTo(Wembit.Rests, bSits ? 1.0 : 0.0, Seconds, bSits ? 1.4 : 5.0);
 
 	const double Fast = bIdles ? 6.0 : 14.0;
 	Pose.Wash = FMath::FInterpTo(Pose.Wash, Wembit.IdleAct == 1 ? 1.0 : 0.0, Seconds, Fast);
 	Pose.ScratchEar = FMath::FInterpTo(Pose.ScratchEar, Wembit.IdleAct == 2 ? 1.0 : 0.0, Seconds, Fast);
 	Pose.Sniff = FMath::FInterpTo(Pose.Sniff, Wembit.IdleAct == 3 ? 1.0 : 0.0, Seconds, Fast);
+	const bool bNothingElse = bIdles && Wembit.IdleAct == 0;
+	Pose.Peckish = FMath::FInterpTo(Pose.Peckish, bNothingElse && Mood == EWembitMood::Hungry ? 1.0 : 0.0, Seconds, Fast);
+	Pose.Fidget = FMath::FInterpTo(Pose.Fidget, bNothingElse && Mood == EWembitMood::Bored ? 1.0 : 0.0, Seconds, bIdles ? 3.0 : 14.0);
 }
 
 // Turns it round to somebody behind it. It stays that way until it does something else.
