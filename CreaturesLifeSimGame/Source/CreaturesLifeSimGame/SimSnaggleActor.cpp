@@ -200,10 +200,13 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	const bool bShakes = !bAsleep && Shape.WokeSeconds < ShakeSeconds && Shape.Speed < 0.1 && Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging;
 	const double Shaken = bShakes ? Shape.WokeSeconds / ShakeSeconds : Shape.IdleAct == 5 ? FMath::Clamp(Shape.IdleSeconds / Shape.IdleLasts, 0.0, 1.0) : 0.0;
 	Pose.Shake = FMath::FInterpTo(Pose.Shake, FMath::Sin(UE_DOUBLE_PI * Shaken), Seconds, 14.0);
+	Pose.WarnTime = Snaggle.Doing == ESnaggleDoing::Warning && Pose.Warn < 0.02 ? 0.0 : Pose.WarnTime + Seconds; // It rears up first.
 	Pose.Warn = Toward(Pose.Warn, Snaggle.Doing == ESnaggleDoing::Warning, Seconds, 7.0);
 	Pose.Eat = Toward(Pose.Eat, Snaggle.Doing == ESnaggleDoing::Eating, Seconds, 4.0);
 	Pose.Raid = Toward(Pose.Raid, Snaggle.Doing == ESnaggleDoing::Raiding, Seconds, 7.0);
 	Pose.Loot = Toward(Pose.Loot, Snaggle.Doing == ESnaggleDoing::CarryingOff || Snaggle.Doing == ESnaggleDoing::CarryingEgg, Seconds, 6.0);
+	Pose.Prowl = Toward(Pose.Prowl, Snaggle.Doing == ESnaggleDoing::Seeking, Seconds, 3.0);
+	Pose.Creep = Toward(Pose.Creep, Snaggle.Doing == ESnaggleDoing::SeekingEgg, Seconds, 3.0);
 	// Down for a bite, and up to chew it.
 	const double Meal = FMath::Frac(Pose.Time / SnaggleBiteSeconds);
 	Pose.Bite = Pose.Eat * FMath::SmoothStep(0.0, 0.2, Meal) * (1.0 - FMath::SmoothStep(0.35, 0.55, Meal));

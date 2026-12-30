@@ -15,11 +15,14 @@ struct FSnagglePose
 	double HalfStep = 0.0;  // Metres a foot is set down ahead of its shoulder, at the model's own size.
 	double Sleep = 0.0;
 	double Warn = 0.0;
+	double WarnTime = 0.0;  // Seconds since it began to warn.
 	double Eat = 0.0;
 	double Raid = 0.0;      // Runs in low, with its ears back.
 	double Loot = 0.0;      // Holds what it took up out of reach.
 	double Charge = 0.0;
 	double Bite = 0.0;      // Share: its mouth is down at the food.
+	double Prowl = 0.0;     // Share: looks for food, its nose sweeping over the ground.
+	double Creep = 0.0;     // Share: steals up on an egg, low and with its ears back.
 	double Enjoy = 0.0;     // Share: a scratch from a hand it trusts.
 	double Flinch = 0.0;    // Share: a slap, or a touch it did not expect.
 	double Dream = 0.0;     // Share: its paws and ears twitch in its sleep.

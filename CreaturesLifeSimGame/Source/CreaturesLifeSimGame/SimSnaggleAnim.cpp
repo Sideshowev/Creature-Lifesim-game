@@ -75,7 +75,10 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 
 	// The feet. On the ground each goes straight back as fast as the ground does. Then it is lifted forward.
 	const double Grounded = GroundedShare(Pose.Gallop);
-	const double Stamp = Pose.Warn * FMath::Max(0.0, FMath::Sin(Circle * 1.7 * Time));
+	// To warn it rears up and comes down hard on its front feet, and stamps with one of them before the next time.
+	const double Rears = Pose.Warn * FMath::SmoothStep(0.0, 0.8, FMath::Sin(Circle * 0.7 * Pose.WarnTime));
+	const double RearUp = 15.0 * Rears;
+	const double Stamp = (Pose.Warn - Rears) * FMath::Max(0.0, FMath::Sin(Circle * 2.1 * Pose.WarnTime));
 	const double Claw = FMath::Sin(Circle * 5.0 * Time);
 	for (const FSnaggleLeg& Leg : Legs)
 	{
@@ -114,7 +117,7 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 		const bool bFront = Leg.WalkAt == 0.25 || Leg.WalkAt == 0.75;
 		if (bFront)
 		{
-			Ahead += 0.13 * Pose.Bow;
+			Ahead += 0.13 * Pose.Bow + 0.10 * Rears;
 		}
 		else if ((Leg.WalkAt == 0.0) == (Pose.ScratchSide > 0.0))
 		{
@@ -122,9 +125,11 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 			Ahead += (0.15 + 0.03 * Claw) * Pose.HindScratch;
 			Aside = 0.15 * Pose.HindScratch * Pose.ScratchSide;
 		}
+		const double Tipped = bFront ? 0.0 : RearUp; // The hind feet stay flat where they are.
+		Ahead -= LegMetres * FMath::Sin(FMath::DegreesToRadians(Tipped));
 		const double Swung = FMath::Asin(FMath::Clamp(Ahead / LegMetres, -0.9, 0.9));
 		Bend(Leg.Leg, FQuat(X, Swung), FVector(Aside, 0.0, Up - LegMetres * (1.0 - FMath::Cos(Swung))));
-		Bend(Leg.Foot, FQuat(X, -Swung) * About(X, Toe * Pose.Move - 12.0 * Stamp + 300.0 * FMath::Abs(Aside)));
+		Bend(Leg.Foot, FQuat(X, -Swung) * About(X, Toe * Pose.Move - Tipped - 12.0 * Stamp + 300.0 * FMath::Abs(Aside)));
 	}
 
 	// The body rocks over the feet that carry it.
@@ -146,21 +151,22 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 	const double Shies = Pose.Flinch * Pose.FromLeft;    // Away from one that slaps it.
 	const double Whiff = FMath::Sin(Circle * 3.0 * Time);
 	const double Itches = Pose.HindScratch * Pose.ScratchSide;
-	const double Swell = 1.0 + Breath + 0.07 * Pose.Warn + 0.05 * Pose.Charge; // Bristling makes it bigger.
+	const double Swell = 1.0 + Breath + 0.11 * Pose.Warn + 0.05 * Pose.Charge; // Bristling makes it bigger.
 
-	Bend(Pelvis, About(Z, Sway + 2.0 * Wiggle) * About(Y, Rock + 5.0 * Leans - 6.0 * Shies + 6.0 * Coat + 3.0 * Pose.Sleep - 5.0 * Itches) * About(X, Pitch - 4.0 * Pose.Eat - 3.0 * Pose.Warn + 9.0 * Pose.HindScratch - 13.0 * Pose.Bow - 7.0 * Pose.SniffGround),
-		FVector(0.03 * Leans - 0.05 * Shies, 0.03 * Pose.Warn * FMath::Sin(Circle * 0.85 * Time) - 0.06 * Pose.Flinch * Pose.FromFront, Bob - SleepDrop * Pose.Sleep - 0.05 * Pose.Flinch - 0.06 * Pose.HindScratch - 0.03 * Pose.Bow - 0.04 * Pose.SniffGround));
+	Bend(Pelvis, About(Z, Sway + 2.0 * Wiggle) * About(Y, Rock + 5.0 * Leans - 6.0 * Shies + 6.0 * Coat + 3.0 * Pose.Sleep - 5.0 * Itches) * About(X, Pitch - 4.0 * Pose.Eat - 3.0 * (Pose.Warn - Rears) + RearUp + 9.0 * Pose.HindScratch - 13.0 * Pose.Bow - 7.0 * Pose.SniffGround),
+		FVector(0.03 * Leans - 0.05 * Shies, 0.03 * Pose.Warn * FMath::Sin(Circle * 0.85 * Time) - 0.06 * Pose.Flinch * Pose.FromFront, Bob - SleepDrop * Pose.Sleep - 0.05 * Pose.Flinch - 0.06 * Pose.HindScratch - 0.03 * Pose.Bow - 0.04 * Pose.SniffGround - 0.05 * Pose.Creep));
 	Bend(Spine, About(Z, -Sway) * About(X, -Pitch), FVector::ZeroVector, Swell);
 	Bend(Chest, About(Z, -0.8 * Sway) * About(Y, -0.6 * Rock) * About(X, -0.6 * Pitch - 3.0 * Pose.Eat));
 
 	// The head stays level while the body rocks, and looks where it wants to.
-	const double Low = 16.0 * Pose.Sleep + 12.0 * Pose.Warn + 8.0 * Pose.Eat + 16.0 * Pose.Bite + 9.0 * Pose.Charge + 8.0 * Pose.Flinch - 15.0 * Pose.Enjoy + 10.0 * Pose.Raid - 6.0 * Pose.Loot
+	const double Low = 16.0 * Pose.Sleep + 12.0 * Pose.Warn - 20.0 * Rears + 15.0 * Pose.Prowl + 12.0 * Pose.Creep + 8.0 * Pose.Eat + 16.0 * Pose.Bite + 9.0 * Pose.Charge + 8.0 * Pose.Flinch - 15.0 * Pose.Enjoy + 10.0 * Pose.Raid - 6.0 * Pose.Loot
 		- (15.0 + 2.0 * Whiff) * Pose.SniffAir + (19.0 + 2.5 * Whiff) * Pose.SniffGround + 5.0 * Pose.HindScratch - 21.0 * Pose.Bow;
-	Bend(Neck, About(Z, 0.8 * Sway - 0.4 * Pose.LookLeft) * About(Y, -0.4 * Rock + 2.5 * Shake + 8.0 * Leans - 9.0 * Coat) * About(X, 0.4 * Pitch - Low - 0.4 * Pose.LookDown), FVector(0.0, 0.0, -0.05 * Pose.Sleep - 0.03 * Pose.Bite), 1.0 / Swell);
-	Bend(Head, About(Z, -0.6 * Pose.LookLeft + 3.0 * Shake + 22.0 * Shies + 8.0 * Coat - 14.0 * Itches) * About(Y, 5.0 * Pose.Sleep + (17.0 + 2.5 * Claw) * Itches + 17.0 * Leans + 3.0 * Wiggle - 8.0 * Coat) * About(X, 0.2 * Pitch - 0.7 * Low - 0.6 * Pose.LookDown + 4.0 * Chew));
+	const double Sweep = 24.0 * Pose.Prowl * FMath::Sin(Circle * 0.45 * Time);
+	Bend(Neck, About(Z, 0.8 * Sway - 0.4 * Pose.LookLeft + 0.5 * Sweep) * About(Y, -0.4 * Rock + 2.5 * Shake + 8.0 * Leans - 9.0 * Coat) * About(X, 0.4 * Pitch - Low - 0.4 * Pose.LookDown), FVector(0.0, 0.0, -0.05 * Pose.Sleep - 0.03 * Pose.Bite), 1.0 / Swell);
+	Bend(Head, About(Z, 0.5 * Sweep - 0.6 * Pose.LookLeft + 3.0 * Shake + 22.0 * Shies + 8.0 * Coat - 14.0 * Itches) * About(Y, 5.0 * Pose.Sleep + (17.0 + 2.5 * Claw) * Itches + 17.0 * Leans + 3.0 * Wiggle - 8.0 * Coat) * About(X, 0.2 * Pitch - 0.7 * Low - 0.6 * Pose.LookDown + 4.0 * Chew));
 
 	// The ears go back when it is cross, hang when it sleeps, and flick now and then.
-	const double Back = 24.0 * FMath::Max3(FMath::Max(Pose.Warn, 0.8 * FMath::Max(Pose.Raid, Pose.Loot)), Pose.Charge, Pose.Flinch) + 14.0 * FMath::Max3(Pose.Sleep, Pose.Enjoy, FMath::Max(Pose.HindScratch, Pose.Bow)) + 14.0 * Coat;
+	const double Back = 24.0 * FMath::Max3(FMath::Max(Pose.Warn, 0.8 * FMath::Max3(Pose.Raid, Pose.Loot, Pose.Creep)), Pose.Charge, Pose.Flinch) + 14.0 * FMath::Max3(Pose.Sleep, Pose.Enjoy, FMath::Max(Pose.HindScratch, Pose.Bow)) + 14.0 * Coat;
 	const auto Flick = [Time, Circle](double Every, double Start)
 	{
 		const double Now = FMath::Fmod(Time + Start, Every);
