@@ -1044,7 +1044,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowMoves(Wembit, Creature, Mood, Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
 		ShowTouches(Wembit, Creature, DeltaSeconds);
-		ShowIdling(Wembit, Creature, Mood, DeltaSeconds);
+		ShowIdling(Wembit, Creature, Wembit.Mood, DeltaSeconds); // The mood on its face, which does not flicker.
 		ShowEyesAndBreath(Wembit, Creature, DeltaSeconds);
 		if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 		{
