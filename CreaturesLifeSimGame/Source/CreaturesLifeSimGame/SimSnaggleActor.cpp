@@ -31,6 +31,8 @@ namespace
 	constexpr double PeekSeconds = 2.0;          // It looks who that is, and sleeps on.
 	constexpr double DreamEvery = 17.0;
 	constexpr double DreamSeconds = 3.2;
+	constexpr double SnaggleWaitLeast = 1.0;     // From one small thing it does to the next.
+	constexpr double SnaggleWaitMost = 4.5;
 
 	double Toward(double Share, bool bOn, double Seconds, double PerSecond)
 	{
@@ -131,6 +133,46 @@ void ASimSnaggleActor::ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle
 	}
 }
 
+void ASimSnaggleActor::ShowIdling(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds)
+{
+	USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	FSnagglePose& Pose = Anim->Pose;
+	const bool bIdles = Snaggle.Doing == ESnaggleDoing::Resting && Shape.Speed < 0.06 && Pose.Sleep < 0.05 && Shape.WokeSeconds > ShakeSeconds
+		&& FMath::Max3(Pose.Enjoy, Pose.Flinch, Pose.Warn) < 0.05;
+	Shape.IdleSeconds -= Seconds;
+	if (!bIdles)
+	{
+		Shape.IdleAct = 0;
+		Shape.IdleSeconds = FMath::FRandRange(0.4, 0.5 * SnaggleWaitMost);
+	}
+	else if (Shape.IdleSeconds <= 0.0 && Shape.IdleAct != 0)
+	{
+		Shape.IdleAct = 0;
+		Shape.IdleSeconds = FMath::FRandRange(SnaggleWaitLeast, SnaggleWaitMost);
+	}
+	else if (Shape.IdleSeconds <= 0.0)
+	{
+		// It is a wary animal. Mostly it sniffs.
+		const double Which = FMath::FRand();
+		Shape.IdleAct = Which < 0.32 ? 1 : Which < 0.60 ? 2 : Which < 0.80 ? 3 : Which < 0.90 ? 4 : 5;
+		Shape.IdleLasts = Shape.IdleAct == 4 ? 2.2 : Shape.IdleAct == 5 ? ShakeSeconds : FMath::FRandRange(1.8, 3.4);
+		Shape.IdleSeconds = Shape.IdleLasts;
+		if (Pose.HindScratch < 0.02)
+		{
+			Pose.ScratchSide = FMath::RandBool() ? 1.0 : -1.0;
+		}
+	}
+	const double PerSecond = bIdles ? 5.0 : 12.0;
+	Pose.SniffAir = Toward(Pose.SniffAir, Shape.IdleAct == 1, Seconds, PerSecond);
+	Pose.SniffGround = Toward(Pose.SniffGround, Shape.IdleAct == 2, Seconds, PerSecond);
+	Pose.HindScratch = Toward(Pose.HindScratch, Shape.IdleAct == 3, Seconds, PerSecond);
+	Pose.Bow = Toward(Pose.Bow, Shape.IdleAct == 4, Seconds, PerSecond);
+}
+
 void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds)
 {
 	USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
@@ -150,7 +192,8 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	// Once it is up again it shakes its coat.
 	Shape.WokeSeconds = bAsleep || Pose.Sleep > 0.25 ? (bAsleep || Shape.WokeSeconds < 0.01 ? 0.0 : Shape.WokeSeconds) : Shape.WokeSeconds + Seconds;
 	const bool bShakes = !bAsleep && Shape.WokeSeconds < ShakeSeconds && Shape.Speed < 0.1 && Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging;
-	Pose.Shake = FMath::FInterpTo(Pose.Shake, bShakes ? FMath::Sin(UE_DOUBLE_PI * Shape.WokeSeconds / ShakeSeconds) : 0.0, Seconds, 14.0);
+	const double Shaken = bShakes ? Shape.WokeSeconds / ShakeSeconds : Shape.IdleAct == 5 ? FMath::Clamp(Shape.IdleSeconds / Shape.IdleLasts, 0.0, 1.0) : 0.0;
+	Pose.Shake = FMath::FInterpTo(Pose.Shake, FMath::Sin(UE_DOUBLE_PI * Shaken), Seconds, 14.0);
 	Pose.Warn = Toward(Pose.Warn, Snaggle.Doing == ESnaggleDoing::Warning, Seconds, 7.0);
 	Pose.Eat = Toward(Pose.Eat, Snaggle.Doing == ESnaggleDoing::Eating, Seconds, 4.0);
 	Pose.Raid = Toward(Pose.Raid, Snaggle.Doing == ESnaggleDoing::Raiding, Seconds, 7.0);
@@ -184,7 +227,7 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	const double SinceBlink = FMath::Fmod(Pose.Time + 1.7 * FMath::Sin(Pose.Time * 0.1), 4.3);
 	const double Blink = SinceBlink < 0.2 ? FMath::Sin(UE_DOUBLE_PI * SinceBlink / 0.2) : 0.0;
 	const double Sleepy = 0.45 * FMath::SmoothStep(0.6, 0.9, Snaggle.Tiredness); // Heavy lids before it goes to bed.
-	Pose.Lids = FMath::Max(FMath::Max3(FMath::Min(1.0, 1.4 * Pose.Sleep), Blink, Sleepy), FMath::Max3(0.95 * Pose.Enjoy, FMath::Min(1.0, 1.3 * Pose.Flinch), Pose.Shake));
+	Pose.Lids = FMath::Max(FMath::Max3(FMath::Min(1.0, 1.4 * Pose.Sleep), Blink, Sleepy), FMath::Max3(0.95 * Pose.Enjoy, FMath::Min(1.0, 1.3 * Pose.Flinch), FMath::Max3(Pose.Shake, 0.6 * Pose.HindScratch, 0.95 * Pose.Bow)));
 	if (bAsleep && Shape.ScratchSeconds < PeekSeconds)
 	{
 		Pose.Lids -= 0.3 * FMath::Sin(UE_DOUBLE_PI * Shape.ScratchSeconds / PeekSeconds);
@@ -240,6 +283,7 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 		Shape.LastPlace = Place;
 		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
+		ShowIdling(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowMoves(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 	}
 }

@@ -28,6 +28,9 @@ struct FShownSnaggle
 	double FlinchSeconds = 1000.0;
 	double FlinchShare = 1.0;
 	double WokeSeconds = 1000.0;
+	int IdleAct = 0;                 // 0 none, 1 sniffs the air, 2 the ground, 3 scratches itself, 4 stretches, 5 shakes its coat.
+	double IdleSeconds = 2.0;        // Until that ends, or until the next one.
+	double IdleLasts = 1.0;
 };
 
 // The Snaggles, each with its own model. Without the model in Content/Snaggle the
@@ -46,6 +49,7 @@ public:
 private:
 	USkeletalMeshComponent* AddModel();
 	void ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
+	void ShowIdling(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	void ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	bool FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) const;
 
