@@ -358,6 +358,15 @@ struct FWorldCreature
 	std::array<std::int64_t, SimTypes::ObjectKindCount> NewUntilStep{};
 	std::array<std::int64_t, SimTypes::ObjectKindCount> HurtUntilStep{};
 
+	// A game of tag. One runs, the other chases, and when it is caught they change over.
+	std::int64_t PlayUntilStep = -1;
+	std::int64_t PlayWaitUntilStep = -1;         // It stands and hops until then: at the start, and once it was caught.
+	std::int64_t PlayAgainStep = -1;             // Not before then.
+	int PlaysWithId = SimWorld::NoCreature;
+	int TimesPlayed = 0;
+	int TimesCaught = 0;
+	bool bChases = false;
+
 	FWorldCreature(int InId, const FCreature& InCreature);
 };
 
@@ -760,6 +769,10 @@ private:
 	bool WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin);
 	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
 	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
+	bool MayPlay(const FWorldCreature& Body) const;
+	void BeginPlay(FWorldCreature& Body);    // Looks for one to play with, once a second.
+	void EndPlay(FWorldCreature& Body);
+	bool Play(FWorldCreature& Body);         // True while it plays, and then it does nothing else.
 	void FollowParent(FWorldCreature& Body);   // A baby that has nothing in hand trots after its mother.
 	bool Wander(FWorldCreature& Body);   // True when it has just reached the place it set out for.
 	void FollowSmell(FWorldCreature& Body, ESmell Smell);

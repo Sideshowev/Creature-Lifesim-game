@@ -42,6 +42,7 @@ struct FShownWembit
 	FVector TouchedFrom = FVector::ZeroVector;
 	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
 	int CourtsId = -1;
+	double HopSeconds = 0.0;   // In play. 0 when it does not hop.
 	bool bFond = false;        // Beside its mother, or its egg.
 	FVector FondAt = FVector::ZeroVector;
 	int MournsId = -1;         // The one that died, close to it.

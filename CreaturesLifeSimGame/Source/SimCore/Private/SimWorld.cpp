@@ -19,6 +19,29 @@ namespace
 	constexpr double StandsByDeadSeconds = 8.0;
 	constexpr double StandsByKinSeconds = 20.0;
 
+	// Tag.
+	constexpr double PlaySeconds = 20.0;
+	constexpr double PlayInviteSeconds = 1.4;    // They face each other and hop first.
+	constexpr double PlayCaughtSeconds = 1.0;    // The head start of the one that got it.
+	constexpr double PlayAgainSeconds = 90.0;
+	constexpr double PlaysWithin = 3.0;          // Metres.
+	constexpr double PlayLosesAt = 8.0;
+	constexpr double PlayCatchesAt = 0.7;
+	constexpr double PlayChanceYoung = 0.25;     // Each second that it could.
+	constexpr double PlayChanceAdult = 0.04;
+	constexpr double PlayBoredFrom = 0.15;
+	constexpr double PlayBoredFromYoung = 0.05;
+	constexpr double PlayAgainSecondsYoung = 45.0;
+	constexpr double PlayHearsWithin = 12.0;     // A word from the caretaker ends the game.
+	constexpr double PlayBoredomRelief = 0.015;  // Per second.
+	constexpr int PlayLooksBackEvery = 50;       // Steps. The one that runs stops to look back, so it does get caught.
+	constexpr int PlayLooksBackFor = 10;
+
+	bool IsYoung(const FWorldCreature& One)
+	{
+		return One.Creature.GetStage() == ELifeStage::Baby || One.Creature.GetStage() == ELifeStage::Child;
+	}
+
 	// A baby and its mother, and a parent and its egg.
 	constexpr double GoesToDearOne = 0.7;     // Chance, for each place it wanders to.
 	constexpr double StaysInShellSeconds = 6.0;
@@ -2206,8 +2229,15 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	UpdateWeakness(Body);
 	if (!Creature.IsSleeping())
 	{
-		CarryOutAction(Body);
-		FollowParent(Body);
+		if (!Play(Body))
+		{
+			CarryOutAction(Body);
+			FollowParent(Body);
+		}
+	}
+	else if (Body.PlaysWithId != SimWorld::NoCreature)
+	{
+		EndPlay(Body);
 	}
 
 	// What it carries goes where it goes.
@@ -2475,6 +2505,130 @@ bool FWorld::FindDearOne(const FWorldCreature& Body, FDearOne& Out) const
 		}
 	}
 	return bFound;
+}
+
+bool FWorld::MayPlay(const FWorldCreature& Body) const
+{
+	for (const FUtterance& Said : Utterances)
+	{
+		if (Said.SpeakerId == SimWorld::NoCreature && StepCount - Said.Step < StepsFor(3.0) && Distance(Said.Position, Body.Position) < PlayHearsWithin)
+		{
+			return false;
+		}
+	}
+	const FCreature& Creature = Body.Creature;
+	const FChemistry& Chemistry = Creature.GetChemistry();
+	const EAction Action = Creature.GetAction();
+	// It begins only with nothing better to do. After that a passing thought does not end the game, but a need does.
+	const bool bIdle = Body.PlaysWithId != SimWorld::NoCreature ? Action != EAction::Sleep : Action == EAction::Wander || Action == EAction::Rest || Action == EAction::Speak
+			|| (Action == EAction::Come && Creature.GetFocusKind() == static_cast<int>(EObjectKind::Creature));
+	return bIdle && !Creature.IsDead() && !Creature.IsSleeping() && Creature.GetStage() != ELifeStage::Old && !Creature.IsLaying() && !Creature.IsCarryingEgg()
+		&& Creature.GetWeakness() <= 0.0 && Body.BreathStepsLeft <= 0 && Body.CarryingId == SimWorld::NoObject && !Body.bInTrouble
+		&& StepCount >= Body.CalledUntilStep && StepCount >= Body.BeaconUntilStep && StepCount - Body.HandTouchedAtStep > StepsFor(3.0)
+		&& Chemistry.GetDrive(EDrive::Fear) < 0.2 && Chemistry.GetDrive(EDrive::Pain) < 0.2 && Chemistry.GetDrive(EDrive::Hunger) < 0.5
+		&& Chemistry.GetDrive(EDrive::Tiredness) < 0.6 && FindDeathNear(Body, StandsByDeadSeconds, StandsByKinSeconds) == nullptr;
+}
+
+void FWorld::BeginPlay(FWorldCreature& Body)
+{
+	if ((StepCount + 7 * static_cast<std::int64_t>(Body.Id)) % FSimClock::StepsPerSecond != 0 || StepCount < Body.PlayAgainStep
+		|| Body.Creature.GetChemistry().GetDrive(EDrive::Boredom) < (IsYoung(Body) ? PlayBoredFromYoung : PlayBoredFrom) || !MayPlay(Body))
+	{
+		return;
+	}
+	FWorldCreature* Friend = nullptr;
+	double Nearest = PlaysWithin;
+	for (FWorldCreature& Other : Creatures)
+	{
+		const double Far = Distance(Body.Position, Other.Position);
+		if (Other.Id != Body.Id && Other.Area == Body.Area && Far < Nearest && Other.PlaysWithId == SimWorld::NoCreature
+			&& StepCount >= Other.PlayAgainStep && MayPlay(Other))
+		{
+			Friend = &Other;
+			Nearest = Far;
+		}
+	}
+	if (Friend == nullptr || !Random.NextChance(IsYoung(Body) || IsYoung(*Friend) ? PlayChanceYoung : PlayChanceAdult))
+	{
+		return;
+	}
+	FWorldCreature* const Pair[2] = { &Body, Friend };
+	for (int Index = 0; Index < 2; ++Index)
+	{
+		FWorldCreature& One = *Pair[Index];
+		One.PlaysWithId = Pair[1 - Index]->Id;
+		One.PlayUntilStep = StepCount + StepsFor(PlaySeconds);
+		One.PlayWaitUntilStep = StepCount + StepsFor(PlayInviteSeconds);
+		One.bChases = Index == 0;
+		One.bHasWanderGoal = false;
+		++One.TimesPlayed;
+	}
+}
+
+void FWorld::EndPlay(FWorldCreature& Body)
+{
+	FWorldCreature* Friend = FindCreature(Body.PlaysWithId);
+	if (Friend != nullptr && Friend->PlaysWithId == Body.Id)
+	{
+		Friend->PlaysWithId = SimWorld::NoCreature;
+		Friend->PlayAgainStep = StepCount + StepsFor(IsYoung(*Friend) ? PlayAgainSecondsYoung : PlayAgainSeconds);
+	}
+	Body.PlaysWithId = SimWorld::NoCreature;
+	Body.PlayAgainStep = StepCount + StepsFor(IsYoung(Body) ? PlayAgainSecondsYoung : PlayAgainSeconds);
+}
+
+bool FWorld::Play(FWorldCreature& Body)
+{
+	if (Body.PlaysWithId == SimWorld::NoCreature)
+	{
+		BeginPlay(Body);
+		if (Body.PlaysWithId == SimWorld::NoCreature)
+		{
+			return false;
+		}
+	}
+	FWorldCreature* Friend = FindCreature(Body.PlaysWithId);
+	if (Friend == nullptr || Friend->PlaysWithId != Body.Id || Friend->Area != Body.Area || StepCount >= Body.PlayUntilStep
+		|| Distance(Body.Position, Friend->Position) > PlayLosesAt || !MayPlay(Body))
+	{
+		EndPlay(Body);
+		return false;
+	}
+	Body.Creature.GetChemistry().Add(EChemical::Boredom, -PlayBoredomRelief * Dt);
+
+	const double Dx = Body.Position.X - Friend->Position.X;
+	const double Dy = Body.Position.Y - Friend->Position.Y;
+	const double Far = std::hypot(Dx, Dy);
+	const bool bLooksBack = !Body.bChases && (StepCount + 11 * static_cast<std::int64_t>(Body.Id)) % PlayLooksBackEvery < PlayLooksBackFor;
+	if (StepCount < Body.PlayWaitUntilStep || bLooksBack)
+	{
+		Body.Facing = Far > 1e-6 ? std::atan2(-Dy, -Dx) : Body.Facing;
+		return true;
+	}
+	if (Body.bChases)
+	{
+		WalkStraight(Body, Friend->Position, PlayCatchesAt * 0.8);
+		if (Distance(Body.Position, Friend->Position) <= PlayCatchesAt)
+		{
+			// Got it. Now the other way round.
+			Body.bChases = false;
+			Friend->bChases = true;
+			Friend->PlayWaitUntilStep = StepCount + StepsFor(PlayCaughtSeconds);
+			++Friend->TimesCaught;
+		}
+		return true;
+	}
+	// Away from it in a bend, and never into a corner.
+	const FAreaSetup& Setup = GetArea(Body.Area).Setup;
+	const double Ux = Far > 1e-6 ? Dx / Far : std::cos(Body.Facing);
+	const double Uy = Far > 1e-6 ? Dy / Far : std::sin(Body.Facing);
+	const double AcrossX = (Body.Position.X - Setup.Centre.X) / Setup.HalfSize.X;
+	const double AcrossY = (Body.Position.Y - Setup.Centre.Y) / Setup.HalfSize.Y;
+	const double Bend = Body.Id % 2 == 0 ? 0.6 : -0.6;
+	const FVec2 Goal{Body.Position.X + 3.0 * (Ux - Bend * Uy - 1.8 * AcrossX * AcrossX * AcrossX),
+		Body.Position.Y + 3.0 * (Uy + Bend * Ux - 1.8 * AcrossY * AcrossY * AcrossY)};
+	WalkStraight(Body, ClampToArea(Body.Area, Goal), 0.05);
+	return true;
 }
 
 void FWorld::FollowParent(FWorldCreature& Body)

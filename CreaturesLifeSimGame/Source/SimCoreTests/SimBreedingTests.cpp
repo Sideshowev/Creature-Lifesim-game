@@ -26,6 +26,16 @@ namespace
 		return Creature;
 	}
 
+	// One that is still a child. A grown one never gets young again.
+	FCreature Child(int Starter, ESex Sex, std::uint64_t Stream)
+	{
+		FCreature Creature(SimGenome::MakeStarter(Starter), Sex, 77, Stream);
+		Creature.GetChemistry().Set(EChemical::Age, 0.1);
+		Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+		Creature.Step(FCreatureSenses());
+		return Creature;
+	}
+
 	// Lets a creature live alone for a while, kept fed.
 	void Live(FCreature& Creature, double Seconds)
 	{
@@ -612,6 +622,73 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 	}
 	SIM_CHECK(Baby > 2 * Stranger);
 	SIM_CHECK(3 * Parents > 4 * StrangerToEgg);   // They only come by now and then.
+}
+
+SIM_TEST(Breeding_TwoWithNothingToDoPlayTagAndStopForANeed)
+{
+	// How the game ends: 0 by itself, 1 one is frightened, 2 one is scratched, 3 one dies.
+	for (int End = 0; End < 4; ++End)
+	{
+		FWorld World(81);
+		const int Room = AddRoom(World);
+		const int A = World.AddCreature(Child(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+		const int B = World.AddCreature(Child(1, ESex::Male, 2), Room, FVec2{1.5, 0.0});
+		SIM_CHECK(World.FindCreature(A)->Creature.GetStage() == ELifeStage::Child);
+		const auto Bore = [&World, A, B]()
+		{
+			for (const int Id : {A, B})
+			{
+				FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+				Body.Set(EChemical::Energy, 1.0);
+				Body.Set(EChemical::Tiredness, 0.0);
+				Body.Set(EChemical::Fear, 0.0);
+			}
+		};
+		World.FindCreature(A)->Creature.GetChemistry().Set(EChemical::Boredom, 0.6);
+		World.FindCreature(B)->Creature.GetChemistry().Set(EChemical::Boredom, 0.6);
+		int Waited = 0;
+		while (World.FindCreature(A)->PlaysWithId == SimWorld::NoCreature && Waited < 600 * StepsPerSecond)
+		{
+			Bore();
+			World.Step();
+			++Waited;
+		}
+		SIM_CHECK(World.FindCreature(A)->PlaysWithId == B && World.FindCreature(B)->PlaysWithId == A);
+		SIM_CHECK(World.FindCreature(A)->bChases != World.FindCreature(B)->bChases);
+		int Steps = 0;
+		while (World.FindCreature(A)->PlaysWithId == B && Steps < 60 * StepsPerSecond)
+		{
+			Bore();
+			if (Steps == 5 * StepsPerSecond)
+			{
+				if (End == 1)
+				{
+					World.FindCreature(A)->Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+				}
+				else if (End == 2)
+				{
+					SIM_CHECK(World.MoveHand(Room, World.FindCreature(A)->Position));
+					SIM_CHECK(World.Scratch(A));
+				}
+				else if (End == 3)
+				{
+					World.FindCreature(A)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+				}
+			}
+			World.Step();
+			++Steps;
+		}
+		SIM_CHECK(World.FindCreature(B)->PlaysWithId == SimWorld::NoCreature);
+		if (End == 0)
+		{
+			SIM_CHECK(Steps > 18 * StepsPerSecond && Steps <= 20 * StepsPerSecond + 1);
+			SIM_CHECK(World.FindCreature(A)->TimesCaught + World.FindCreature(B)->TimesCaught >= 2);
+		}
+		else
+		{
+			SIM_CHECK(Steps > 5 * StepsPerSecond && Steps < 6 * StepsPerSecond);
+		}
+	}
 }
 
 SIM_TEST(Breeding_ACarriedEggHatchesInItsCarriersArms)
