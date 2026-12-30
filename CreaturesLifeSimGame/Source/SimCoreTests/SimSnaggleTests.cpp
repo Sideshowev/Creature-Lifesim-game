@@ -875,6 +875,54 @@ SIM_TEST(Snaggle_ItsGameCanBeWatched)
 	SIM_CHECK(Wrong == 0);
 }
 
+SIM_TEST(World_ATiredOneGoesToABedToSleep)
+{
+	// 0 no bed, 1 a bed 4 m away, 2 the same, but asleep on every place in it already.
+	double InBed[3] = {};
+	double Slept[3] = {};
+	for (int Case = 0; Case < 3; ++Case)
+	{
+		for (int Seed = 0; Seed < 6; ++Seed)
+		{
+			FWorld World(700 + static_cast<std::uint64_t>(Seed));
+			const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{8.0, 8.0};
+			const int Meadow = World.AddArea(Setup);
+			const FVec2 Bed{2.0, 0.0};
+			if (Case > 0)
+			{
+				World.AddObject(Types.Bed, Meadow, Bed);
+			}
+			const int Id = World.AddCreature(SimGenome::MakeStarter(Seed % 5), ESex::Female, Meadow, FVec2{-2.0, 0.0});
+			std::vector<int> Others;
+			for (int Other = 0; Case == 2 && Other < 3; ++Other)
+			{
+				const double Way = 2.0 * 3.14159265 * Other / 3.0;
+				Others.push_back(World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, Meadow, FVec2{Bed.X + 0.36 * std::cos(Way), Bed.Y + 0.36 * std::sin(Way)}));
+			}
+			for (int Step = 0; Step < 1200 * 20; ++Step)
+			{
+				for (const int Other : Others)
+				{
+					World.FindCreature(Other)->Creature.GetChemistry().Set(EChemical::Tiredness, 1.0);
+				}
+				World.Step();
+				const FWorldCreature& Body = *World.FindCreature(Id);
+				if (Body.Creature.IsSleeping())
+				{
+					Slept[Case] += 1.0;
+					InBed[Case] += std::hypot(Body.Position.X - Bed.X, Body.Position.Y - Bed.Y) < 0.7 ? 1.0 : 0.0;
+				}
+			}
+		}
+	}
+	std::printf("  in bed: none %.0f of %.0f, one %.0f of %.0f, full %.0f of %.0f\n", InBed[0], Slept[0], InBed[1], Slept[1], InBed[2], Slept[2]);
+	SIM_CHECK(Slept[0] > 0.0 && Slept[1] > 0.0 && Slept[2] > 0.0);
+	SIM_CHECK(InBed[1] > 0.6 * Slept[1]);
+	SIM_CHECK(InBed[2] < 0.2 * Slept[2]);
+}
+
 SIM_TEST(Snaggle_PlaysWithABallThatNobodyIsAt)
 {
 	// 0 alone, 1 with a grown wembit that is awake beside the ball.

@@ -75,6 +75,7 @@ namespace
 	constexpr double RoomFruit = 0.10;        // The same round a fruit,
 	constexpr double RoomToy = 0.16;          // and round a ball.
 	constexpr double AsideMost = 0.45;
+	constexpr double AsideOffWalls = 0.25;    // Metres from the edge of its area. A wall, a doorway or a drop may be there.
 	constexpr double AsideSpeed = 8.0;
 	constexpr double AsideAhead = 0.11;       // Metres. One that walks begins this much before it gets there.
 	constexpr double BedReach = 0.2;          // Metres from the edge of a bed where it steps up, at a size of 1.
@@ -923,7 +924,7 @@ FVector ASimWembitActor::FindWayRound(const FShownWembit& Wembit, const FWorldCr
 	const FWorld& World = *Valley->GetSimWorld();
 	const bool bSleeps = Creature.Creature.IsSleeping();
 	const bool bWithAnother = Wembit.HoldsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || Creature.PlaysWithId != SimWorld::NoCreature;
-	if (Creature.Creature.IsDead() || Wembit.HatchedSeconds < HatchShellSeconds || Wembit.LaidSeconds < LaidLooks || !Wembit.BedStep.IsNearlyZero())
+	if (Creature.Area < 0 || Creature.Area >= World.GetAreaCount() || Creature.Creature.IsDead() || Wembit.HatchedSeconds < HatchShellSeconds || Wembit.LaidSeconds < LaidLooks || !Wembit.BedStep.IsNearlyZero())
 	{
 		return FVector::ZeroVector;
 	}
@@ -979,7 +980,19 @@ FVector ASimWembitActor::FindWayRound(const FShownWembit& Wembit, const FWorldCr
 			Avoid(Other.Position, (OtherRank == 2 ? RoomAsleep : RoomAwake) * Drawn->Size, Rank == OtherRank ? 0.5 : 1.0);
 		}
 	}
-	return Goal.GetClampedToMaxSize(100.0 * AsideMost);
+	Goal = Goal.GetClampedToMaxSize(100.0 * AsideMost);
+
+	// Not into a wall, nor off a tree house. Unreal's Y runs south.
+	const FAreaSetup& Ground = World.GetArea(Creature.Area).Setup;
+	const FVec2 Half{Ground.HalfSize.X - AsideOffWalls, Ground.HalfSize.Y - AsideOffWalls};
+	const FVec2 From{Creature.Position.X - Ground.Centre.X, Creature.Position.Y - Ground.Centre.Y};
+	if (FMath::Abs(From.X) > Half.X || FMath::Abs(From.Y) > Half.Y)
+	{
+		return FVector::ZeroVector; // In a doorway, or close to it.
+	}
+	Goal.X = 100.0 * (FMath::Clamp(From.X + Goal.X / 100.0, -Half.X, Half.X) - From.X);
+	Goal.Y = -100.0 * (FMath::Clamp(From.Y - Goal.Y / 100.0, -Half.Y, Half.Y) - From.Y);
+	return Goal;
 }
 
 // Turns it round to somebody behind it. It stays that way until it does something else.
@@ -1213,7 +1226,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Valley->FindBedUnder(Lies, Floor, BedFrom, &Middle);
 			const FVector Out = (Lies - Middle).GetClampedToMaxSize2D(100.0 * BedLiesAt);
 			const FVector Goal(Middle.X + Out.X, Middle.Y + Out.Y, Lies.Z);
-			bool bFree = Middle != Lies;
+			Wembit.bLiesInBed = Middle != Lies;
+			bool bFree = Wembit.bLiesInBed;
 			for (const TPair<int32, FShownWembit>& Other : Shown)
 			{
 				bFree = bFree && (Other.Key == Creature.Id || !Other.Value.bWasLying || FVector::Dist2D(Other.Value.LastPlace, Goal) > 100.0 * BedRoom);
@@ -1223,7 +1237,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.bWasLying = bSleeps;
 		Wembit.BedStep = FMath::VInterpConstantTo(Wembit.BedStep, bSleeps ? Wembit.BedGoal : FVector::ZeroVector, static_cast<double>(DeltaSeconds), 40.0);
 		Place += Wembit.BedStep;
-		Wembit.AsideStep = FMath::VInterpTo(Wembit.AsideStep, FindWayRound(Wembit, Creature, ASimValleyActor::ToUnreal(Spot.Position, 0.0), Size), static_cast<double>(DeltaSeconds), AsideSpeed);
+		Wembit.AsideStep = FMath::VInterpTo(Wembit.AsideStep, bSleeps && Wembit.bLiesInBed ? FVector::ZeroVector : FindWayRound(Wembit, Creature, ASimValleyActor::ToUnreal(Spot.Position, 0.0), Size), static_cast<double>(DeltaSeconds), AsideSpeed);
 		Place += Wembit.AsideStep;
 		Place.Z += 100.0 * Valley->FindBedUnder(Place, Floor, BedReach * FMath::Max(Size, 0.5));
 		double Left = 1.0; // Of its size.

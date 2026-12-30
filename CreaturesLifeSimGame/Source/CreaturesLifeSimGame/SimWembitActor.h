@@ -52,6 +52,7 @@ struct FShownWembit
 	FVector BedGoal = FVector::ZeroVector;
 	FVector SleepsAt = FVector::ZeroVector;   // Where the world has it, when that was worked out.
 	bool bWasLying = false;    // In the last frame.
+		bool bLiesInBed = false;   // Then others in it do not push it over the rim.
 	FVector HoldStep = FVector::ZeroVector;   // How far it leans in to the one it holds.
 	int ScoldsId = -1;         // The Snaggle it scolds.
 	int HoldsId = -1;          // The baby it comforts, or the parent that comforts it.

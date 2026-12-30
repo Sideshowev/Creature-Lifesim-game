@@ -174,7 +174,8 @@ void FCreature::Step(const FCreatureSenses& Senses)
 		const bool bDozedOff = TiredRestSteps >= static_cast<int>(Genes.RestToSleepSeconds * FSimClock::StepsPerSecond);
 
 		const bool bChoseSleep = bTired && Action == EAction::Sleep && (!Senses.bInWorld || Senses.bMaySleep);
-		if (Chemistry.MustSleep() || (!bTooSore && (bDozedOff || bChoseSleep)))
+		const bool bMayDoze = bDozedOff && (!Senses.bInWorld || Senses.bMaySleep);
+		if (Chemistry.MustSleep() || (!bTooSore && (bMayDoze || bChoseSleep)))
 		{
 			bSleeping = true;
 			TiredRestSteps = 0;

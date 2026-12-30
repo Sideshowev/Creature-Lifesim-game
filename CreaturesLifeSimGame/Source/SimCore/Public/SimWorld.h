@@ -679,6 +679,7 @@ public:
 	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
 	bool FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const;   // The same, or for a baby without parents the next older one like it.
 	const FWorldCreature* FindCompany(const FWorldCreature& Body) const;      // For a child, the old one it visits now. For an old one, the child that comes.
+	bool FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& OutFacing) const;     // Where a tired one goes to sleep: a bed with room, or at night beside another sleeper. False if it may as well sleep where it is.
 	int FindGameToWatch(const FWorldCreature& Body) const;                    // The Snaggle that plays with a ball where it can see it, not too close, or -1.
 	bool FindKnownFood(const FWorldCreature& Body, FDearOne& Out) const;      // Where an old one that is hungry knows food lies. No creature and no egg is in it.
 	bool FindFriend(const FWorldCreature& Body, FDearOne& Out) const;         // The nearest other young one that is awake and can be reached.

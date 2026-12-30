@@ -79,6 +79,14 @@ namespace
 	constexpr int CompanyRoundSeconds = 150;  // A child visits an old one once in every round,
 	constexpr int CompanySeconds = 40;        // for this long, the way there included.
 	constexpr double CompanyWithin = 15.0;    // Metres.
+	constexpr double BedWithinByDay = 6.0;    // Metres. A tired one goes this far to a bed,
+	constexpr double BedWithinByNight = 14.0; // or this far when it is dark,
+	constexpr double SleeperWithin = 10.0;    // or then to another one that sleeps.
+	constexpr double BesideSleeper = 0.62;
+	constexpr double AtSleepPlace = 0.15;
+	constexpr double SleepPlaceOff = 0.30;    // From the middle of a bed. It has room for this many:
+	constexpr int SleepPlaces = 3;
+	constexpr double DarkBelow = 0.5;         // Daylight.
 	constexpr double WatchesFrom = 2.5;       // Metres. Closer than this a Snaggle is no show,
 	constexpr double WatchesWithin = 8.0;     // and from further off its game is hard to see.
 	constexpr double WaitsForChildWithin = 5.0;
@@ -2309,7 +2317,9 @@ void FWorld::StepCreature(FWorldCreature& Body)
 		&& Bed.Nearness > 0.0 && !Bed.bSmellOnly && !Bed.bTouching;
 	// Nor does one fall asleep in the middle of a game without being tired.
 	const bool bPlaysOn = Body.PlaysWithId != SimWorld::NoCreature && Creature.GetChemistry().GetDrive(EDrive::Tiredness) < PlaysOnBelowTired;
-	Senses.bMaySleep = !bHeadingForBed && !bPlaysOn;
+	FDearOne SleepPlace;
+	double SleepFacing = 0.0;
+	Senses.bMaySleep = !bHeadingForBed && !bPlaysOn && !FindSleepPlace(Body, SleepPlace, SleepFacing);
 
 	// Touching a hazard hurts.
 	if (Body.TouchPainPerSecond > 0.0 || Body.TouchHealthPerSecond > 0.0)
@@ -2660,6 +2670,85 @@ bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
 	Out.Position = Ahead->Position;
 	Out.CreatureId = Ahead->Id;
 	return true;
+}
+
+bool FWorld::FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& OutFacing) const
+{
+	OutFacing = Body.Facing;
+	const EAction Action = Body.Creature.GetAction();
+	const FChemistry& Chemistry = Body.Creature.GetChemistry();
+	if ((Action != EAction::Sleep && Action != EAction::Rest) || Body.Creature.IsSleeping() || Body.Creature.IsDead() || Body.Creature.IsLaying()
+		|| Chemistry.GetDrive(EDrive::Tiredness) < Body.Creature.GetGenes().SleepNeedsTiredness || Chemistry.GetDrive(EDrive::Hunger) > 0.5
+		|| Chemistry.GetDrive(EDrive::Fear) > 0.4 || Chemistry.GetDrive(EDrive::Pain) > 0.4 || Body.PlaysWithId != SimWorld::NoCreature)
+	{
+		return false;
+	}
+	// A baby stays with its parent, and a parent with its egg.
+	FDearOne Dear;
+	if (FindWhomToFollow(Body, Dear))
+	{
+		return false;
+	}
+	const bool bDark = Daylight < DarkBelow;
+	const double Up = GetFloorHeight(Body.Area, Body.Position);
+	const auto IsWay = [&](int Area, FVec2 Place)
+	{
+		return (Area == Body.Area || NextLinkToward(Body.Area, Area) >= 0) && std::fabs(GetFloorHeight(Area, Place) - Up) < 1.0;
+	};
+	double Nearest = bDark ? BedWithinByNight : BedWithinByDay;
+	bool bFound = false;
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.bRemoved || Object.bInHand || Types[Idx(Object.Type)].Kind != EObjectKind::Bed || Distance(Body.Position, Object.Position) >= Nearest || !IsWay(Object.Area, Object.Position))
+		{
+			continue;
+		}
+		double NearestPlace = 1e9;
+		for (int Place = 0; Place < SleepPlaces; ++Place)
+		{
+			const double Way = 2.0 * Pi * Place / SleepPlaces;
+			const FVec2 At{Object.Position.X + SleepPlaceOff * std::cos(Way), Object.Position.Y + SleepPlaceOff * std::sin(Way)};
+			bool bFree = Distance(Body.Position, At) < NearestPlace;
+			for (std::size_t Index = 0; bFree && Index < Creatures.size(); ++Index)
+			{
+				const FWorldCreature& Other = Creatures[Index];
+				bFree = Other.Id == Body.Id || !(Other.Creature.IsSleeping() || Other.Creature.IsDead()) || Distance(Other.Position, At) > 0.35;
+			}
+			if (bFree)
+			{
+				NearestPlace = Distance(Body.Position, At);
+				Nearest = Distance(Body.Position, Object.Position);
+				Out.Area = Object.Area;
+				Out.Position = At;
+				OutFacing = WrapAngle(Way + Pi); // To the middle. One that lies on its side then lies along the rim, and no head hangs over it.
+				Out.CreatureId = SimWorld::NoCreature;
+				bFound = true;
+			}
+		}
+	}
+	if (bFound)
+	{
+		return Distance(Body.Position, Out.Position) > AtSleepPlace;
+	}
+	if (!bDark)
+	{
+		return false;
+	}
+	Nearest = SleeperWithin;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		const double Far = Distance(Body.Position, Other.Position);
+		if (Other.Id != Body.Id && Far < Nearest && Other.Creature.IsSleeping() && !Other.Creature.IsDead() && IsWay(Other.Area, Other.Position))
+		{
+			Nearest = Far;
+			const double Share = Far > BesideSleeper ? BesideSleeper / Far : 1.0;
+			Out.Area = Other.Area;
+			Out.Position = FVec2{Other.Position.X + Share * (Body.Position.X - Other.Position.X), Other.Position.Y + Share * (Body.Position.Y - Other.Position.Y)};
+			Out.CreatureId = Other.Id;
+			bFound = true;
+		}
+	}
+	return bFound && Distance(Body.Position, Out.Position) > AtSleepPlace;
 }
 
 int FWorld::FindGameToWatch(const FWorldCreature& Body) const
@@ -3510,6 +3599,18 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	else
 	{
 		Body.NearestCame = 1000.0;
+	}
+
+	FDearOne SleepPlace;
+	double SleepFacing = 0.0;
+	if (FindSleepPlace(Body, SleepPlace, SleepFacing))
+	{
+		WalkToward(Body, SleepPlace.Area, SleepPlace.Position, 0.5 * AtSleepPlace);
+		if (Distance(Body.Position, SleepPlace.Position) <= AtSleepPlace)
+		{
+			Body.Facing = SleepFacing;
+		}
+		return;
 	}
 
 	switch (Action)
