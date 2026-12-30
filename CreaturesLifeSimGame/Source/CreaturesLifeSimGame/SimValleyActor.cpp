@@ -288,7 +288,7 @@ void ASimValleyActor::DrawThings()
 		Looks[Row]->ClearInstances();
 	}
 
-	const int CreatureCount = SimWorld->GetCreatureCount();
+	const int CreatureCount = bPlainWembits ? SimWorld->GetCreatureCount() : 0;
 	for (int Index = 0; Index < CreatureCount; ++Index)
 	{
 		const FWorldCreature& Creature = SimWorld->GetCreatureAt(Index);
