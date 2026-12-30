@@ -2,6 +2,7 @@
 #include "SimGenome.h"
 #include "SimPlay.h"
 #include "SimValleyActor.h"
+#include "SimWembitActor.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -44,6 +45,12 @@ namespace
 	constexpr double TipTurn = 62.0;          // Degrees.
 	constexpr double TipBack = 0.20;          // Metres that it slides back.
 	constexpr double JustHatched = 3.0;       // Seconds of the world's time.
+
+	// It is small when it is laid, and grows with the one inside.
+	double GrownShare(double SecondsLeft)
+	{
+		return FMath::Lerp(LaidSize, 1.0, FMath::SmoothStep(0.0, 1.0, 1.0 - FMath::Clamp((SecondsLeft - RocksFrom) / GrowsSeconds, 0.0, 1.0)));
+	}
 
 	// A place on the shell. Along goes from 0 at the bottom to pi at the top.
 	FVector OnShell(double Along, double Around, double Inward = 0.0)
@@ -208,9 +215,24 @@ namespace
 ASimEggActor::ASimEggActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork; // Once the hands of the wembits have moved.
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Found(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	BaseMaterial = Found.Object;
+}
+
+FVector2D ASimEggActor::GetHalfSize(const FWorld& World, int ObjectId)
+{
+	double Grown = 1.0;
+	for (int Index = 0; Index < World.GetEggCount(); ++Index)
+	{
+		if (World.GetEggAt(Index).ObjectId == ObjectId)
+		{
+			Grown = GrownShare(World.GetEggAt(Index).SecondsLeft);
+			break;
+		}
+	}
+	return FVector2D(EggRound, 0.5 * EggTall) * 100.0 * Grown;
 }
 
 void ASimEggActor::SetValley(ASimValleyActor* InValley)
@@ -274,7 +296,7 @@ void ASimEggActor::ShowWhole(FShownEgg& Egg, double SecondsLeft, double Seconds)
 	const FQuat Turn = FRotator(0.0, Egg.Yaw, 0.0).Quaternion()
 		* FRotator(0.6 * Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 2.3 * Egg.Time), 0.0, Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Egg.Time)).Quaternion();
 	// It is small when it is laid, and grows with the one inside.
-	const double Grown = FMath::Lerp(LaidSize, 1.0, FMath::SmoothStep(0.0, 1.0, 1.0 - FMath::Clamp((SecondsLeft - RocksFrom) / GrowsSeconds, 0.0, 1.0)));
+	const double Grown = GrownShare(SecondsLeft);
 	Egg.Cup->SetWorldTransform(FTransform(Turn, Egg.Foot, FVector(Grown)));
 
 	// The one inside pushes the cap up.
@@ -353,6 +375,10 @@ void ASimEggActor::Tick(float DeltaSeconds)
 		return;
 	}
 
+	if (Wembits)
+	{
+		Wembits->PlaceWhatIsHeld();
+	}
 	for (TPair<int32, FShownEgg>& Each : Shown)
 	{
 		Each.Value.bSeen = false;
@@ -377,7 +403,7 @@ void ASimEggActor::Tick(float DeltaSeconds)
 		FVector Hugged;
 		if (!bInMouth && Valley->FindInPaws(Object->Id, Hugged) != SimWorld::NoCreature)
 		{
-			Egg.Foot = Hugged - FVector(0.0, 0.0, 15.0);
+			Egg.Foot = Hugged - FVector(0.0, 0.0, 50.0 * EggTall * GrownShare(Inside.SecondsLeft));
 		}
 		Egg.Foot = Egg.Moves.Move(Egg.Foot, bInMouth ? FShownThing::InMouth : Object->CarriedById != SimWorld::NoCreature ? Object->CarriedById : FShownThing::Nobody, DeltaSeconds, 0.5); // Laid down with care.
 		Egg.Floor = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0).Z;

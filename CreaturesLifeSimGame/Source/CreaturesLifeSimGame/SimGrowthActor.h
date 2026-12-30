@@ -7,6 +7,7 @@
 #include "SimGrowthActor.generated.h"
 
 class ASimValleyActor;
+class ASimWembitActor;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 
@@ -21,6 +22,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void SetValley(ASimValleyActor* InValley) { Valley = InValley; }
+	void SetWembits(const ASimWembitActor* InWembits) { Wembits = InWembits; } // They hold what they eat and carry.
 
 protected:
 	virtual void BeginPlay() override;
@@ -31,6 +33,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ASimValleyActor> Valley;
+
+	UPROPERTY()
+	TObjectPtr<const ASimWembitActor> Wembits;
 
 	// One for each row of the part table.
 	UPROPERTY()

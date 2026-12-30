@@ -2,6 +2,7 @@
 #include "SimClock.h"
 #include "SimValleyActor.h"
 #include "SimWembitAnim.h"
+#include "SimEggActor.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -131,11 +132,7 @@ namespace
 	constexpr double DarkCoatMark = 0.2;
 	constexpr double OldLids = 0.22;          // Share: its eyes are never quite open.
 	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
-	constexpr double HoldAhead = 0.9;         // From between its paws to the middle of the food, in radii of the food.
-	constexpr double HugAhead = 7.0;          // Centimetres, at a size of 1: from its chest to its fur in front.
-	constexpr double HugShare = 0.85;         // Of the radius of what it hugs. The rest sinks into the fur.
-	constexpr double HugUp = -4.0;
-	constexpr double HoldUp = -2.5;           // Centimetres, at a size of 1.
+	constexpr double GripSeconds = 0.3;       // Until its hands are on what it takes, or off again.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
 	constexpr double ListenSeconds = 2.6;     // It looks at a speaker for this long.
@@ -245,6 +242,7 @@ USkeletalMeshComponent* ASimWembitActor::AddModel()
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->bEnableUpdateRateOptimizations = true; // Far away it moves in fewer frames.
 	Model->RegisterComponent();
+	Model->AddTickPrerequisiteActor(this); // The bones move after it has been told how.
 	return Model;
 }
 
@@ -370,24 +368,71 @@ EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
 	return Mood;
 }
 
+void ASimWembitActor::TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const FObjectType& Type = World.GetObjectType(Thing.Type);
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	const double Scale = Wembit.Model->GetComponentScale().Z;
+	if (!Anim || Scale < 0.01)
+	{
+		return;
+	}
+	Wembit.InHandsId = Thing.Id;
+
+	// As it is drawn, in centimetres.
+	FVector2D Size(100.0 * FMath::Min(Type.Radius, 0.2));
+	const double Left = Type.Bites > 0 ? 0.6 + 0.4 * Thing.BitesLeft / Type.Bites : 1.0;
+	switch (Type.Kind)
+	{
+	case EObjectKind::Toy: Size = FVector2D(16.0, 16.0); break;
+	case EObjectKind::Fruit: Size = FVector2D(10.0, 10.0) * Left; break;
+	case EObjectKind::Food: Size = FVector2D(10.0, 6.5) * Left; break;
+	case EObjectKind::Egg: Size = ASimEggActor::GetHalfSize(World, Thing.Id); break;
+	default: break;
+	}
+	Anim->Pose.GripRound = Size.X / Scale;
+	Anim->Pose.GripTall = Size.Y / Scale;
+}
+
+void ASimWembitActor::PlaceWhatIsHeld() const
+{
+	for (const TPair<int32, FShownWembit>& Each : Shown)
+	{
+		const FShownWembit& Wembit = Each.Value;
+		const USimWembitAnim* Anim = Wembit.Model && Wembit.InHandsId != SimWorld::NoObject ? Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()) : nullptr;
+		if (Anim && !Anim->GripMiddle.IsZero())
+		{
+			// Once both hands are on it, it goes wherever they go. Far away the bones are not worked out in every frame.
+			FVector Middle = Wembit.Model->GetComponentTransform().TransformPosition(Anim->GripMiddle);
+			if (Anim->Pose.Grip >= 1.0)
+			{
+				Middle = 0.5 * (Wembit.Model->GetBoneTransform(TEXT("hand_l")).TransformPosition(Anim->GripFromHands[0]) + Wembit.Model->GetBoneTransform(TEXT("hand_r")).TransformPosition(Anim->GripFromHands[1]));
+			}
+			Valley->MoveInPaws(Wembit.InHandsId, Each.Key, Middle);
+		}
+	}
+}
+
 // It hugs a thing that it carries to its belly. Its arms are too short to reach over its head.
-void ASimWembitActor::HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature)
+bool ASimWembitActor::HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature)
 {
 	const FWorld& World = *Valley->GetSimWorld();
 	const FWorldObject* Thing = Creature.CarryingId != SimWorld::NoObject ? World.FindObject(Creature.CarryingId) : nullptr;
 	if (!Thing || Creature.Creature.IsSleeping() || Creature.Creature.IsDead())
 	{
-		return;
+		return false;
 	}
-	const FObjectType& Type = World.GetObjectType(Thing->Type);
-	const double Radius = 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : FMath::Min(Type.Radius, 0.2)); // As it is drawn.
-	FVector Middle = Wembit.Model->GetBoneLocation(TEXT("spine_02")) + FRotator(0.0, Wembit.Yaw, 0.0).RotateVector(FVector(HugAhead * Wembit.Size + HugShare * Radius, 0.0, HugUp * Wembit.Size));
-	Middle.Z = FMath::Max(Middle.Z, Wembit.Model->GetComponentLocation().Z + Radius + 1.0); // A baby holds a big one just off the ground.
-	Valley->HoldInPaws(Thing->Id, Creature.Id, Middle);
+	// The hands say where it really is, once the bones have moved.
+	if (Valley->HoldInPaws(Thing->Id, Creature.Id, Wembit.Model->GetBoneLocation(TEXT("spine_02"))))
+	{
+		TakeInHands(Wembit, *Thing);
+	}
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
-		Anim->Pose.CarryWide = FMath::Clamp((Radius / Wembit.Size - 10.0) / 6.0, 0.0, 1.0);
+		Anim->Pose.CarryWide = FMath::Clamp((Anim->Pose.GripRound - 6.0) / 3.6, 0.0, 1.0);
 	}
+	return Wembit.InHandsId == Thing->Id;
 }
 
 bool ASimWembitActor::HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature)
@@ -419,11 +464,12 @@ bool ASimWembitActor::HoldsFood(FShownWembit& Wembit, const FWorldCreature& Crea
 			return false;
 		}
 	}
-	const FObjectType& Type = World.GetObjectType(Food->Type);
-	const double Radius = 100.0 * Type.Radius * (0.6 + 0.4 * Food->BitesLeft / FMath::Max(1, Type.Bites)); // As it is drawn.
-	const FVector Paws = 0.5 * (Wembit.Model->GetBoneLocation(TEXT("hand_l")) + Wembit.Model->GetBoneLocation(TEXT("hand_r")));
-	const bool bHolds = Valley->HoldInPaws(Food->Id, Creature.Id, Paws + FRotator(0.0, Wembit.Yaw, 0.0).RotateVector(FVector(HoldAhead * Radius, 0.0, HoldUp * Wembit.Size)));
+	const bool bHolds = Valley->HoldInPaws(Food->Id, Creature.Id, Wembit.Model->GetBoneLocation(TEXT("hand_l")));
 	Wembit.FoodId = bHolds ? Food->Id : SimWorld::NoObject;
+	if (bHolds)
+	{
+		TakeInHands(Wembit, *Food);
+	}
 	return bHolds;
 }
 
@@ -461,8 +507,12 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	{
 		Share = FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, 9.0);
 	};
-	Ease(Pose.Holds, HoldsFood(Wembit, Creature));
-	HugsWhatItCarries(Wembit, Creature);
+	Wembit.InHandsId = SimWorld::NoObject;
+	const bool bEatsFromHands = HoldsFood(Wembit, Creature);
+	const bool bHugs = HugsWhatItCarries(Wembit, Creature);
+	Ease(Pose.Holds, bEatsFromHands);
+	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, bEatsFromHands || bHugs ? 1.0 : 0.0, Seconds, 1.0 / GripSeconds);
+	Ease(Pose.GripAtMouth, bEatsFromHands);
 	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);

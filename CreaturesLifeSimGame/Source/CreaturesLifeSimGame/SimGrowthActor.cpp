@@ -1,6 +1,7 @@
 #include "SimGrowthActor.h"
 #include "SimPlay.h"
 #include "SimValleyActor.h"
+#include "SimWembitActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -353,6 +354,10 @@ void ASimGrowthActor::Tick(float DeltaSeconds)
 		BuildPlants(*World);
 		BuiltFor = Valley->GetWorldsShown();
 		Shown.Reset();
+	}
+	if (Wembits)
+	{
+		Wembits->PlaceWhatIsHeld();
 	}
 	DrawLoose(*World, DeltaSeconds);
 }

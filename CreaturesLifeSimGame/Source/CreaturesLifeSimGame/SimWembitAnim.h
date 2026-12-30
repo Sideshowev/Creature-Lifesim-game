@@ -45,6 +45,10 @@ struct FWembitPose
 	double Hit = 0.0;
 	double Carry = 0.0;      // Hugs a thing to its belly.
 	double CarryWide = 0.0;  // Of that thing: 0 is a fruit, 1 a ball.
+	double Grip = 0.0;       // Share: both palms lie on the thing it holds.
+	double GripAtMouth = 0.0; // Share: it holds the thing up to its mouth, against before its belly.
+	double GripRound = 6.0;  // Of that thing, from its middle to its side, in the model's own centimetres.
+	double GripTall = 6.0;   // And to its top.
 	double Talk = 0.0;
 	double Pant = 0.0;       // Stands and catches its breath.
 	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.
@@ -97,9 +101,14 @@ struct FSimWembitAnimProxy : public FAnimInstanceProxy
 
 	virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
+	virtual void PostEvaluate(UAnimInstance* Instance) override;
 
 private:
+	void TakeHold(FPoseContext& Output); // Brings the thing before the body and both palms onto it.
+
 	FWembitPose Pose;
+	FVector GripMiddle = FVector::ZeroVector;
+	FVector GripFromHands[2] = { FVector::ZeroVector, FVector::ZeroVector };
 };
 
 // Moves one wembit: a stand with a mood from the model's animations, and steps, looks and lag on top of it.
@@ -110,6 +119,8 @@ class CREATURESLIFESIMGAME_API USimWembitAnim : public UAnimInstance
 
 public:
 	FWembitPose Pose; // The part below the stand is set by whoever shows it, each frame.
+	FVector GripMiddle = FVector::ZeroVector; // Where the middle of the thing was when the bones were last worked out, as the model sees it.
+	FVector GripFromHands[2] = { FVector::ZeroVector, FVector::ZeroVector }; // The same, as the bone of each hand sees it.
 
 	// How far it gets while each foot goes round once.
 	static double MetresPerRound(double HalfStep, double Scamper);

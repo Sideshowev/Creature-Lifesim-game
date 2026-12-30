@@ -471,6 +471,14 @@ bool ASimValleyActor::HoldInPaws(int ObjectId, int CreatureId, const FVector& Mi
 	return InPaws.FindOrAdd(ObjectId, TPair<int, FVector>(CreatureId, Middle)).Key == CreatureId;
 }
 
+void ASimValleyActor::MoveInPaws(int ObjectId, int CreatureId, const FVector& Middle)
+{
+	if (TPair<int, FVector>* Found = InPaws.Find(ObjectId); Found && Found->Key == CreatureId)
+	{
+		Found->Value = Middle;
+	}
+}
+
 int ASimValleyActor::FindInPaws(int ObjectId, FVector& OutMiddle) const
 {
 	const TPair<int, FVector>* Found = InPaws.Find(ObjectId);

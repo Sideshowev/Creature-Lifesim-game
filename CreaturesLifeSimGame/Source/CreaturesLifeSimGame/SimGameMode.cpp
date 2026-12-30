@@ -74,6 +74,12 @@ void ASimGameMode::BeginPlay()
 		if (Growth)
 		{
 			Growth->AddTickPrerequisiteActor(Wembits); // They hold what they eat.
+			Growth->SetWembits(Wembits);
+		}
+		if (Eggs)
+		{
+			Eggs->AddTickPrerequisiteActor(Wembits);
+			Eggs->SetWembits(Wembits);
 		}
 	}
 	ASimSnaggleActor* Snaggles = World->SpawnActor<ASimSnaggleActor>(OriginLocation, OriginRotation);

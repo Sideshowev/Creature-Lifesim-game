@@ -7,6 +7,7 @@
 #include "SimEggActor.generated.h"
 
 class ASimValleyActor;
+class ASimWembitActor;
 class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -48,6 +49,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void SetValley(ASimValleyActor* InValley);
+	void SetWembits(const ASimWembitActor* InWembits) { Wembits = InWembits; } // They carry eggs.
+
+	// From its middle to its side and to its top, in centimetres, as it is drawn now.
+	static FVector2D GetHalfSize(const FWorld& World, int ObjectId);
 
 private:
 	void AddShell(FShownEgg& Egg, const FWorldEgg& Inside);
@@ -57,6 +62,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ASimValleyActor> Valley;
+
+	UPROPERTY()
+	TObjectPtr<const ASimWembitActor> Wembits;
 
 	UPROPERTY()
 	TMap<int32, FShownEgg> Shown;           // By the id of the egg object.

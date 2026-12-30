@@ -11,6 +11,7 @@ class USkeletalMesh;
 class USkeletalMeshComponent;
 struct FUtterance;
 struct FWorldCreature;
+struct FWorldObject;
 
 // What a wembit shows on its face and in how it stands.
 enum class EWembitMood : uint8 { Calm, Happy, Sleepy, Hungry, Bored, Sad, Scared, Cross, Asleep, Curious, Count };
@@ -82,6 +83,7 @@ struct FShownWembit
 	int IdleAct = 0;           // 0 none, 1 washes, 2 scratches an ear, 3 sniffs, 4 stretches.
 	double IdleSeconds = 0.0;  // Until that ends, or until the next one.
 	int FoodId = -1;               // What it eats from its paws, or -1.
+	int InHandsId = -1;            // What its two hands are on, or -1.
 	double LetGoSeconds = 1000.0; // Since it carried something.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
@@ -115,13 +117,17 @@ public:
 
 	void SetValley(ASimValleyActor* InValley); // Takes over from the plain shapes, if the model is there.
 
+	// Tells the valley where the hands really have the things that they hold. For whoever draws those, once the bones have moved.
+	void PlaceWhatIsHeld() const;
+
 private:
 	USkeletalMeshComponent* AddModel();
 	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
-	void HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
+	bool HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
+	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);

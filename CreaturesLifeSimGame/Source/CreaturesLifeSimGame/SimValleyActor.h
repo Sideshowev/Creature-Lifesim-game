@@ -54,6 +54,7 @@ public:
 	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
 	void ClearPaws() { InPaws.Reset(); }
 	bool HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle);
+	void MoveInPaws(int ObjectId, int CreatureId, const FVector& Middle); // Only what that one holds.
 	int FindInPaws(int ObjectId, FVector& OutMiddle) const; // The wembit, or NoCreature.
 	bool FindInMouth(const FWorldObject& Object, FVector& Out) const; // Where a Snaggle's model holds this, if one carries it off.
 	void HidePlainEggs() { bPlainEggs = false; }
