@@ -432,6 +432,65 @@ namespace
 
 	// ---- Alone, Learning alone, A lifetime -----------------------------------
 
+	constexpr double ShortSight = 12.0;   // Metres.
+
+	// What a hatchling with no caretaker decides while it is hungry, in its first
+	// 3 days and in days 7 to 12.
+	struct FHungryChoices
+	{
+		FShare EatEarly;      // While it is hungry: how often it decides to eat.
+		FShare EatLate;
+		FShare HungryEarly;   // How much of its waking time it is hungry.
+		FShare HungryLate;
+		double LinkAtHatching = 0.0;
+		double LinkLater = 0.0;
+	};
+
+	FHungryChoices ReadHungryChoices(std::uint64_t Seed, int Starter)
+	{
+		FGenome Genome = SimGenome::MakeStarter(Starter);
+		for (int Index = 0; Index < Genome.Count; ++Index)
+		{
+			FGene& Gene = Genome.Genes[static_cast<std::size_t>(Index)];
+			if (Gene.Type == EGeneType::Number && Gene.Id == static_cast<std::uint16_t>(ENumberGene::SightRange))
+			{
+				Gene.Value = ShortSight;
+			}
+		}
+		FWorld World(Seed, CheckRules());
+		const SimWorldKit::FTestValley Valley = SimWorldKit::BuildTestValley(World);
+		const int Id = World.AddCreature(Genome, Starter % 2 == 0 ? ESex::Female : ESex::Male, Valley.Cradle, FVec2{0.0, 0.0});
+
+		FHungryChoices Out;
+		while (World.GetStepCount() < 12 * StepsPerHour)
+		{
+			World.Step();
+			const FWorldCreature* Body = World.FindCreature(Id);
+			if (Body == nullptr || Body->Creature.IsDead())
+			{
+				break;
+			}
+			if (World.GetStepCount() == 1)
+			{
+				Out.LinkAtHatching = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
+			}
+			Out.LinkLater = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
+			const double Hour = Hours(World);
+			const bool bEarly = Hour < 3.0;
+			if (Body->Creature.IsSleeping() || (!bEarly && Hour < 6.0))
+			{
+				continue;
+			}
+			const bool bHungry = Body->Creature.GetChemistry().GetDrive(EDrive::Hunger) >= 0.4;
+			(bEarly ? Out.HungryEarly : Out.HungryLate).Add(bHungry);
+			if (bHungry && Body->Creature.DecidedThisStep())
+			{
+				(bEarly ? Out.EatEarly : Out.EatLate).Add(Chose(*Body, EAction::Eat, EObjectKind::Fruit) || Chose(*Body, EAction::Eat, EObjectKind::Food));
+			}
+		}
+		return Out;
+	}
+
 	void CheckAlone(const FOptions& Options, std::vector<FCheckResult>& Results)
 	{
 		FCheckResult Alone;
@@ -441,6 +500,7 @@ namespace
 		Learning.Name = "Learning alone";
 		Learning.PassesWhen = "After a few days it eats when hungry far more often than it did at hatching.";
 		Learning.Lines.push_back("Hungry here means its hunger is 0.4 or more. A day is an hour of play.");
+		Learning.Lines.push_back(Text("These hatchlings see %.0f metres. With the sight of the starters they find food before they are ever hungry in this small valley, and there is nothing to read.", ShortSight));
 		FCheckResult Lifetime;
 		Lifetime.Name = "A lifetime";
 		Lifetime.PassesWhen = "An undisturbed, well-fed life lasts about 80 hours.";
@@ -458,21 +518,11 @@ namespace
 				Valley.Cradle, FVec2{0.0, 0.0});
 			FRunWriter Writer(Options, Text("alone-%s", SimGenome::StarterName(Starter)));
 
-			// While it is hungry: how often is what it decides to do "eat that food"?
-			// And how long does each spell of hunger last before it is fed?
-			FShare EatEarly;
-			FShare EatLate;
-			std::int64_t HungryStepsEarly = 0;
-			std::int64_t HungryStepsLate = 0;
-			std::int64_t AwakeStepsEarly = 0;
-			std::int64_t AwakeStepsLate = 0;
 			std::int64_t AsleepStepsBeforeAdult = 0;
 			std::int64_t NoEnergySteps = 0;
 			std::int64_t LivedSteps = 0;
 			int BitesBeforeAdult = 0;
 			double AdultAtHour = -1.0;
-			double LinkAtHatching = 0.0;
-			double LinkLater = 0.0;
 			const std::int64_t MaxSteps = 100 * StepsPerHour;
 			while (World.GetStepCount() < MaxSteps)
 			{
@@ -486,36 +536,6 @@ namespace
 				++LivedSteps;
 				const double Hour = Hours(World);
 				const FChemistry& Chemistry = Body->Creature.GetChemistry();
-				const bool bHungry = Chemistry.GetDrive(EDrive::Hunger) >= 0.4;
-				const bool bEarly = Hour < 3.0;
-				const bool bLate = Hour >= 6.0 && Hour < 12.0;
-				if (World.GetStepCount() == 1)
-				{
-					LinkAtHatching = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
-				}
-				if (World.GetStepCount() == 12 * StepsPerHour)
-				{
-					LinkLater = LinkTo(*Body, EObjectKind::Fruit, EAction::Eat) + LinkTo(*Body, EObjectKind::Food, EAction::Eat);
-				}
-				if (!Body->Creature.IsSleeping())
-				{
-					AwakeStepsEarly += bEarly ? 1 : 0;
-					AwakeStepsLate += bLate ? 1 : 0;
-					HungryStepsEarly += (bEarly && bHungry) ? 1 : 0;
-					HungryStepsLate += (bLate && bHungry) ? 1 : 0;
-					if (bHungry && Body->Creature.DecidedThisStep())
-					{
-						const bool bEats = Chose(*Body, EAction::Eat, EObjectKind::Fruit) || Chose(*Body, EAction::Eat, EObjectKind::Food);
-						if (bEarly)
-						{
-							EatEarly.Add(bEats);
-						}
-						else if (bLate)
-						{
-							EatLate.Add(bEats);
-						}
-					}
-				}
 				NoEnergySteps += Chemistry.Get(EChemical::Energy) <= 0.0 ? 1 : 0;
 				if (AdultAtHour < 0.0)
 				{
@@ -538,20 +558,21 @@ namespace
 			Alone.Lines.push_back(Text("%-8s %s: adult at hour %.1f, after %d bites and %.1f hours asleep",
 				SimGenome::StarterName(Starter), bAloneOk ? "ok " : "NOT", AdultAtHour, BitesBeforeAdult, SleptHours));
 
-			const double HungryEarly = AwakeStepsEarly > 0 ? static_cast<double>(HungryStepsEarly) / static_cast<double>(AwakeStepsEarly) : 0.0;
-			const double HungryLate = AwakeStepsLate > 0 ? static_cast<double>(HungryStepsLate) / static_cast<double>(AwakeStepsLate) : 0.0;
+			const FHungryChoices Read = ReadHungryChoices(Options.Seed + static_cast<std::uint64_t>(Starter), Starter);
+			const double HungryEarly = Read.HungryEarly.Get();
+			const double HungryLate = Read.HungryLate.Get();
 			// Either it chooses eating much more often when hungry, or it has
 			// learned to eat before hunger builds and is hungry half as often.
 			// One that was never hungry in its first days gives no reading.
-			const bool bLearningRead = HungryEarly >= 0.01 && EatEarly.Of > 0;
+			const bool bLearningRead = HungryEarly >= 0.01 && Read.EatEarly.Of > 0;
 			const bool bLearningOk = bLearningRead
-				&& ((EatLate.Of > 0 && EatLate.Get() >= 1.5 * EatEarly.Get()) || HungryLate <= 0.5 * HungryEarly);
+				&& ((Read.EatLate.Of > 0 && Read.EatLate.Get() >= 1.5 * Read.EatEarly.Get()) || HungryLate <= 0.5 * HungryEarly);
 			LearningRead += bLearningRead ? 1 : 0;
 			Learning.bPass = Learning.bPass && (bLearningOk || !bLearningRead);
 			Learning.Lines.push_back(Text(
 				"%-8s %s: when hungry it chose to eat in %.0f%% of its decisions in its first 3 days and %.0f%% in days 7 to 12. It was hungry %.1f%% and then %.1f%% of its waking time. Its ties from food to eating grew from %.2f at hatching to %.2f at day 12",
-				SimGenome::StarterName(Starter), bLearningOk ? "ok " : (bLearningRead ? "NOT" : "-- "), 100.0 * EatEarly.Get(), 100.0 * EatLate.Get(),
-				100.0 * HungryEarly, 100.0 * HungryLate, LinkAtHatching, LinkLater));
+				SimGenome::StarterName(Starter), bLearningOk ? "ok " : (bLearningRead ? "NOT" : "-- "), 100.0 * Read.EatEarly.Get(), 100.0 * Read.EatLate.Get(),
+				100.0 * HungryEarly, 100.0 * HungryLate, Read.LinkAtHatching, Read.LinkLater));
 
 			const double NoEnergyShare = LivedSteps > 0 ? static_cast<double>(NoEnergySteps) / static_cast<double>(LivedSteps) : 0.0;
 			const bool bLifeOk = bDied && Record->Cause == ECauseOfDeath::OldAge && Record->AgeHours >= 72.0 && Record->AgeHours <= 88.0;
@@ -1818,7 +1839,7 @@ namespace
 		FCheckResult Check;
 		Check.Name = "Individuals";
 		Check.PassesWhen = "Two creatures with the same genome, raised differently, behave differently.";
-		const int Seeds = Options.bFull ? 4 : 2;
+		constexpr int Seeds = 4;
 		int Passed = 0;
 		for (int Index = 0; Index < Seeds; ++Index)
 		{
@@ -1839,7 +1860,7 @@ namespace
 		// The full run allows one miss in its four pairs. About one pair in ten
 		// ends up alike whatever the rules: the lesson fades unused, or the
 		// one raised alone happens to take up the same habit by itself.
-		Check.bPass = Passed >= (Options.bFull ? Seeds - 1 : Seeds);
+		Check.bPass = Passed >= Seeds - 1;
 		Results.push_back(Check);
 	}
 

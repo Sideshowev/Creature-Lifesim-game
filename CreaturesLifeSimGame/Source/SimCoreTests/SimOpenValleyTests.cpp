@@ -1,6 +1,7 @@
 #include "SimOpenValley.h"
 #include "SimTest.h"
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -111,16 +112,24 @@ SIM_TEST(OpenValley_AWembitWalksUpToTheTreeHouseAndDownAgain)
 		World->AddCreature(SimGenome::MakeStarter(Index), Index % 2 == 0 ? ESex::Female : ESex::Male, Valley.SouthMeadow,
 			World->GetArea(Valley.SouthMeadow).Setup.Centre);
 	}
+	// Any of the four, but the one that comes down is one that went up. When
+	// the first goes is chance, and has been as late as six hours.
+	std::array<bool, 4> WentUp{};
 	bool bUp = false;
 	bool bDown = false;
-	for (int Step = 0; Step < 6 * 3600 * 20 && !bDown; ++Step)
+	for (int Step = 0; Step < 12 * 3600 * 20 && !bDown; ++Step)
 	{
 		World->Step();
-		for (int Index = 0; Index < World->GetCreatureCount(); ++Index)
+		for (std::size_t Id = 0; Id < WentUp.size(); ++Id)
 		{
-			const int Area = World->GetCreatureAt(Index).Area;
-			bUp = bUp || Area == Valley.TreeHouse;
-			bDown = bDown || (bUp && Index == 0 && Area == Valley.SouthMeadow);
+			const FWorldCreature* Body = World->FindCreature(static_cast<int>(Id));
+			if (Body == nullptr)
+			{
+				continue;
+			}
+			WentUp[Id] = WentUp[Id] || Body->Area == Valley.TreeHouse;
+			bUp = bUp || WentUp[Id];
+			bDown = bDown || (WentUp[Id] && Body->Area == Valley.SouthMeadow);
 		}
 	}
 	SIM_CHECK(bUp);
