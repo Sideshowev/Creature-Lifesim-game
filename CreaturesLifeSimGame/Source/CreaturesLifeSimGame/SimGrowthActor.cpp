@@ -278,7 +278,7 @@ void ASimGrowthActor::DrawLoose(const FWorld& World)
 		}
 
 		FBase Thing;
-		Thing.Foot = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, 0.0);
+		Thing.Foot = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(World, Object));
 		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing), 0.0).Quaternion();
 		if (Type.Kind != EObjectKind::Toy && Type.Bites > 0)
 		{

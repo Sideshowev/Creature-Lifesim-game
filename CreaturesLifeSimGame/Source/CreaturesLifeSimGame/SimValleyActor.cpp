@@ -350,7 +350,7 @@ void ASimValleyActor::DrawThings()
 			continue; // The growth actor draws these.
 		}
 
-		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height);
+		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height + CarriedHeight(*SimWorld, Object));
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
 	}
 
@@ -443,6 +443,14 @@ void ASimValleyActor::EndPlay(const EEndPlayReason::Type Reason)
 FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 {
 	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
+}
+
+double ASimValleyActor::CarriedHeight(const FWorld& World, const FWorldObject& Object)
+{
+	constexpr double HeadTop = 0.62; // Metres, at a size of 1.
+	const FWorldCreature* Carrier = Object.CarriedById != SimWorld::NoCreature ? World.FindCreature(Object.CarriedById) : nullptr;
+	const bool bUp = Carrier && !Carrier->Creature.IsSleeping() && !Carrier->Creature.IsDead();
+	return bUp ? HeadTop * Carrier->Creature.GetGenes().Body.Size : 0.0;
 }
 
 FVector ASimValleyActor::ToUnrealOnFloor(const FWorld& World, int Area, FVec2 Place, double HeightMetres)

@@ -1,4 +1,5 @@
 #include "SimWembitActor.h"
+#include "SimClock.h"
 #include "SimValleyActor.h"
 #include "SimWembitAnim.h"
 #include "Animation/AnimSequence.h"
@@ -38,6 +39,8 @@ namespace
 	constexpr double BuildWidth = 0.4;        // Between the slimmest build and the stockiest.
 	constexpr double GreyRichness = 0.6;      // How much of its color an old coat loses.
 	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
+	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
+	constexpr double TalkSeconds = 1.6;       // For a few words.
 	constexpr double FeltFrom = 0.4;          // A drive this strong shows. From 0.5 on a wembit speaks of it as well.
 	constexpr int64 TouchSteps = 8 * 20;      // How long a scratch or a slap shows: 8 seconds of 20 steps.
 	constexpr double ShortestMood = 3.0;      // Seconds.
@@ -88,7 +91,7 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 	Mesh = LoadQuietly<USkeletalMesh>(TEXT("/Game/Wembit/SK_Wembit.SK_Wembit"));
 
 	// In the order of EWembitMood.
-	static const TCHAR* const Names[] = { TEXT("Idle"), TEXT("Happy"), TEXT("Sleepy"), TEXT("Hungry"), TEXT("Bored"), TEXT("Sad"), TEXT("Scared"), TEXT("Cross"), TEXT("Blink") };
+	static const TCHAR* const Names[] = { TEXT("Idle"), TEXT("Happy"), TEXT("Sleepy"), TEXT("Hungry"), TEXT("Bored"), TEXT("Sad"), TEXT("Scared"), TEXT("Cross"), TEXT("Blink"), TEXT("Curious") };
 	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int>(EWembitMood::Count), "One animation for each mood");
 	bool bReady = Valley && Mesh;
 	Stands.Reset();
@@ -230,7 +233,66 @@ EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
 			Mood = Need.Mood;
 		}
 	}
+
+	// With no need worse than boredom, a thing it has never met makes it curious.
+	const int Focus = Creature.Creature.GetFocusKind();
+	if ((Mood == EWembitMood::Calm || Mood == EWembitMood::Bored) && Focus >= 0 && Focus < SimTypes::ObjectKindCount
+		&& Creature.Sensed[static_cast<std::size_t>(Focus)].Nearness > 0.0 && Step < Creature.NewUntilStep[static_cast<std::size_t>(Focus)])
+	{
+		Mood = EWembitMood::Curious;
+	}
 	return Mood;
+}
+
+void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
+{
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	const FWorld& World = *Valley->GetSimWorld();
+	const bool bAwake = !Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
+	const EAction Action = Creature.Creature.GetAction();
+	const int Focus = Creature.Creature.GetFocusKind();
+	const bool bTouching = bAwake && Focus >= 0 && Focus < SimTypes::ObjectKindCount && Creature.Sensed[static_cast<std::size_t>(Focus)].bTouching;
+
+	// The wait until its next bite or push starts again with each one.
+	if (Creature.ActWaitSteps > Wembit.ActWait)
+	{
+		Wembit.EffortSeconds = 0.0;
+	}
+	Wembit.ActWait = Creature.ActWaitSteps;
+	Wembit.EffortSeconds += Seconds;
+
+	bool bTalks = false;
+	for (int Index = 0; Index < World.GetUtteranceCount() && bAwake && !bTalks; ++Index)
+	{
+		const FUtterance& Said = World.GetUtteranceAt(Index);
+		bTalks = Said.SpeakerId == Creature.Id && (World.GetStepCount() - Said.Step) * FSimClock::StepSeconds < TalkSeconds;
+	}
+
+	FWembitPose& Pose = Anim->Pose;
+	const auto Ease = [Seconds](double& Share, bool bOn)
+	{
+		Share = FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, 9.0);
+	};
+	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
+	Ease(Pose.Push, bTouching && Action == EAction::Push);
+	Ease(Pose.Pull, bTouching && Action == EAction::Pull);
+	Ease(Pose.Grab, (bTouching && Action == EAction::Get) || (bAwake && Action == EAction::Drop));
+	Ease(Pose.Hit, bTouching && Action == EAction::Hit);
+	Ease(Pose.Carry, bAwake && Creature.CarryingId != SimWorld::NoObject);
+	Ease(Pose.Talk, bTalks);
+	Ease(Pose.Pant, bAwake && Creature.BreathStepsLeft > 0);
+	Pose.Effort = Wembit.EffortSeconds < EffortLasts ? FMath::Sin(UE_DOUBLE_PI * Wembit.EffortSeconds / EffortLasts) : 0.0;
+	Pose.Clock = FMath::Fmod(Pose.Clock + Seconds, 1000.0);
+
+	// The mouth cannot open, so it goes small and wide. At zero the mood has the mouth again.
+	const double Chews = Pose.Eat * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock));
+	const double Talks = Pose.Talk * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 4.3 * Pose.Clock));
+	const double Mouth = FMath::Max(Chews, Talks);
+	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
 }
 
 bool ASimWembitActor::FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const
@@ -345,6 +407,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		{
 			Wembit.Model = AddModel();
 			Grow(Wembit, Creature, -1.0);
+			Wembit.ActWait = Creature.ActWaitSteps;
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
 			Wembit.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
@@ -395,6 +458,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const double Breath = Creature.Creature.IsSleeping() && !Creature.Creature.IsDead() ? BreathSwell * FMath::Sin(UE_DOUBLE_TWO_PI * (GetWorld()->GetTimeSeconds() / BreathSeconds + Creature.Id * 0.618)) : 0.0;
 		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale * (1.0 + Breath))));
 		ShowMoves(Wembit, Creature, MoodOf(Creature, World->GetStepCount()), Scale, DeltaSeconds);
+		ShowActs(Wembit, Creature, DeltaSeconds);
 	}
 
 	for (auto It = Shown.CreateIterator(); It; ++It)

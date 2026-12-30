@@ -138,7 +138,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 
 		// Each arm goes with the other side's leg, and both fly up when it is thrown.
 		const double Out = Side == 0 ? 1.0 : -1.0;
-		const double Swing = -(Walk * 16.0 + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
+		const double Swing = -(1.0 - Pose.Carry) * (Walk * 16.0 + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
 		Bend(Arms[Side], Around(X, Swing + 6.0 * Run) * Around(Y, -Out * (Run * 14.0 + Pose.Thrown * 75.0)));
 		Bend(Hands[Side], Around(X, Run * 22.0));
 	}
@@ -146,6 +146,26 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	// The head stays level, and looks where its mind is.
 	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 5.0 * Pose.Stoop - 0.35 * Pose.LookDown));
 	Bend(Head, Around(Z, -0.65 * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
+
+	// What it does with its hands and its mouth.
+	const double Chew = FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock);
+	const double Chat = FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Pose.Clock);
+	const double Puff = FMath::Sin(UE_DOUBLE_TWO_PI * 1.9 * Pose.Clock);
+	const double Down = Pose.Eat * (16.0 + 14.0 * Pose.Effort) + Pose.Push * (8.0 + 14.0 * Pose.Effort) - Pose.Pull * (4.0 + 18.0 * Pose.Effort)
+		+ Pose.Grab * (26.0 + 14.0 * Pose.Effort) + Pose.Hit * 14.0 * Pose.Effort + Pose.Pant * (14.0 + 3.0 * Puff);
+	Bend(Spine, Around(X, -0.6 * Down));
+	Bend(Chest, Around(X, -0.4 * Down) * Around(Z, 22.0 * Pose.Hit * Pose.Effort));
+	Bend(Head, Around(X, 0.45 * Down * (1.0 - Pose.Eat) + 3.5 * Pose.Eat * Chew + 5.0 * Pose.Talk * Chat + 4.0 * Pose.Pant * Puff) * Around(Y, 4.0 * Pose.Talk * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock)));
+	const double Both = Pose.Eat * (72.0 + 6.0 * Chew) + Pose.Push * (62.0 + 22.0 * Pose.Effort) + Pose.Pull * (80.0 - 26.0 * Pose.Effort) + Pose.Grab * (46.0 + 14.0 * Pose.Effort)
+		+ Pose.Talk * (22.0 + 10.0 * Chat) + Pose.Pant * 12.0;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		// It strikes with its right hand, from above.
+		const double Blow = Side == 1 ? Pose.Hit * (20.0 + 100.0 * Pose.Effort) : 0.0;
+		Bend(Arms[Side], Around(Y, -Out * 34.0 * Pose.Carry) * Around(Z, Out * 14.0 * (Pose.Eat + Pose.Grab)) * Around(X, FMath::Lerp(Both + Blow, 140.0, Pose.Carry)));
+		Bend(Hands[Side], Around(X, 38.0 * Pose.Eat + 12.0 * Pose.Talk));
+	}
 
 	// What hangs or stands on it comes after.
 	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);

@@ -12,7 +12,7 @@ class USkeletalMeshComponent;
 struct FWorldCreature;
 
 // What a wembit shows on its face and in how it stands.
-enum class EWembitMood : uint8 { Calm, Happy, Sleepy, Hungry, Bored, Sad, Scared, Cross, Asleep, Count };
+enum class EWembitMood : uint8 { Calm, Happy, Sleepy, Hungry, Bored, Sad, Scared, Cross, Asleep, Curious, Count };
 
 // One wembit on screen.
 USTRUCT()
@@ -30,6 +30,8 @@ struct FShownWembit
 	FVector ThrownFrom = FVector::ZeroVector;
 	double ThrownSeconds = 1000.0; // Since a Snaggle ran into it.
 	int64 HurtUntil = 0;       // As the wembit had it in the last frame.
+	int ActWait = 0;           // The same.
+	double EffortSeconds = 1000.0; // Since its last bite, push, pull or blow.
 	EWembitMood Mood = EWembitMood::Count; // None yet.
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
@@ -58,6 +60,7 @@ private:
 	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
+	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	bool FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
 

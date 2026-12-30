@@ -27,6 +27,18 @@ struct FWembitPose
 	double Flop = 0.0;       // Degrees that they lag up behind a drop.
 	double Thrown = 0.0;     // Share: knocked off its feet.
 
+	// What it is doing with a thing in reach, as shares.
+	double Eat = 0.0;
+	double Push = 0.0;
+	double Pull = 0.0;
+	double Grab = 0.0;       // Picks it up or puts it down.
+	double Hit = 0.0;
+	double Carry = 0.0;      // Holds a thing over its head.
+	double Talk = 0.0;
+	double Pant = 0.0;       // Stands and catches its breath.
+	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.
+	double Clock = 0.0;      // Seconds, for chewing, talking and panting.
+
 	// How it is made. 1 is the model's own.
 	double EarSize = 1.0;
 	double FeelerSize = 1.0;
