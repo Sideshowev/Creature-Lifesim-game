@@ -6,7 +6,7 @@ name: Windows tests
 
 on:
   push:
-    branches: [main, 'sim/**', 'job/**', 'ci/**']
+    branches: [main, 'sim/**', 'job/**', 'ci/**', 'fix/**', 'gserver/**']
   pull_request:
 
 permissions:

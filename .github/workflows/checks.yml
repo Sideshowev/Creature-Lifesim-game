@@ -1,0 +1,33 @@
+# Runs SimCheck, the checks that wembits live and learn well, with Visual
+# Studio's compiler on a Windows machine of GitHub's. It takes several minutes,
+# so it runs only when the simulation or the checks have changed.
+
+name: Behaviour checks
+
+on:
+  push:
+    branches: [main, 'sim/**', 'job/**', 'fix/**', 'gserver/**']
+    paths:
+      - 'CreaturesLifeSimGame/Source/SimCore/**'
+      - 'CreaturesLifeSimGame/Source/SimCheck/**'
+      - '.github/workflows/checks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: behaviour-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: All 16 checks, short runs
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: SimCheck
+        shell: pwsh
+        run: ./CreaturesLifeSimGame/Source/SimCheck/run-checks.ps1 --no-files
