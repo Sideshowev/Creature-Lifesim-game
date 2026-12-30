@@ -19,6 +19,7 @@ namespace
 	constexpr double ThingShare = 0.8;        // Of a thing's radius. All of it, and fruit in the middle of a plant is out of reach.
 	constexpr double BesideThing = 0.15;      // And metres more, at a size of 1.
 	constexpr double BeforeFeet = 0.25;       // The same, for a thing that it eats, picks up or puts down.
+	constexpr double BeforeOther = 0.44;       // Between the middles of two wembits, when one pushes, pulls or hits the other.
 	constexpr double NearerStep = 0.004;      // Metres in a step. With less than that something is in its way.
 	constexpr double RoundThingsSpeed = 1.6;
 	constexpr double HalfWall = 0.125;        // Metres. The wall stands on the edge of its area.
@@ -3578,13 +3579,20 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	const bool bSmellOnly = bHasFocus && Target.bSmellOnly;
 	const int SmellKind = bHasFocus ? SimWorld::SmellOfKind(static_cast<EObjectKind>(Focus)) : -1;
 
-	// It goes right up to a loose thing before it eats it or picks it up, unless something is in the way.
+	// It goes right up to a thing before it eats it or picks it up, and to one that it pushes, pulls or hits, unless something is in the way.
 	bool bGoesNearer = false;
-	if ((Action == EAction::Eat || Action == EAction::Get) && Target.bTouching && Object != nullptr
-		&& Types[Idx(Object->Type)].bLoose && Object->CarriedById == SimWorld::NoCreature && !Object->bInHand)
+	const bool bWorks = Action == EAction::Push || Action == EAction::Pull || Action == EAction::Hit;
+	const bool bFree = Object != nullptr && Object->CarriedById == SimWorld::NoCreature && !Object->bInHand;
+	const EObjectKind ThingKind = Object != nullptr ? Types[Idx(Object->Type)].Kind : EObjectKind::Creature;
+	// Not to food that it only pushes about: with that, fewer of them learned the words they were taught.
+	const bool bToThing = bFree && (Types[Idx(Object->Type)].bLoose ? (bWorks && ThingKind == EObjectKind::Toy) || Action == EAction::Eat || Action == EAction::Get
+		: bWorks && ThingKind != EObjectKind::Hazard && ThingKind != EObjectKind::Bed && ThingKind != EObjectKind::Plant && ThingKind != EObjectKind::Door); // At a gate it would stand in the way.
+	if (Target.bTouching && (bToThing || (bWorks && Other != nullptr)))
 	{
-		const double Far = Distance(Body.Position, Object->Position);
-		const double Close = ThingShare * ThingRadius + BeforeFeet * Body.Creature.GetGenes().Body.Size;
+		const FVec2 There = Object != nullptr ? Object->Position : Other->Position;
+		const double Far = Distance(Body.Position, There);
+		const double Size = Body.Creature.GetGenes().Body.Size;
+		const double Close = Object != nullptr ? ThingShare * ThingRadius + BeforeFeet * Size : BeforeOther * 0.5 * (Size + Other->Creature.GetGenes().Body.Size);
 		if (Far > Body.NearestCame + 0.1)
 		{
 			Body.NearestCame = 1000.0; // Another thing, or it was moved.
@@ -3593,7 +3601,7 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 		Body.NearestCame = Far < Body.NearestCame ? Far : Body.NearestCame;
 		if (bGoesNearer)
 		{
-			WalkToward(Body, ThingArea, Object->Position, Close);
+			WalkToward(Body, ThingArea, There, Close);
 		}
 	}
 	else

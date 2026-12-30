@@ -24,6 +24,8 @@ namespace
 	constexpr double BetweenBites = 2.2;         // So much lower it holds its food while it chews.
 	constexpr double FarRound = 88.0;            // Degrees round the thing that a hand goes, from the side that is towards the body,
 	constexpr double LeastRound = 34.0;          // and that it must go to hold it at all.
+	constexpr double PushRound = 20.0;           // The same for one that it only pushes.
+	constexpr double FlatApart = 3.6;            // From the middle to each hand on a flat side.
 	constexpr double UnderIt = 0.22;             // The hands are a little below the middle.
 	constexpr double ShoulderGives = 1.6;
 	constexpr double ArmStretches = 1.42;        // Its arms are short and soft.
@@ -534,6 +536,13 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		Middle = FVector(FMath::Lerp(Middle.X, Lies.X, Pose.GripAway), FMath::Lerp(Middle.Y, Lies.Y, Pose.GripAway), FMath::Lerp(Middle.Z, Lies.Z, Rise));
 		Ahead = (Middle - ChestAt.GetLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead);
 	}
+	const bool bFlat = Pose.GripShape == EWembitGripShape::Flat;
+	if (bFlat)
+	{
+		Ahead = -Pose.GripFaces.GetSafeNormal2D(UE_SMALL_NUMBER, -Ahead);
+	}
+	const double Least = FMath::Min(LeastRound, Pose.GripWithin < FarRound ? PushRound : LeastRound);
+	const double Under = Pose.bGripStays || Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
 	const FVector Left = FVector::CrossProduct(Ahead, Up);
 
 	struct FReach
@@ -558,11 +567,11 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Turn = FMath::DegreesToRadians(Degrees);
-		const FVector Way = (Left * Out * FMath::Sin(Turn) - Ahead * FMath::Cos(Turn) - Up * UnderIt).GetSafeNormal();
-		const FVector Touch = Middle + FVector(Way.X * Round, Way.Y * Round, Way.Z * Tall);
-		const FVector Outward = FVector(Way.X / Round, Way.Y / Round, Way.Z / Tall).GetSafeNormal();
+		const FVector Way = (Left * Out * FMath::Sin(Turn) - Ahead * FMath::Cos(Turn) - Up * Under).GetSafeNormal();
+		const FVector Touch = Middle + (bFlat ? Left * Out * FlatApart : FVector(Way.X * Round, Way.Y * Round, Way.Z * Tall));
+		const FVector Outward = bFlat ? -Ahead : FVector(Way.X / Round, Way.Y / Round, Way.Z / Tall).GetSafeNormal();
 		// The fingers go on round it, and a little up.
-		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * 0.35;
+		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
 		const FQuat Own = FRotationMatrix::MakeFromXZ(PalmFaces[Side], FingersPoint[Side]).ToQuat();
 		const FQuat Wanted = FRotationMatrix::MakeFromXZ(-Outward, Onward).ToQuat();
 		FReach Reach;
@@ -573,9 +582,9 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	};
 
 	// What its arms cannot get round comes to them, deeper into the fur.
-	for (int32 Try = 0; Try < 4; ++Try)
+	for (int32 Try = 0; Try < 4 && !Pose.bGripStays; ++Try)
 	{
-		const double Short = FMath::Max(Lay(0, LeastRound).Far - Most[0], Lay(1, LeastRound).Far - Most[1]);
+		const double Short = FMath::Max(Lay(0, Least).Far - Most[0], Lay(1, Least).Far - Most[1]);
 		if (Short <= 0.0)
 		{
 			break;
@@ -588,8 +597,13 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		// As far round as this arm gets without much of a stretch.
-		double Low = LeastRound;
-		double High = FarRound;
+		const double Share = Side == 0 ? Pose.Grip * Pose.GripLeft : Pose.Grip;
+		if (Share < 0.001)
+		{
+			continue;
+		}
+		double Low = Least;
+		double High = Pose.GripWithin;
 		for (int32 Try = 0; Try < 12; ++Try)
 		{
 			const double Half = 0.5 * (Low + High);
@@ -597,8 +611,8 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		}
 		const FReach Reach = Lay(Side, Low);
 		GripFromHands[Side] = Reach.Hand.UnrotateVector(Middle - Reach.Wrist);
-		const FVector To = FMath::Lerp(Wrist[Side].GetLocation(), Reach.Wrist, Pose.Grip);
-		const FQuat Hand = FQuat::Slerp(Wrist[Side].GetRotation(), Reach.Hand, Pose.Grip).GetNormalized();
+		const FVector To = FMath::Lerp(Wrist[Side].GetLocation(), Reach.Wrist, Share);
+		const FQuat Hand = FQuat::Slerp(Wrist[Side].GetRotation(), Reach.Hand, Share).GetNormalized();
 
 		// First the arm goes straight, then the shoulder comes along, and then the arm grows longer.
 		FVector From = Shoulder[Side].GetLocation();

@@ -26,6 +26,14 @@ public:
 
 	// The same, counting the height from the floor of the area it is in.
 	static FVector ToUnrealOnFloor(const FWorld& World, int Area, FVec2 Place, double HeightMetres);
+	// A thing that stands where it is, with flat sides or nearly so: its shape as it is drawn. False for any other.
+	struct FBox3
+	{
+		FVector Middle = FVector::ZeroVector;
+		FVector Half = FVector::ZeroVector;
+		FQuat Turn = FQuat::Identity;
+	};
+	bool FindBox(const FWorldObject& Object, const FPlaySpot& Spot, FBox3& Out) const;
 	double FindBedUnder(const FVector& Place, double FloorMetres, double Reach, FVector* OutMiddle = nullptr) const; // How high a creature stands there on a bed, in metres. It steps up from Reach before the edge.
 	static double CarriedHeight(const FWorld& World, const FWorldObject& Object); // Metres above the floor: over the head of the wembit that has it, in a Snaggle's mouth, or 0.
 
@@ -52,8 +60,10 @@ public:
 	void TurnThing(int ObjectId, double Degrees) { ThingYaws.FindOrAdd(ObjectId) += Degrees; } // It turns with the wembit that carries it, and stays so when put down.
 	double GetThingYaw(int ObjectId) const { return ThingYaws.FindRef(ObjectId); }
 	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
-	void ClearPaws() { InPaws.Reset(); }
+	void ClearPaws() { InPaws.Reset(); OnGround.Reset(); }
 	bool HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle);
+	void KeepOnGround(int ObjectId) { OnGround.Add(ObjectId); } // The hands on it only push or pull it. It rolls.
+	bool IsOnGround(int ObjectId) const { return OnGround.Contains(ObjectId); }
 	// Where the middle of a loose thing was drawn in the last frame.
 	void NoteShownThing(int ObjectId, const FVector& Middle) { ShownThings.Add(ObjectId, Middle); }
 	bool FindShownThing(int ObjectId, FVector& Out) const;
@@ -73,6 +83,7 @@ private:
 	void DrawThings();
 	void DrawSnaggle(int Id);
 	TMap<int, TPair<int, FVector>> InPaws;
+	TSet<int> OnGround;
 	TMap<int, FVector> ShownThings;
 	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
 	TArray<double> SnaggleYaws; // In the order of their ids.

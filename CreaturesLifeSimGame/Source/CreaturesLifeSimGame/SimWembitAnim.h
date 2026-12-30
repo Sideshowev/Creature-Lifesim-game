@@ -7,6 +7,9 @@
 
 class UAnimSequence;
 
+// The side of a thing that the hands lie on.
+enum class EWembitGripShape : uint8 { Round, Upright, Flat };
+
 // What to show in one frame. Times are in seconds, metres at the model's own size, and a share is from 0 to 1.
 struct FWembitPose
 {
@@ -52,6 +55,11 @@ struct FWembitPose
 	FVector GripLies = FVector::ZeroVector; // The middle of the thing there, as the model sees it.
 	double GripRound = 6.0;  // Of that thing, from its middle to its side, in the model's own centimetres.
 	double GripTall = 6.0;   // And to its top.
+	double GripLeft = 1.0;   // Share: the left hand is on it too. It strikes with its right one.
+	double GripWithin = 88.0; // Degrees round it that the hands go at most, from the side that is towards the body.
+	bool bGripStays = false; // The thing does not come to hands that are too far off.
+	EWembitGripShape GripShape = EWembitGripShape::Round;
+	FVector GripFaces = FVector::ZeroVector; // The way a flat side faces, as the model sees it. GripLies is on that side then.
 	double Talk = 0.0;
 	double Pant = 0.0;       // Stands and catches its breath.
 	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.

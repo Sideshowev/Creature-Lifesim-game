@@ -513,6 +513,19 @@ bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) cons
 	return false;
 }
 
+bool ASimValleyActor::FindBox(const FWorldObject& Object, const FPlaySpot& Spot, FBox3& Out) const
+{
+	const ELook Row = LookOf(SimWorld->GetObjectType(Object.Type).Kind);
+	if (Row != OtherLook && Row != CaseLook && Row != GadgetLook)
+	{
+		return false;
+	}
+	Out.Middle = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height);
+	Out.Half = 50.0 * Table[Row].Size;
+	Out.Turn = FRotator(0.0, ToYaw(Spot.Facing), 0.0).Quaternion();
+	return true;
+}
+
 double ASimValleyActor::FindBedUnder(const FVector& Place, double FloorMetres, double Reach, FVector* OutMiddle) const
 {
 	const UInstancedStaticMeshComponent* Beds = Looks[BedLook];

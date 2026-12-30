@@ -93,6 +93,11 @@ struct FShownWembit
 	FVector FetchAt = FVector::ZeroVector;   // The middle of the thing on the ground.
 	FVector PutDownAt = FVector::ZeroVector; // Where the world laid it down, to see whether somebody moves it.
 	FVector FetchStep = FVector::ZeroVector; // How far it steps up to it.
+	int WorksAct = -1;             // What it does to a thing or to another now, as an EAction: pushes, pulls or hits it. Or -1.
+	int WorksId = -1;              // That thing, or -1.
+	int WorksOther = -1;           // That other wembit, or -1.
+	double WorksSeconds = 1000.0;  // Since it began.
+	FVector WorksFrom = FVector::ZeroVector; // Where the middle of the thing was then.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
@@ -136,6 +141,7 @@ private:
 	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
 	bool HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
 	void TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const; // With its hands on the thing all the way.
+	void WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const; // Pushes, pulls or hits, with its hands on it.
 	static FVector2D GetHalfSize(const FWorld& World, const FWorldObject& Thing); // To its side and to its top, in centimetres, as it is drawn.
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);

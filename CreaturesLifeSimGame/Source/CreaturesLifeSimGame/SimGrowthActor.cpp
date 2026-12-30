@@ -292,7 +292,7 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		const int Eater = !bInMouth ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
 		if (Eater != SimWorld::NoCreature)
 		{
-			Holder = Eater;
+			Holder = Valley->IsOnGround(Object.Id) ? FShownThing::Nobody : Eater;
 			Thing.Foot = Middle - FVector(0.0, 0.0, Tall);
 		}
 		FShownThing Next = Shown.FindRef(Object.Id);
