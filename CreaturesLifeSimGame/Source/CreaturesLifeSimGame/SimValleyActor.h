@@ -48,6 +48,8 @@ public:
 	void HidePlainWembits() { bPlainWembits = false; } // Something else draws them.
 	void HidePlainSnaggles() { bPlainSnaggles = false; }
 	void SetSnaggleYaw(int Id, double Yaw);                        // The way its model faces. It turns more slowly than the Snaggle in the world does.
+	void TurnThing(int ObjectId, double Degrees) { ThingYaws.FindOrAdd(ObjectId) += Degrees; } // It turns with the wembit that carries it, and stays so when put down.
+	double GetThingYaw(int ObjectId) const { return ThingYaws.FindRef(ObjectId); }
 	bool FindInMouth(const FWorldObject& Object, FVector& Out) const; // Where a Snaggle's model holds this, if one carries it off.
 	void HidePlainEggs() { bPlainEggs = false; }
 
@@ -61,6 +63,7 @@ private:
 	void DrawGround();
 	void DrawThings();
 	void DrawSnaggle(int Id);
+	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
 	TArray<double> SnaggleYaws; // In the order of their ids.
 
 	// In this order, so the session is destroyed first.

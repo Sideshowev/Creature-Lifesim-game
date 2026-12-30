@@ -149,6 +149,7 @@ TUniquePtr<FWorld> ASimValleyActor::MakeNewWorld(const FFirstEggs& Eggs) const
 void ASimValleyActor::PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId)
 {
 	Session.Reset(); // It points at the old world.
+	ThingYaws.Reset();
 	SimWorld = MoveTemp(NewWorld);
 	Session = MakeUnique<FPlaySession>(*SimWorld);
 	WorldId = NewId;

@@ -895,6 +895,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double ToTurn = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
 			const double Turned = bLying ? 0.0 : FMath::Clamp(ToTurn * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most);
 			Wembit.Yaw = FRotator::NormalizeAxis(Wembit.Yaw + Turned);
+			if (Creature.CarryingId != SimWorld::NoObject)
+			{
+				Valley->TurnThing(Creature.CarryingId, Turned);
+			}
 			Wembit.TurnSpeed = FMath::FInterpTo(Wembit.TurnSpeed, Turned / DeltaSeconds, static_cast<double>(DeltaSeconds), 12.0);
 			// Carried or put elsewhere is not walking.
 			const double Walked = FVector::Dist2D(Place, Wembit.LastPlace) / 100.0;
