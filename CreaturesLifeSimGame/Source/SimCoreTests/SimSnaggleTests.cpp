@@ -388,3 +388,66 @@ SIM_TEST(Snaggle_HarmlessOnesWarnAndNeverCharge)
 	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
 	SIM_CHECK(Copy.AreSnagglesHarmless());
 }
+
+SIM_TEST(Snaggle_RaidsFoodThatWembitsAreAtAndCarriesItOff)
+{
+	// 0: alone with the food. 1: a wembit beside it. 2: so too, but it is the
+	// caretaker's friend. 3: the hand slaps it on its way home.
+	for (int Case = 0; Case < 4; ++Case)
+	{
+		FMeadow M(31);
+		const int Fruit = M.World.AddObject(M.Types.Fruit, M.Area, FVec2{4.0, 0.0});
+		const int Wembit = Case > 0 ? M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, FVec2{5.0, 0.5}) : SimWorld::NoCreature;
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		S.Trust = Case == 2 ? 0.8 : 0.0;
+		bool bRaided = false;
+		bool bCarried = false;
+		bool bInMouth = true;
+		double AteAt = -1.0;
+		for (int Step = 0; Step < 30 * 20 && AteAt < 0.0; ++Step)
+		{
+			if (Wembit != SimWorld::NoCreature && !bCarried)
+			{
+				M.World.FindCreature(Wembit)->Position = FVec2{5.0, 0.5};
+			}
+			M.World.Step();
+			bRaided = bRaided || S.Doing == ESnaggleDoing::Raiding;
+			if (S.Doing == ESnaggleDoing::CarryingOff)
+			{
+				const FVec2 At = M.World.FindObject(Fruit)->Position;
+				bInMouth = bInMouth && std::hypot(At.X - S.Position.X, At.Y - S.Position.Y) < 1.0;
+				if (!bCarried)
+				{
+					SIM_CHECK(M.World.FindCreature(Wembit)->Creature.GetChemistry().Get(EChemical::Fear) > 0.15);
+				}
+				bCarried = true;
+				if (Case == 3 && S.Position.X < 2.0)
+				{
+					SIM_CHECK(M.World.MoveHand(M.Area, FVec2{S.Position.X, S.Position.Y + 0.5}));
+					SIM_CHECK(M.World.SlapSnaggle(0));
+					break;
+				}
+			}
+			AteAt = S.BitesEaten > 0 ? S.Position.X + 100.0 : -1.0;
+		}
+		if (Case == 0 || Case == 2)
+		{
+			SIM_CHECK(!bRaided && !bCarried);
+			SIM_CHECK(Case == 2 || S.BitesEaten > 0);
+			continue;
+		}
+		SIM_CHECK(bRaided && bCarried && bInMouth);
+		if (Case == 1)
+		{
+			SIM_CHECK(AteAt > 0.0 && AteAt - 100.0 < 1.0); // Well away from where it was.
+		}
+		else
+		{
+			const FVec2 Fell = M.World.FindObject(Fruit)->Position;
+			Run(M.World, 3.0);
+			SIM_CHECK(S.Doing == ESnaggleDoing::Leaving && S.BitesEaten == 0);
+			SIM_CHECK(std::hypot(M.World.FindObject(Fruit)->Position.X - Fell.X, M.World.FindObject(Fruit)->Position.Y - Fell.Y) < 0.01);
+		}
+	}
+}

@@ -352,8 +352,8 @@ struct FSaveFields
 	static constexpr int CountOf(EWordMeaning) { return static_cast<int>(EWordMeaning::OwnName) + 1; }
 	static constexpr int CountOf(ETool) { return SimWorld::ToolCount; }
 	static constexpr int CountOf(ECauseOfDeath) { return static_cast<int>(ECauseOfDeath::Snaggle) + 1; }
-	static constexpr int CountOf(ESnaggleDoing) { return static_cast<int>(ESnaggleDoing::Charging) + 1; }
-	static constexpr int CountOf(EWorldEvent) { return static_cast<int>(EWorldEvent::SnaggleStruck) + 1; }
+	static constexpr int CountOf(ESnaggleDoing) { return static_cast<int>(ESnaggleDoing::CarryingOff) + 1; }
+	static constexpr int CountOf(EWorldEvent) { return static_cast<int>(EWorldEvent::SnaggleStole) + 1; }
 
 	// A place in a list of Count things, or -1 for none.
 	static bool IsPlaceOrNone(int Value, int Count)

@@ -370,7 +370,9 @@ enum class ESnaggleDoing : std::uint8_t
 	Warning,    // Faces somebody who came too close: bristles and stamps.
 	Leaving,    // Walks away from what frightened or annoyed it.
 	Sleeping,   // In its den.
-	Charging    // Runs at one that would not take its warnings.
+	Charging,   // Runs at one that would not take its warnings.
+	Raiding,    // Runs in to snatch food from under the noses of wembits.
+	CarryingOff // Has it in its mouth, and makes for its den.
 };
 
 // A Snaggle: a big, shaggy, grumpy animal that shares the valley with the
@@ -384,6 +386,10 @@ enum class ESnaggleDoing : std::uint8_t
 // enough, it charges the grown wembit that stayed, and that can injure or
 // even kill. It never charges without warning first, and never charges the
 // young or the caretaker's hand.
+//
+// A hungry one also raids: it runs in among wembits, takes one piece of food
+// and carries it off to eat in peace. A crowd or a slap makes it drop the food.
+// One that is the caretaker's friend does not raid.
 struct FSnaggle
 {
 	int Id = 0;                      // Its place in the list. It does not change.
@@ -448,7 +454,8 @@ enum class EWorldEvent : std::uint8_t
 	ToolFound,     // The caretaker picked up a tool. Value: the ETool.
 	BeaconSounded, // Value: how many creatures heard.
 	GateOpened,    // Creature: the one that opened it. Object: the gate. Value: the join.
-	SnaggleStruck  // Creature: the one it ran into. Value: its health after. Notice.
+	SnaggleStruck, // Creature: the one it ran into. Value: its health after. Notice.
+	SnaggleStole   // Creature: the nearest wembit. Object: the food.
 };
 
 struct FWorldEvent
@@ -779,6 +786,8 @@ private:
 	void SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds);
 	bool SnaggleWalk(FSnaggle& S, double Speed, double StopWithin);   // True when it is there, or there is no way.
 	bool SnaggleMayEnter(int Area) const;
+	bool SnaggleRaids(const FSnaggle& S, int FoodId) const;   // Is this food it would have to snatch?
+	void SnaggleTakes(FSnaggle& S, const FWorldObject& Food);
 	const FSnaggle* NearestSnaggle(FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateTroubleOneSecond();

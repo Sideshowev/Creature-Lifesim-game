@@ -63,6 +63,7 @@ namespace
 		case EWorldEvent::BeaconSounded: return FString::Printf(TEXT("You sounded the beacon, heard by %d"), Count);
 		case EWorldEvent::GateOpened: return Who + TEXT(" opened a gate");
 		case EWorldEvent::SnaggleStruck: return Who + FString::Printf(TEXT(" was charged by a Snaggle, health %d%%"), Percent(Event.Value));
+		case EWorldEvent::SnaggleStole: return TEXT("A Snaggle stole food near ") + Who;
 		default: break;
 		}
 		return FString();

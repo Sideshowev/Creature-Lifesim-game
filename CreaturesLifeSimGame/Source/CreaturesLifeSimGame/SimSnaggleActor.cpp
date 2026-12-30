@@ -116,7 +116,8 @@ void ASimSnaggleActor::ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle
 	FSnagglePose& Pose = Anim->Pose;
 	const bool bAwake = Snaggle.Doing != ESnaggleDoing::Sleeping;
 	const bool bFlinches = bAwake && Shape.FlinchSeconds < SnaggleFlinchSeconds;
-	const bool bCalm = Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging && Snaggle.Doing != ESnaggleDoing::Leaving;
+	const bool bCalm = Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging && Snaggle.Doing != ESnaggleDoing::Leaving
+		&& Snaggle.Doing != ESnaggleDoing::Raiding && Snaggle.Doing != ESnaggleDoing::CarryingOff;
 	const bool bEnjoys = bCalm && !bFlinches && Shape.ScratchSeconds < SnaggleEnjoySeconds;
 	Pose.Flinch = FMath::FInterpTo(Pose.Flinch, bFlinches ? Shape.FlinchShare : 0.0, Seconds, bFlinches ? 20.0 : 4.0);
 	Pose.Enjoy = FMath::FInterpTo(Pose.Enjoy, bEnjoys ? (bAwake ? 1.0 : AsleepShare) : 0.0, Seconds, bAwake ? 5.0 : 3.0);

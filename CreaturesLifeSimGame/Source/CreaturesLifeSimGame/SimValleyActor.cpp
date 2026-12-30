@@ -452,6 +452,15 @@ FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 double ASimValleyActor::CarriedHeight(const FWorld& World, const FWorldObject& Object)
 {
 	constexpr double HeadTop = 0.62; // Metres, at a size of 1.
+	constexpr double SnaggleMouth = 0.24;
+	for (int Id = 0; Id < World.GetSnaggleCount(); ++Id)
+	{
+		const FSnaggle& Snaggle = World.GetSnaggleAt(Id);
+		if (Snaggle.Doing == ESnaggleDoing::CarryingOff && Snaggle.FoodId == Object.Id)
+		{
+			return SnaggleMouth;
+		}
+	}
 	const FWorldCreature* Carrier = Object.CarriedById != SimWorld::NoCreature ? World.FindCreature(Object.CarriedById) : nullptr;
 	const bool bUp = Carrier && !Carrier->Creature.IsSleeping() && !Carrier->Creature.IsDead();
 	return bUp ? HeadTop * Carrier->Creature.GetGenes().Body.Size : 0.0;

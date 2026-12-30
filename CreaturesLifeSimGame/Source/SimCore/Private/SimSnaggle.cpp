@@ -50,6 +50,17 @@ namespace
 	constexpr double WarningFright = 0.2;       // Fear in the one it warns.
 	constexpr double CalmAfterStrikeSeconds = 90.0;
 
+	// Raids.
+	constexpr double RaidSpeed = 1.9;
+	constexpr double CarryOffSpeed = 2.0;
+	constexpr double RaidSeconds = 12.0;        // Then it gives up.
+	constexpr double GuardedWithin = 3.0;       // Food with a wembit this near has to be snatched.
+	constexpr double RaidFrightWithin = 2.5;
+	constexpr double RaidFright = 0.25;
+	constexpr double CarryOffSeconds = 6.0;     // After that it eats as soon as nobody is near.
+	constexpr double CarryOffAtMostSeconds = 60.0;
+	constexpr double MouthAhead = 0.88;         // From its middle.
+
 	// Trust in the caretaker, from 0 to 1.
 	constexpr double TrustPerGift = 0.03;     // For each bite of food the hand brought it.
 	constexpr double TrustPerScratch = 0.03;
@@ -207,6 +218,51 @@ bool FWorld::SnaggleMayEnter(int Area) const
 	return bFlat && !IsSealed(Area) && Setup.Lamp < LampTooBright;
 }
 
+bool FWorld::SnaggleRaids(const FSnaggle& S, int FoodId) const
+{
+	const FWorldObject* Food = FindObject(FoodId);
+	if (Food == nullptr || S.Trust >= FriendFrom || !Types[SnaggleAt(Food->Type)].bLoose)
+	{
+		return false;
+	}
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping() && SnaggleApart(Body.Position, Food->Position) < GuardedWithin
+			&& CanReach(Food->Area, Food->Position, Body.Area, Body.Position))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void FWorld::SnaggleTakes(FSnaggle& S, const FWorldObject& Food)
+{
+	int NearestId = SimWorld::NoCreature;
+	double Nearest = GuardedWithin;
+	for (FWorldCreature& Body : Creatures)
+	{
+		const double Far = SnaggleApart(Body.Position, S.Position);
+		if (Body.Creature.IsDead() || Body.Creature.IsSleeping() || !CanReach(S.Area, S.Position, Body.Area, Body.Position))
+		{
+			continue;
+		}
+		if (Far < RaidFrightWithin)
+		{
+			Body.Creature.GetChemistry().Add(EChemical::Fear, RaidFright);
+		}
+		if (Far < Nearest)
+		{
+			Nearest = Far;
+			NearestId = Body.Id;
+		}
+	}
+	Note(EWorldEvent::SnaggleStole, false, NearestId, SimWorld::NoCreature, Food.Id, Food.Area, Food.Position, 0.0);
+	S.GoalArea = S.DenArea;
+	S.Goal = S.Den;
+	SnaggleDo(S, ESnaggleDoing::CarryingOff, CarryOffAtMostSeconds);
+}
+
 void FWorld::SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds)
 {
 	S.Doing = Doing;
@@ -335,6 +391,17 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	{
 		return;
 	}
+	if ((S.Doing == ESnaggleDoing::Raiding || S.Doing == ESnaggleDoing::CarryingOff) && S.Fear < AfraidFrom)
+	{
+		// It has eyes for the food only.
+		const bool bFarEnough = S.UntilStep - StepCount < SnaggleSteps(CarryOffAtMostSeconds - CarryOffSeconds) && Crowd == 0;
+		if (S.Doing == ESnaggleDoing::CarryingOff && bFarEnough)
+		{
+			S.NextBiteStep = StepCount + SnaggleSteps(BiteSeconds);
+			SnaggleDo(S, ESnaggleDoing::Eating, 60.0);
+		}
+		return;
+	}
 	if (S.Doing == ESnaggleDoing::Warning || S.Doing == ESnaggleDoing::Leaving)
 	{
 		if (StepCount < S.UntilStep)
@@ -401,7 +468,8 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 			const FWorldObject* Food = FindObject(BestId);
 			S.Goal = Food->Position;
 			S.GoalArea = Food->Area;
-			SnaggleDo(S, ESnaggleDoing::Seeking, 60.0);
+			const bool bRaid = SnaggleRaids(S, BestId);
+			SnaggleDo(S, bRaid ? ESnaggleDoing::Raiding : ESnaggleDoing::Seeking, bRaid ? RaidSeconds : 60.0);
 			return;
 		}
 		if (S.Doing == ESnaggleDoing::Seeking && StepCount < S.UntilStep)
@@ -534,6 +602,40 @@ void FWorld::StepSnaggle(FSnaggle& S)
 			S.NextBiteStep = StepCount + SnaggleSteps(BiteSeconds);
 		}
 		break;
+
+	case ESnaggleDoing::Raiding:
+	case ESnaggleDoing::CarryingOff:
+	{
+		FWorldObject* Food = FindObjectMutable(S.FoodId);
+		const bool bHasIt = S.Doing == ESnaggleDoing::CarryingOff;
+		if (Food == nullptr || Food->bRemoved || Food->BitesLeft <= 0 || Food->bInHand || Food->CarriedById != SimWorld::NoCreature
+			|| StepCount >= S.UntilStep || !SnaggleMayEnter(Food->Area))
+		{
+			S.FoodId = SimWorld::NoObject; // Somebody else has it, or it took too long.
+			SnaggleDo(S, ESnaggleDoing::Resting, 2.0);
+			break;
+		}
+		if (!bHasIt)
+		{
+			S.Goal = Food->Position;
+			S.GoalArea = Food->Area;
+			if (SnaggleWalk(S, RaidSpeed, MouthAhead) && SnaggleApart(S.Position, Food->Position) <= MouthAhead + 0.01)
+			{
+				SnaggleTakes(S, *Food);
+			}
+			break;
+		}
+		const bool bHome = SnaggleWalk(S, CarryOffSpeed, 0.3);
+		Food->Area = S.Area;
+		Food->Position = ClampToArea(S.Area, FVec2{S.Position.X + MouthAhead * std::cos(S.Facing), S.Position.Y + MouthAhead * std::sin(S.Facing)});
+		Food->MovedAtStep = StepCount;
+		if (bHome)
+		{
+			S.NextBiteStep = StepCount + SnaggleSteps(BiteSeconds);
+			SnaggleDo(S, ESnaggleDoing::Eating, 60.0);
+		}
+		break;
+	}
 
 	case ESnaggleDoing::Eating:
 	{

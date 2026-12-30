@@ -405,6 +405,8 @@ const char* SimInspect::NameOf(EWorldEvent Event)
 		return "GateOpened";
 	case EWorldEvent::SnaggleStruck:
 		return "SnaggleStruck";
+	case EWorldEvent::SnaggleStole:
+		return "SnaggleStole";
 	}
 	return "Unknown";
 }
