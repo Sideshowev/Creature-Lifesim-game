@@ -27,6 +27,10 @@ namespace
 	constexpr double StartledShare = 0.5;        // By a gentle hand that it does not know yet.
 	constexpr double SnaggleBiteSeconds = 1.5;   // As long as a bite takes in the simulation.
 	constexpr double ShakeSeconds = 1.1;
+	constexpr double AsleepShare = 0.6;          // How far a sleeper gives in to a scratch.
+	constexpr double PeekSeconds = 2.0;          // It looks who that is, and sleeps on.
+	constexpr double DreamEvery = 17.0;
+	constexpr double DreamSeconds = 3.2;
 
 	double Toward(double Share, bool bOn, double Seconds, double PerSecond)
 	{
@@ -113,9 +117,9 @@ void ASimSnaggleActor::ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle
 	const bool bAwake = Snaggle.Doing != ESnaggleDoing::Sleeping;
 	const bool bFlinches = bAwake && Shape.FlinchSeconds < SnaggleFlinchSeconds;
 	const bool bCalm = Snaggle.Doing != ESnaggleDoing::Warning && Snaggle.Doing != ESnaggleDoing::Charging && Snaggle.Doing != ESnaggleDoing::Leaving;
-	const bool bEnjoys = bAwake && bCalm && !bFlinches && Shape.ScratchSeconds < SnaggleEnjoySeconds;
+	const bool bEnjoys = bCalm && !bFlinches && Shape.ScratchSeconds < SnaggleEnjoySeconds;
 	Pose.Flinch = FMath::FInterpTo(Pose.Flinch, bFlinches ? Shape.FlinchShare : 0.0, Seconds, bFlinches ? 20.0 : 4.0);
-	Pose.Enjoy = Toward(Pose.Enjoy, bEnjoys, Seconds, 5.0);
+	Pose.Enjoy = FMath::FInterpTo(Pose.Enjoy, bEnjoys ? (bAwake ? 1.0 : AsleepShare) : 0.0, Seconds, bAwake ? 5.0 : 3.0);
 	if (bFlinches || bEnjoys)
 	{
 		// Straight above it counts as ahead.
@@ -137,6 +141,10 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	const bool bAsleep = Snaggle.Doing == ESnaggleDoing::Sleeping;
 	Pose.Time += Seconds;
 	Pose.Sleep = Toward(Pose.Sleep, bAsleep && Shape.Speed < 0.1, Seconds, 1.6); // It lies down where it stops.
+
+	// Now and then it dreams, once it is well asleep and nobody touches it.
+	const double Dreams = FMath::Fmod(Pose.Time, DreamEvery) / DreamSeconds;
+	Pose.Dream = FMath::FInterpTo(Pose.Dream, bAsleep && Pose.Sleep > 0.95 && Dreams < 1.0 && Pose.Enjoy < 0.05 ? FMath::Sin(UE_DOUBLE_PI * Dreams) : 0.0, Seconds, 8.0);
 
 	// Once it is up again it shakes its coat.
 	Shape.WokeSeconds = bAsleep || Pose.Sleep > 0.25 ? (bAsleep || Shape.WokeSeconds < 0.01 ? 0.0 : Shape.WokeSeconds) : Shape.WokeSeconds + Seconds;
@@ -174,6 +182,10 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	const double Blink = SinceBlink < 0.2 ? FMath::Sin(UE_DOUBLE_PI * SinceBlink / 0.2) : 0.0;
 	const double Sleepy = 0.45 * FMath::SmoothStep(0.6, 0.9, Snaggle.Tiredness); // Heavy lids before it goes to bed.
 	Pose.Lids = FMath::Max(FMath::Max3(FMath::Min(1.0, 1.4 * Pose.Sleep), Blink, Sleepy), FMath::Max3(0.95 * Pose.Enjoy, FMath::Min(1.0, 1.3 * Pose.Flinch), Pose.Shake));
+	if (bAsleep && Shape.ScratchSeconds < PeekSeconds)
+	{
+		Pose.Lids -= 0.3 * FMath::Sin(UE_DOUBLE_PI * Shape.ScratchSeconds / PeekSeconds);
+	}
 }
 
 void ASimSnaggleActor::Tick(float DeltaSeconds)

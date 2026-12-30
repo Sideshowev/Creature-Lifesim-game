@@ -176,6 +176,37 @@ SIM_TEST(Snaggle_LearnsToTrustAHandThatFeedsItAndASlapUndoesSome)
 	SIM_CHECK(std::hypot(After.X - Before.X, After.Y - Before.Y) > 1.0);
 }
 
+SIM_TEST(Snaggle_AStrangeHandWakesItAndAKnownOneDoesNot)
+{
+	for (int Known = 0; Known < 2; ++Known)
+	{
+		FMeadow M(8);
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Tiredness = 1.0;
+		S.Hunger = 0.1;
+		for (int Second = 0; Second < 600 && S.Doing != ESnaggleDoing::Sleeping; ++Second)
+		{
+			Run(M.World, 1.0);
+		}
+		SIM_CHECK(M.World.GetSnaggleAt(0).Doing == ESnaggleDoing::Sleeping);
+		S.Trust = Known == 1 ? 0.5 : 0.0;
+		S.Tiredness = 0.9;
+
+		// A hand beside it is not enough.
+		const FVec2 Lair = M.World.GetSnaggleAt(0).Position;
+		M.World.MoveHand(M.Area, FVec2{Lair.X + 0.5, Lair.Y});
+		Run(M.World, 5.0);
+		SIM_CHECK(M.World.GetSnaggleAt(0).Doing == ESnaggleDoing::Sleeping);
+
+		const int Warned = M.World.GetSnaggleAt(0).TimesWarned;
+		SIM_CHECK(M.World.ScratchSnaggle(0));
+		SIM_CHECK((M.World.GetSnaggleAt(0).Doing == ESnaggleDoing::Sleeping) == (Known == 1));
+		Run(M.World, 3.0);
+		SIM_CHECK(M.World.GetSnaggleAt(0).TimesWarned == Warned + (Known == 1 ? 0 : 1));
+		SIM_CHECK((M.World.GetSnaggleAt(0).Doing == ESnaggleDoing::Sleeping) == (Known == 1));
+	}
+}
+
 SIM_TEST(Snaggle_FoodItFindsByItselfIsNoGift)
 {
 	FMeadow M(9);

@@ -20,6 +20,7 @@ struct FSnagglePose
 	double Bite = 0.0;      // Share: its mouth is down at the food.
 	double Enjoy = 0.0;     // Share: a scratch from a hand it trusts.
 	double Flinch = 0.0;    // Share: a slap, or a touch it did not expect.
+	double Dream = 0.0;     // Share: its paws and ears twitch in its sleep.
 	double Shake = 0.0;     // Share: shakes itself after a sleep.
 	double FromLeft = 0.0;  // Where that hand is. -1 is its right.
 	double FromFront = 0.0; // -1 is behind it.

@@ -104,6 +104,10 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 		{
 			Up += 0.05 * Pose.Enjoy * FMath::Max(0.0, FMath::Sin(Circle * 4.5 * Time)); // It thumps along with a good scratch.
 		}
+		// It runs in its dreams. The paws hardly leave the ground.
+		const double Runs = Pose.Dream * FMath::Max(0.0, FMath::Sin(Circle * (3.1 * Time + Leg.WalkAt)));
+		Up += 0.035 * Runs;
+		Ahead += 0.05 * Runs;
 		Ahead += (Leg.WalkAt == 0.25 || Leg.WalkAt == 0.75 ? 0.12 : 0.05) * Pose.Sleep;
 		const double Swung = FMath::Asin(FMath::Clamp(Ahead / LegMetres, -0.9, 0.9));
 		Bend(Leg.Leg, FQuat(X, Swung), FVector(0.0, 0.0, Up - LegMetres * (1.0 - FMath::Cos(Swung))));
@@ -146,8 +150,9 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 		const double Now = FMath::Fmod(Time + Start, Every);
 		return Now < 0.35 ? 16.0 * FMath::Sin(Circle * Now / 0.35) : 0.0;
 	};
-	Bend(EarL, About(X, Back + Flick(5.3, 0.0)));
-	Bend(EarR, About(X, Back + Flick(7.9, 2.0)));
+	const double Twitch = 13.0 * Pose.Dream;
+	Bend(EarL, About(X, Back + Flick(5.3, 0.0) + Twitch * FMath::Sin(Circle * 2.7 * Time)));
+	Bend(EarR, About(X, Back + Flick(7.9, 2.0) + Twitch * FMath::Sin(Circle * 3.4 * Time)));
 
 	// The lids lie shut in the model. Open, they are turned up into the brow.
 	const FQuat Open = About(X, 88.0 * (1.0 - Pose.Lids));

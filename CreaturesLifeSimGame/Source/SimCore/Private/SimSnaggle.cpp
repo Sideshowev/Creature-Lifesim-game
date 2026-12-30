@@ -165,10 +165,15 @@ bool FWorld::ScratchSnaggle(int Id)
 	}
 	S.HandTouchedAtStep = StepCount;
 	S.bLastTouchWasSlap = false;
-	// One it does not know yet startles it. A gentle hand is still remembered.
+	// One it does not know yet startles it, and wakes it. A gentle hand is still
+	// remembered. In its sleep it does not mind one that it knows.
 	if (S.Trust < HandWelcomeFrom)
 	{
 		S.Fear = Limit(S.Fear + 0.15);
+		if (S.Doing == ESnaggleDoing::Sleeping)
+		{
+			SnaggleDo(S, ESnaggleDoing::Resting, 1.0);
+		}
 	}
 	S.Trust = Limit(S.Trust + TrustPerScratch);
 	return true;
