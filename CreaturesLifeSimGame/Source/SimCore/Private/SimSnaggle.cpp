@@ -60,6 +60,7 @@ namespace
 	constexpr double RaidFright = 0.25;
 	constexpr double CarryOffSeconds = 6.0;     // After that it eats as soon as nobody is near.
 	constexpr double CarryOffAtMostSeconds = 60.0;
+	constexpr double OffWalls = 0.5;            // Its middle keeps this far from a wall. More, and food beside one is out of its reach.
 	constexpr double BesideThing = 0.45;        // From 0.8 of a thing's radius to its own middle. More, and food at the foot of a plant is out of its reach.
 	constexpr double RoundSpeed = 3.0;          // Metres a second.
 	constexpr double ShoveApart = 0.9;          // It and a wembit it walks past are at least this far apart,
@@ -873,7 +874,7 @@ void FWorld::StepSnaggle(FSnaggle& S)
 		{
 			S.PlanUntilStep = StepCount + SnaggleSteps(LeaveSeconds);
 			S.GoalArea = S.Area;
-			S.Goal = ClampToArea(S.Area, FVec2{S.Position.X + Dx * 8.0, S.Position.Y + Dy * 8.0});
+			S.Goal = KeepOffWalls(S.Area, GetArea(S.Area).Setup.Centre, FVec2{S.Position.X + Dx * 8.0, S.Position.Y + Dy * 8.0}, OffWalls);
 			double Best = 0.3;
 			for (int Link = 0; Link < GetLinkCount(); ++Link)
 			{
@@ -901,5 +902,6 @@ void FWorld::StepSnaggle(FSnaggle& S)
 	{
 		SnaggleShoves(S);
 		SnaggleKeepsOut(S);
+		ComeOffWalls(S.Area, S.Position, OffWalls, RoundSpeed);
 	}
 }

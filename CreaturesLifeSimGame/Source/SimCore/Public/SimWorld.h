@@ -841,6 +841,10 @@ private:
 	int NextLinkToward(int FromArea, int ToArea) const;   // The first link on the shortest way, or -1.
 	int OtherSide(int Link, int Area) const;
 	FVec2 ClampToArea(int Area, FVec2 Position) const;
+	// The same, but this far from every edge without an opening there: a wall, a railing, the end of the valley.
+	// One that starts nearer than that comes no nearer, and is not moved out.
+	FVec2 KeepOffWalls(int Area, FVec2 From, FVec2 To, double Metres) const;
+	void ComeOffWalls(int Area, FVec2& Position, double Metres, double Speed) const; // Moves one out that is too near.
 	FVec2 RandomPointIn(int Area);
 	FWorldObject* FindObjectMutable(int Id);
 

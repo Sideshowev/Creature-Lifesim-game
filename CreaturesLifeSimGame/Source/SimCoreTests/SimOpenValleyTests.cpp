@@ -1,3 +1,4 @@
+#include "SimClock.h"
 #include "SimOpenValley.h"
 #include "SimTest.h"
 
@@ -208,4 +209,61 @@ SIM_TEST(OpenValley_EveryPlaceHasItsOwnName)
 	SIM_CHECK(IsCalled(Old, Places.Works, "the Works"));
 	SIM_CHECK(IsCalled(Old, Places.Tangle, "the Tangle"));
 	SIM_CHECK(IsCalled(Old, Old.GetAreaCount(), "nowhere"));
+}
+
+SIM_TEST(OpenValley_NobodyWalksIntoAWall)
+{
+	FWorld World(5);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	for (int Id = 0; Id < 8; ++Id)
+	{
+		const int Area = Id % 2 == 0 ? Valley.Places.Cradle : Valley.TreeHouse;
+		World.AddCreature(SimGenome::MakeStarter(Id % 3), Id % 4 < 2 ? ESex::Female : ESex::Male, Area, World.GetArea(Area).Setup.Centre);
+	}
+	// How far from the nearest edge that has no opening there.
+	const auto FromWall = [&World](const FWorldCreature& Body)
+	{
+		const FAreaSetup& Setup = World.GetArea(Body.Area).Setup;
+		double Least = 100.0;
+		for (int Side = 0; Side < 4; ++Side)
+		{
+			const bool bAlongY = Side < 2;
+			const double Edge = (bAlongY ? Setup.Centre.X : Setup.Centre.Y) + (Side % 2 == 0 ? -1.0 : 1.0) * (bAlongY ? Setup.HalfSize.X : Setup.HalfSize.Y);
+			bool bOpen = false;
+			for (int Link = 0; Link < World.GetLinkCount(); ++Link)
+			{
+				const FAreaLink& Join = World.GetLink(Link);
+				bOpen = bOpen || ((Join.AreaA == Body.Area || Join.AreaB == Body.Area) && Join.bAlongY == bAlongY
+					&& std::fabs((bAlongY ? Join.Point.X : Join.Point.Y) - Edge) < 0.01
+					&& std::fabs(bAlongY ? Body.Position.Y - Join.Point.Y : Body.Position.X - Join.Point.X) <= Join.HalfWidth);
+			}
+			if (!bOpen)
+			{
+				Least = std::fmin(Least, std::fabs((bAlongY ? Body.Position.X : Body.Position.Y) - Edge));
+			}
+		}
+		return Least;
+	};
+	int Steps = 0;
+	int InWall = 0;
+	int Places = 0;
+	std::vector<bool> bSeen(static_cast<std::size_t>(World.GetAreaCount()), false);
+	for (int Step = 0; Step < 60 * 60 * FSimClock::StepsPerSecond; ++Step)
+	{
+		World.Step();
+		for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+		{
+			const FWorldCreature& Body = World.GetCreatureAt(Index);
+			if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping())
+			{
+				++Steps;
+				InWall += FromWall(Body) < 0.2 ? 1 : 0;
+				Places += bSeen[static_cast<std::size_t>(Body.Area)] ? 0 : 1;
+				bSeen[static_cast<std::size_t>(Body.Area)] = true;
+			}
+		}
+	}
+	SIM_CHECK(Steps > 100000);
+	SIM_CHECK(InWall * 1000 < Steps); // A moment beside a door post, or when one is shoved.
+	SIM_CHECK(Places > 5);            // They still get through the doorways.
 }

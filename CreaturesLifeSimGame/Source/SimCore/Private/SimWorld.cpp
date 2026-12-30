@@ -19,6 +19,8 @@ namespace
 	constexpr double BeforeFeet = 0.25;       // The same, for a thing that it eats, picks up or puts down.
 	constexpr double NearerStep = 0.004;      // Metres in a step. With less than that something is in its way.
 	constexpr double RoundThingsSpeed = 1.6;
+	constexpr double HalfWall = 0.125;        // Metres. The wall stands on the edge of its area.
+	constexpr double BesideWall = 0.17;       // And metres more, at a size of 1.
 	constexpr double AnotherOne = 0.3;        // Metres from where the one it flees was: then this is another one.
 	constexpr double TurnsForNearer = 0.6;    // It turns round for that one when it is this much nearer.
 	constexpr double HandRadius = 0.1;
@@ -603,6 +605,53 @@ double FWorld::GetFloorHeight(int Area, FVec2 Position) const
 	const FAreaSetup& Setup = GetArea(Area).Setup;
 	const FVec2 Inside = ClampToArea(Area, Position);
 	return Setup.FloorHeight + (Inside.X - Setup.Centre.X) * Setup.RiseEast + (Inside.Y - Setup.Centre.Y) * Setup.RiseNorth;
+}
+
+FVec2 FWorld::KeepOffWalls(int Area, FVec2 From, FVec2 To, double Metres) const
+{
+	const FAreaSetup& Setup = GetArea(Area).Setup;
+	const FVec2 In = ClampToArea(Area, To);
+	const auto IsWall = [&](bool bAlongY, double Edge)
+	{
+		for (const FAreaLink& Join : Links)
+		{
+			if ((Join.AreaA == Area || Join.AreaB == Area) && Join.bAlongY == bAlongY
+				&& std::fabs((bAlongY ? Join.Point.X : Join.Point.Y) - Edge) < 0.01
+				&& std::fabs(bAlongY ? In.Y - Join.Point.Y : In.X - Join.Point.X) <= Join.HalfWidth)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	const auto Along = [&](bool bAlongY, double Middle, double Half, double Was, double Goes)
+	{
+		const double Room = Metres < Half ? Metres : Half;
+		if (Goes < Middle - Half + Room && IsWall(bAlongY, Middle - Half))
+		{
+			const double Least = Clamp(Was, Middle - Half, Middle - Half + Room);
+			Goes = Goes > Least ? Goes : Least;
+		}
+		else if (Goes > Middle + Half - Room && IsWall(bAlongY, Middle + Half))
+		{
+			const double Most = Clamp(Was, Middle + Half - Room, Middle + Half);
+			Goes = Goes < Most ? Goes : Most;
+		}
+		return Goes;
+	};
+	return FVec2{Along(true, Setup.Centre.X, Setup.HalfSize.X, From.X, In.X), Along(false, Setup.Centre.Y, Setup.HalfSize.Y, From.Y, In.Y)};
+}
+
+void FWorld::ComeOffWalls(int Area, FVec2& Position, double Metres, double Speed) const
+{
+	const FVec2 Goal = KeepOffWalls(Area, GetArea(Area).Setup.Centre, Position, Metres);
+	const double Far = Distance(Position, Goal);
+	if (Far > 1e-9)
+	{
+		const double Share = Speed * Dt < Far ? Speed * Dt / Far : 1.0;
+		Position.X += (Goal.X - Position.X) * Share;
+		Position.Y += (Goal.Y - Position.Y) * Share;
+	}
 }
 
 FVec2 FWorld::RandomPointIn(int Area)
@@ -1881,6 +1930,10 @@ void FWorld::Step()
 	for (FWorldCreature& Body : Creatures)
 	{
 		KeepOutOfThings(Body);
+		if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping())
+		{
+			ComeOffWalls(Body.Area, Body.Position, HalfWall + BesideWall * Body.Creature.GetGenes().Body.Size, StepsAsideSpeed);
+		}
 	}
 	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
 	{
@@ -2139,7 +2192,7 @@ void FWorld::LetGo(FWorldCreature& Body)
 	{
 		Held->CarriedById = SimWorld::NoCreature;
 		const double Ahead = ThingShare * Types[Idx(Held->Type)].Radius + BeforeFeet * Body.Creature.GetGenes().Body.Size;
-		Held->Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Ahead * std::cos(Body.Facing), Body.Position.Y + Ahead * std::sin(Body.Facing)});
+		Held->Position = KeepOffWalls(Body.Area, Body.Position, FVec2{Body.Position.X + Ahead * std::cos(Body.Facing), Body.Position.Y + Ahead * std::sin(Body.Facing)}, HalfWall + ThingShare * Types[Idx(Held->Type)].Radius);
 		Held->Area = Body.Area;
 	}
 	Body.CarryingId = SimWorld::NoObject;
@@ -2428,7 +2481,7 @@ bool FWorld::WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin)
 		FVec2 Next = Body.Position;
 		Next.X += Dx / Far * Move;
 		Next.Y += Dy / Far * Move;
-		Body.Position = ClampToArea(Body.Area, Next);
+		Body.Position = KeepOffWalls(Body.Area, Body.Position, Next, HalfWall + BesideWall * Body.Creature.GetGenes().Body.Size);
 		Body.MetresWalked += Move;
 		Body.bWalkedLastStep = true;
 	}
@@ -2478,14 +2531,15 @@ void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
 	FVec2 Next = Body.Position;
 	Next.X += Dx / Far * Move;
 	Next.Y += Dy / Far * Move;
-	Next = ClampToArea(Body.Area, Next);
+	const double OffWall = HalfWall + BesideWall * Body.Creature.GetGenes().Body.Size;
+	const FVec2 Wanted = Next;
+	Next = KeepOffWalls(Body.Area, Body.Position, Next, OffWall);
 
 	// Against a wall it slides along it, away from the danger.
 	const double Moved = Distance(Body.Position, Next);
 	if (Moved < Move * 0.5)
 	{
-		const FAreaSetup& Setup = GetArea(Body.Area).Setup;
-		const bool bPinnedX = std::fabs(Next.X - Setup.Centre.X) >= Setup.HalfSize.X - 1e-9;
+		const bool bPinnedX = std::fabs(Next.X - Wanted.X) > 1e-9;
 		FVec2 Slide = Body.Position;
 		if (bPinnedX)
 		{
@@ -2495,7 +2549,7 @@ void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
 		{
 			Slide.X += (Dx >= 0.0 ? Move : -Move);
 		}
-		Next = ClampToArea(Body.Area, Slide);
+		Next = KeepOffWalls(Body.Area, Body.Position, Slide, OffWall);
 	}
 
 	const double Walked = Distance(Body.Position, Next);
@@ -2933,7 +2987,7 @@ bool FWorld::Play(FWorldCreature& Body)
 	const double Bend = Body.Id % 2 == 0 ? 0.6 : -0.6;
 	const FVec2 Goal{Body.Position.X + 3.0 * (Ux - Bend * Uy - 1.8 * AcrossX * AcrossX * AcrossX),
 		Body.Position.Y + 3.0 * (Uy + Bend * Ux - 1.8 * AcrossY * AcrossY * AcrossY)};
-	WalkStraight(Body, ClampToArea(Body.Area, Goal), 0.05);
+	WalkStraight(Body, KeepOffWalls(Body.Area, Setup.Centre, Goal, HalfWall + BesideWall * Body.Creature.GetGenes().Body.Size), 0.05);
 	return true;
 }
 
@@ -3018,7 +3072,7 @@ bool FWorld::Wander(FWorldCreature& Body)
 			const double Far = Distance(Body.Position, Dear.Position);
 			const double Share = Far > BesideDearOne ? BesideDearOne / Far : 1.0;
 			Body.WanderArea = Dear.Area;
-			Body.WanderGoal = ClampToArea(Dear.Area, FVec2{Dear.Position.X + Share * (Body.Position.X - Dear.Position.X), Dear.Position.Y + Share * (Body.Position.Y - Dear.Position.Y)});
+			Body.WanderGoal = KeepOffWalls(Dear.Area, GetArea(Dear.Area).Setup.Centre, FVec2{Dear.Position.X + Share * (Body.Position.X - Dear.Position.X), Dear.Position.Y + Share * (Body.Position.Y - Dear.Position.Y)}, 0.5);
 		}
 		Body.bHasWanderGoal = true;
 	}
@@ -3109,7 +3163,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 				FVec2 Next = Object.Position;
 				Next.X += std::cos(Body.Facing) * Shove;
 				Next.Y += std::sin(Body.Facing) * Shove;
-				Object.Position = ClampToArea(Object.Area, Next);
+				Object.Position = KeepOffWalls(Object.Area, Object.Position, Next, HalfWall + ThingShare * Type.Radius);
 				Object.MovedAtStep = StepCount;
 			}
 			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
@@ -3186,7 +3240,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 			FVec2 Next = Object.Position;
 			Next.X += std::cos(Body.Facing) * 0.5;
 			Next.Y += std::sin(Body.Facing) * 0.5;
-			Object.Position = ClampToArea(Object.Area, Next);
+			Object.Position = KeepOffWalls(Object.Area, Object.Position, Next, HalfWall + ThingShare * Type.Radius);
 			Object.MovedAtStep = StepCount;
 			Body.ActWaitSteps = StepsFor(Rules.HitSeconds);
 		}
