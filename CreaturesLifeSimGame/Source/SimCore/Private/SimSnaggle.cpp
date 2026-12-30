@@ -83,6 +83,18 @@ namespace
 	constexpr double EggDenTaken = 3.0;         // It wants one egg at a time. One this near its den is there already.
 	constexpr double ParentScolds = 2.0;        // A parent alone can make it lay the egg down.
 
+	// Play.
+	constexpr double PlayChance = 0.5;          // After a rest, with a ball in sight.
+	constexpr double PlayLeastSeconds = 10.0;
+	constexpr double PlayMoreSeconds = 12.0;
+	constexpr double PlayRunSpeed = 1.3;
+	constexpr double PlayCrouchSeconds = 0.7;   // Before it strikes.
+	constexpr double CrouchFrom = 1.05;         // From its middle, so that its nose does not touch the ball yet.
+	constexpr double BatMetres = 1.3;
+	constexpr double BallOffWalls = 0.3;
+	constexpr double BatAside = 0.5;            // Radians to either side, at most.
+	constexpr double BallTakenWithin = 4.0;     // By a wembit that is awake.
+
 	// Trust in the caretaker, from 0 to 1.
 	constexpr double TrustPerGift = 0.03;     // For each bite of food the hand brought it.
 	constexpr double TrustPerScratch = 0.03;
@@ -375,6 +387,53 @@ int FWorld::FindFreeEgg(const FSnaggle& S) const
 		}
 	}
 	return BestId;
+}
+
+int FWorld::FindBall(const FSnaggle& S) const
+{
+	int BestId = SimWorld::NoObject;
+	double Nearest = SnaggleSightRange;
+	for (const FWorldObject& Object : Objects)
+	{
+		const FObjectType& Type = Types[SnaggleAt(Object.Type)];
+		const double Far = SnaggleApart(S.Position, Object.Position);
+		if (Type.Kind != EObjectKind::Toy || !Type.bLoose || Object.bRemoved || Object.bInHand || Object.CarriedById != SimWorld::NoCreature
+			|| Far >= Nearest || !SnaggleMayEnter(Object.Area) || !CanReach(S.Area, S.Position, Object.Area, Object.Position))
+		{
+			continue;
+		}
+		bool bTaken = false;
+		for (const FWorldCreature& Body : Creatures)
+		{
+			bTaken = bTaken || (!Body.Creature.IsDead() && !Body.Creature.IsSleeping() && SnaggleApart(Body.Position, Object.Position) < BallTakenWithin);
+		}
+		if (!bTaken)
+		{
+			Nearest = Far;
+			BestId = Object.Id;
+		}
+	}
+	return BestId;
+}
+
+void FWorld::SnaggleBats(FSnaggle& S, FWorldObject& Ball)
+{
+	const auto Rolls = [&](double Angle)
+	{
+		return KeepOffWalls(Ball.Area, Ball.Position, FVec2{Ball.Position.X + BatMetres * std::cos(Angle), Ball.Position.Y + BatMetres * std::sin(Angle)}, BallOffWalls);
+	};
+	FVec2 To = Rolls(S.Facing + BatAside * (2.0 * S.Random.NextUnit() - 1.0));
+	if (SnaggleApart(To, Ball.Position) < 0.5 * BatMetres)
+	{
+		// There is a wall. It rolls off along it, to the side with more room, and not back into the Snaggle.
+		for (const double Aside : { 0.8, -0.8, 1.5, -1.5 })
+		{
+			const FVec2 Next = Rolls(S.Facing + Aside);
+			To = SnaggleApart(Next, S.Position) > SnaggleApart(To, S.Position) ? Next : To;
+		}
+	}
+	Ball.Position = To;
+	Ball.MovedAtStep = StepCount;
 }
 
 FVec2 FWorld::EggPlace(const FSnaggle& S) const
@@ -672,9 +731,16 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	{
 		return;
 	}
-	if (S.Doing == ESnaggleDoing::Roaming || S.Random.NextChance(0.4))
+	if (S.Doing == ESnaggleDoing::Roaming || S.Doing == ESnaggleDoing::Playing || S.Random.NextChance(0.4))
 	{
 		SnaggleDo(S, ESnaggleDoing::Resting, 4.0 + 10.0 * S.Random.NextUnit());
+		return;
+	}
+	const int BallId = FindBall(S);
+	if (BallId != SimWorld::NoObject && S.Random.NextChance(PlayChance))
+	{
+		S.FoodId = BallId;
+		SnaggleDo(S, ESnaggleDoing::Playing, PlayLeastSeconds + PlayMoreSeconds * S.Random.NextUnit());
 		return;
 	}
 	// Somewhere here, or now and then in a place next door.
@@ -702,7 +768,8 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 
 void FWorld::SnaggleKeepsOut(FSnaggle& S)
 {
-	const bool bForFood = S.Doing == ESnaggleDoing::Seeking || S.Doing == ESnaggleDoing::Raiding || S.Doing == ESnaggleDoing::SeekingEgg;
+	const bool bForFood = S.Doing == ESnaggleDoing::Seeking || S.Doing == ESnaggleDoing::Raiding || S.Doing == ESnaggleDoing::SeekingEgg
+		|| S.Doing == ESnaggleDoing::Playing;
 	FVec2 To = S.Goal;
 	if (S.Area != S.GoalArea)
 	{
@@ -970,6 +1037,35 @@ void FWorld::StepSnaggle(FSnaggle& S)
 		{
 			S.FoodId = SimWorld::NoObject;
 			SnaggleDo(S, ESnaggleDoing::Resting, 6.0);
+		}
+		break;
+	}
+
+	case ESnaggleDoing::Playing:
+	{
+		FWorldObject* Ball = FindObjectMutable(S.FoodId);
+		if (Ball == nullptr || Ball->bRemoved || Ball->bInHand || Ball->CarriedById != SimWorld::NoCreature || !SnaggleMayEnter(Ball->Area))
+		{
+			S.FoodId = SimWorld::NoObject; // Somebody else has it now.
+			SnaggleDo(S, ESnaggleDoing::Resting, 2.0);
+			break;
+		}
+		S.Goal = Ball->Position;
+		S.GoalArea = Ball->Area;
+		// The ball may lie just over the border of the next place.
+		if (SnaggleApart(S.Position, Ball->Position) > CrouchFrom || !CanReach(S.Area, S.Position, Ball->Area, Ball->Position))
+		{
+			SnaggleWalk(S, PlayRunSpeed, 0.5 * CrouchFrom);
+			break;
+		}
+		S.Facing = std::atan2(Ball->Position.Y - S.Position.Y, Ball->Position.X - S.Position.X);
+		if (StepCount == S.NextBiteStep)
+		{
+			SnaggleBats(S, *Ball);
+		}
+		else if (StepCount > S.NextBiteStep)
+		{
+			S.NextBiteStep = StepCount + SnaggleSteps(PlayCrouchSeconds);
 		}
 		break;
 	}

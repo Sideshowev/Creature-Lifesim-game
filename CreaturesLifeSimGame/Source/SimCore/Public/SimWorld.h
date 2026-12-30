@@ -386,7 +386,8 @@ enum class ESnaggleDoing : std::uint8_t
 	Raiding,    // Runs in to snatch food from under the noses of wembits.
 	CarryingOff, // Has it in its mouth, and makes for its den.
 	SeekingEgg,  // Walks up to an egg that nobody guards.
-	CarryingEgg  // Takes it to its den, and lays it down there whole.
+	CarryingEgg, // Takes it to its den, and lays it down there whole.
+	Playing      // Bats a ball about and runs after it.
 };
 
 // A Snaggle: a big, shaggy, grumpy animal that shares the valley with the
@@ -832,6 +833,8 @@ private:
 	bool SnaggleMayEnter(int Area) const;
 	bool IsEggFree(const FSnaggle& S, const FWorldObject& Shell) const; // It may take it: nobody guards it.
 	int FindFreeEgg(const FSnaggle& S) const;
+	int FindBall(const FSnaggle& S) const;       // One to play with, that no wembit is at.
+	void SnaggleBats(FSnaggle& S, FWorldObject& Ball);
 	FVec2 EggPlace(const FSnaggle& S) const;                            // Beside its den.
 	void SnaggleTakesEgg(FSnaggle& S, const FWorldObject& Shell);
 	bool SnaggleRaids(const FSnaggle& S, int FoodId) const;   // Is this food it would have to snatch?

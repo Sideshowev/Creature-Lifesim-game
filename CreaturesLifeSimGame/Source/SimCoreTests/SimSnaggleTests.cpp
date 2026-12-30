@@ -837,6 +837,50 @@ SIM_TEST(Snaggle_ASaveWhileItStealsAnEggCarriesOnExactly)
 	}
 }
 
+SIM_TEST(Snaggle_PlaysWithABallThatNobodyIsAt)
+{
+	// 0 alone, 1 with a grown wembit that is awake beside the ball.
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		int Bats = 0;
+		int Games = 0;
+		for (int Seed = 0; Seed < 4; ++Seed)
+		{
+			FWorld World(400 + static_cast<std::uint64_t>(Seed));
+			const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{8.0, 8.0};
+			const int Meadow = World.AddArea(Setup);
+			World.AddSnaggle(Meadow, FVec2{-3.0, 0.0});
+			const int Ball = World.AddObject(Types.Toy, Meadow, FVec2{1.0, 0.0});
+			const int Id = Case == 1 ? World.AddCreature(SimGenome::MakeStarter(1), ESex::Female, Meadow, FVec2{3.0, 0.0}) : -1;
+			FVec2 Was = World.FindObject(Ball)->Position;
+			bool bPlayed = false;
+			for (int Step = 0; Step < 400 * 20; ++Step)
+			{
+				if (Id >= 0)
+				{
+					FWorldCreature& Body = *World.FindCreature(Id);
+					Body.Position = FVec2{Was.X + (Was.X > 0.0 ? -2.5 : 2.5), Was.Y};
+					Body.Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+				}
+				World.Step();
+				const FVec2 Lies = World.FindObject(Ball)->Position;
+				const bool bPlays = World.GetSnaggleAt(0).Doing == ESnaggleDoing::Playing;
+				Games += bPlays && !bPlayed ? 1 : 0;
+				const bool bBats = bPlays && std::hypot(Lies.X - Was.X, Lies.Y - Was.Y) > 0.5;
+				Bats += bBats ? 1 : 0;
+				const FVec2 Stands = World.GetSnaggleAt(0).Position;
+				SIM_CHECK(!bBats || std::hypot(Lies.X - Stands.X, Lies.Y - Stands.Y) > 1.0); // Never into itself, at a wall either.
+				SIM_CHECK(std::fabs(Lies.X) < 8.0 && std::fabs(Lies.Y) < 8.0);
+				bPlayed = bPlays;
+				Was = Lies;
+			}
+		}
+		SIM_CHECK(Case == 0 ? Games >= 4 && Bats >= 2 * Games : Games == 0);
+	}
+}
+
 SIM_TEST(Snaggle_OneThatIsSlappedAwakeGetsUpBeforeItRuns)
 {
 	FMeadow M(33);

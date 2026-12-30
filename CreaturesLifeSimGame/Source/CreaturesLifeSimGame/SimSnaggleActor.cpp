@@ -24,6 +24,7 @@ namespace
 	constexpr double GallopAt = 2.2;
 	constexpr double MostLook = 55.0;            // Degrees to either side.
 	constexpr double LookMetres = 6.0;
+	constexpr double SnaggleBatSeconds = 0.35;
 	constexpr double KnowsHandFrom = 0.3;        // Trust. From here on it looks up at the hand.
 	constexpr double EyeMetres = 0.6;
 
@@ -89,6 +90,12 @@ bool ASimSnaggleActor::FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) 
 	if (bCross && Snaggle.TargetId != SimWorld::NoCreature && Valley->GetSession()->GetCreaturePose(Snaggle.TargetId, Spot))
 	{
 		Out = ASimValleyActor::ToUnreal(Spot.Position, 0.3);
+		return true;
+	}
+	const FWorldObject* Ball = Snaggle.Doing == ESnaggleDoing::Playing ? World.FindObject(Snaggle.FoodId) : nullptr;
+	if (Ball)
+	{
+		Out = ASimValleyActor::ToUnreal(Ball->Position, 0.15);
 		return true;
 	}
 	const FWorldHand& Hand = World.GetHand();
@@ -221,6 +228,11 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	{
 		Pose.Bite = FMath::SmoothStep(0.0, 0.5, Shape.LaidSeconds) * (1.0 - FMath::SmoothStep(0.7, 1.2, Shape.LaidSeconds));
 	}
+	// It crouches before a ball, and then a paw shoots out.
+	const bool bCrouches = Snaggle.Doing == ESnaggleDoing::Playing && Valley->GetSimWorld()->GetStepCount() < Snaggle.NextBiteStep;
+	Shape.BattedSeconds = bCrouches ? 0.0 : Shape.BattedSeconds + Seconds;
+	Pose.Crouch = Toward(Pose.Crouch, bCrouches, Seconds, 8.0);
+	Pose.Bat = Snaggle.Doing == ESnaggleDoing::Playing && Shape.BattedSeconds < SnaggleBatSeconds ? FMath::Sin(UE_DOUBLE_PI * Shape.BattedSeconds / SnaggleBatSeconds) : Toward(Pose.Bat, false, Seconds, 9.0);
 	Pose.Charge = Toward(Pose.Charge, Snaggle.Doing == ESnaggleDoing::Charging, Seconds, 9.0);
 
 	// The feet go by the ground covered. Faster means longer steps too, and then a gallop.

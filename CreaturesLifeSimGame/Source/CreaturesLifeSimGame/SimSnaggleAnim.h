@@ -35,6 +35,10 @@ struct FSnagglePose
 	double ScratchSide = 1.0; // 1 with its left one, -1 with its right.
 	double Bow = 0.0;         // Stretches: front down, rear up.
 
+	// At play with a ball.
+	double Crouch = 0.0;      // Share: front down and rump up, about to strike.
+	double Bat = 0.0;         // Share: a front paw is out.
+
 	double FromLeft = 0.0;  // Where that hand is. -1 is its right.
 	double FromFront = 0.0; // -1 is behind it.
 	double Lids = 0.0;      // 0 open, 1 shut.
