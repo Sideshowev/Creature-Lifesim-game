@@ -354,6 +354,24 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Ears[Side], Around(Y, -Out * 14.0 * Pose.Cheer));
 	}
 
+	// It meets another: ears and feelers up, a quick nod or two, and a wave with a wagging tail for one it is fond of.
+	const double Nods = 0.5 - 0.5 * FMath::Cos(UE_DOUBLE_TWO_PI * 1.6 * Pose.Clock);
+	const double Waves = FMath::Sin(UE_DOUBLE_TWO_PI * 2.4 * Pose.Clock);
+	Bend(Spine, Around(X, Pose.Greet * (2.0 - 7.0 * Nods)));
+	Bend(Head, Around(X, Pose.Greet * (6.0 - 12.0 * Nods)) * Around(Y, 7.0 * Pose.Wave));
+	const double Paw = Pose.Wave * (1.0 - Pose.Carry); // Ahead of its big head, not behind it.
+	Bend(Arms[1], Around(Z, -38.0 * Paw) * Around(Y, Paw * (84.0 + 24.0 * Waves)));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		Bend(Ears[Side], Around(Y, -Out * 18.0 * Pose.Greet));
+		Bend(Feelers[Side], Around(X, -14.0 * Pose.Greet));
+	}
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		Bend(Tail[Part], Around(Z, 15.0 * Pose.Wave * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock - 0.6 * Part)));
+	}
+
 	// Over one that died its ears and feelers hang, and it holds its hands together. Its face still shows.
 	Bend(Spine, Around(X, -4.0 * Pose.Mourn));
 	Bend(Head, Around(X, 6.0 * Pose.Mourn));

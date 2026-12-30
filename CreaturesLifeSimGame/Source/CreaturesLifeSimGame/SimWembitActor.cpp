@@ -63,6 +63,26 @@ namespace
 	constexpr double HopLasts = 0.42;
 	constexpr double HopMetres = 0.13;
 	constexpr double FondWithin = 1.4;        // Metres.
+	constexpr double MeetsWithin = 2.2;       // Metres. Two that come this close greet each other,
+	constexpr double PartsFrom = 5.0;         // once they were this far apart,
+	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
+	constexpr double GreetLasts = 1.7;
+
+	// One that stands turns to the other. One that walks has to have it ahead of it or beside it.
+	bool CanTurnTo(const FWorldCreature& One, const FWorldCreature& Other)
+	{
+		const double Way = FMath::Atan2(Other.Position.Y - One.Position.Y, Other.Position.X - One.Position.X);
+		return !One.bWalkedLastStep || FMath::Abs(FMath::FindDeltaAngleRadians(One.Facing, Way)) < 1.75;
+	}
+
+	// Not when it sleeps, runs for its life, plays, or has its mouth or hands at something.
+	bool CanGreet(const FWorldCreature& One)
+	{
+		const EAction Action = One.Creature.GetAction();
+		return !One.Creature.IsSleeping() && !One.Creature.IsDead() && One.PlaysWithId == SimWorld::NoCreature
+			&& One.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4 && Action != EAction::Run && Action != EAction::Hit
+			&& (One.ActWaitSteps == 0 || Action != EAction::Eat);
+	}
 	constexpr double RaisedFrom = 0.3;        // Metres. Below a floor this high a body would show.
 	constexpr double MournsSeconds = 10.0;    // For this long after a death it is sad to be near the dead,
 	constexpr double MournsKinSeconds = 120.0; // and its own family for this long.
@@ -562,6 +582,11 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		Out = ASimValleyActor::ToUnrealOnFloor(World, Lost->Area, Lost->Position, 0.3);
 		return true;
 	}
+	if (const FWorldCreature* Other = Wembit.GreetSeconds < GreetLasts ? World.FindCreature(Wembit.GreetsId) : nullptr)
+	{
+		Out = ASimValleyActor::ToUnrealOnFloor(World, Other->Area, Other->Position, Other->Creature.GetStage() == ELifeStage::Baby ? 0.25 : 0.45);
+		return true;
+	}
 	if (Wembit.LaidSeconds > LaidTurns && Wembit.LaidSeconds < LaidLooks)
 	{
 		Out = Wembit.LaidAt;
@@ -626,6 +651,51 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 		}
 		Anim->Pose.Cheer = FMath::FInterpTo(Anim->Pose.Cheer, Wembit.HopSeconds > 0.0 ? 1.0 : 0.0, Seconds, 12.0);
 		Anim->Pose.Mourn = FMath::FInterpTo(Anim->Pose.Mourn, Lost && !Creature.bWalkedLastStep ? 1.0 : 0.0, Seconds, 2.5);
+	}
+}
+
+// Two that meet after a while look at each other and nod. Family and young ones wave.
+void ASimWembitActor::ShowGreeting(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const double Time = World.GetSeconds();
+	const auto IsYoung = [](const FWorldCreature& One) { return One.Creature.GetStage() == ELifeStage::Baby || One.Creature.GetStage() == ELifeStage::Child; };
+	const bool bCan = CanGreet(Creature);
+	const FWorldCreature* Before = Wembit.GreetSeconds < GreetLasts ? World.FindCreature(Wembit.GreetsId) : nullptr;
+	Wembit.GreetSeconds = bCan && Before && CanTurnTo(Creature, *Before) ? Wembit.GreetSeconds + Seconds : 1000.0;
+	for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+	{
+		const FWorldCreature& Other = World.GetCreatureAt(Index);
+		if (Other.Id == Creature.Id)
+		{
+			continue;
+		}
+		const double Far = FMath::Square(Other.Position.X - Creature.Position.X) + FMath::Square(Other.Position.Y - Creature.Position.Y);
+		if (Far > FMath::Square(PartsFrom))
+		{
+			Wembit.Beside.Remove(Other.Id);
+		}
+		else if ((Far < FMath::Square(MeetsWithin) || !Wembit.bMetAll) && !Wembit.Beside.Contains(Other.Id)
+			&& (!Wembit.bMetAll || !bCan || !CanGreet(Other) || (CanTurnTo(Creature, Other) && CanTurnTo(Other, Creature))))
+		{
+			Wembit.Beside.Add(Other.Id);
+			const double* Last = Wembit.Met.Find(Other.Id);
+			if (Wembit.bMetAll && bCan && CanGreet(Other) && Wembit.GreetSeconds > GreetLasts && (!Last || Time - *Last > MeetsAgainAfter))
+			{
+				Wembit.Met.Add(Other.Id, Time);
+				Wembit.GreetsId = Other.Id;
+				Wembit.GreetSeconds = 0.0;
+				Wembit.bWaves = (IsYoung(Creature) && IsYoung(Other)) || World.AreKin(Creature.Id, Other.Id)
+					|| Creature.Creature.GetStage() == ELifeStage::Baby || Other.Creature.GetStage() == ELifeStage::Baby;
+			}
+		}
+	}
+	Wembit.bMetAll = true;
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+	{
+		const bool bGreets = Wembit.GreetSeconds < GreetLasts;
+		Anim->Pose.Greet = FMath::FInterpTo(Anim->Pose.Greet, bGreets ? 1.0 : 0.0, Seconds, 9.0);
+		Anim->Pose.Wave = FMath::FInterpTo(Anim->Pose.Wave, bGreets && Wembit.bWaves ? 1.0 : 0.0, Seconds, 9.0);
 	}
 }
 
@@ -695,7 +765,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	FWembitPose& Pose = Anim->Pose;
 	const double Busy = FMath::Max3(FMath::Max3(Pose.Eat, Pose.Push, Pose.Pull), FMath::Max3(Pose.Grab, Pose.Hit, Pose.Carry), FMath::Max3(Pose.Talk, Pose.Pant, Pose.Hug));
 	const bool bWithAnother = Wembit.HoldsId != SimWorld::NoCreature || Wembit.MournsId != SimWorld::NoCreature || Wembit.ScoldsId >= 0
-		|| Wembit.CourtSeconds < CourtLasts || Creature.PlaysWithId != SimWorld::NoCreature;
+		|| Wembit.CourtSeconds < CourtLasts || Wembit.GreetSeconds < GreetLasts || Creature.PlaysWithId != SimWorld::NoCreature;
 	const bool bAbout = Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared && Mood != EWembitMood::Cross && Wembit.Lying <= 0.0 && Wembit.WokeSeconds > StretchSeconds
 		&& Wembit.Settle <= 0.0 && Wembit.StepOff <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds && FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) > TouchShowsWithin;
 	const bool bIdles = bAbout && !bWithAnother && Busy < 0.1 && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
@@ -799,7 +869,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 
 	// Waking, falling asleep, fright and a touch of the hand show at once. The rest does not flicker.
 	Wembit.MoodSeconds += Seconds;
-	const bool bAtOnce = bLying || Wembit.ScoldsId >= 0 || Wembit.MournsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
+	const bool bAtOnce = bLying || Wembit.ScoldsId >= 0 || Wembit.MournsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || (Wembit.bWaves && Wembit.GreetSeconds < GreetLasts) || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
 		|| FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) < TouchShowsWithin;
 	if (Mood != Wembit.Mood && (bAtOnce || Wembit.MoodSeconds >= ShortestMood))
 	{
@@ -920,6 +990,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
 		Wembit.Dead = FMath::FInterpConstantTo(Wembit.Dead, Creature.Creature.IsDead() ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.0 / DropSeconds);
 		ShowMourning(Wembit, Creature, DeltaSeconds);
+		ShowGreeting(Wembit, Creature, DeltaSeconds);
 		ShowBreeding(Wembit, Creature, DeltaSeconds);
 		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), FMath::Max(SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle), RestSit * FMath::SmoothStep(0.0, 1.0, Wembit.Rests)));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
@@ -1041,7 +1112,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		{
 			Mood = EWembitMood::Sad;
 		}
-		else if ((Wembit.bFond || Creature.PlaysWithId != SimWorld::NoCreature) && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
+		else if ((Wembit.bFond || (Wembit.bWaves && Wembit.GreetSeconds < GreetLasts) || Creature.PlaysWithId != SimWorld::NoCreature) && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
 		{
 			Mood = EWembitMood::Happy;
 		}

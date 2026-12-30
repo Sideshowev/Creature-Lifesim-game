@@ -53,6 +53,12 @@ struct FShownWembit
 	bool bFond = false;        // Beside its mother, or its egg.
 	FVector FondAt = FVector::ZeroVector;
 	int MournsId = -1;         // The one that died, close to it.
+	TMap<int32, double> Met;   // Those that are about, or were lately, and when it last greeted each.
+	TSet<int32> Beside;        // Those it has not been away from since.
+	bool bMetAll = false;      // It has looked about once. Who was there already is not greeted.
+	int GreetsId = -1;
+	double GreetSeconds = 1000.0; // Since it met that one.
+	bool bWaves = false;       // To one it is fond of.
 	double CourtStep = 0.0;    // Share: a step towards the other.
 	int EggsLaid = 0;          // As the wembit had it in the last frame.
 	double LaidSeconds = 1000.0; // Since she laid an egg.
@@ -112,6 +118,7 @@ private:
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
 	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	void ShowMourning(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
+	void ShowGreeting(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowIdling(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Seconds) const; // It never stands about like a statue.
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
