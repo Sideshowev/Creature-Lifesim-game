@@ -21,7 +21,7 @@ namespace
 	constexpr int MostWordsShown = 64;
 	constexpr int WordsOnALine = 6;
 	constexpr int MostPageLines = 15;
-	constexpr int MostRosterLines = 256;
+	constexpr int MostListedLines = 256;
 	constexpr float PageWidth = 760.0f;
 	constexpr float BarStart = 100.0f;
 	constexpr float BarWidth = 120.0f;
@@ -530,8 +530,8 @@ void ASimHud::DrawWorlds(const ASimPlayerController& PlayerController, int World
 
 void ASimHud::DrawWembits(const FPlaySession& Session, int MarkedLine)
 {
-	FRosterLine Roster[MostRosterLines];
-	const int Count = Session.ReadRoster(Roster, MostRosterLines);
+	FRosterLine Roster[MostListedLines];
+	const int Count = Session.ReadRoster(Roster, MostListedLines);
 
 	TArray<FString> Lines;
 	for (int Index = 0; Index < Count; ++Index)
