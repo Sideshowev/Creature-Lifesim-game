@@ -250,6 +250,32 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Tail[Part], Around(Z, 14.0 * Pose.Fidget * FMath::Sin(2.0 * Loll - 0.6 * Part)));
 	}
 
+	// Sleepy it nods off, slowly down and quickly up.
+	const double Dozing = FMath::Frac(Pose.Clock / 3.8);
+	const double Sunk = Dozing < 0.85 ? FMath::SmoothStep(0.1, 0.8, Dozing) : 1.0 - FMath::SmoothStep(0.85, 0.93, Dozing);
+	Bend(Spine, Around(X, Pose.Nod * (26.0 - 12.0 * Sunk)));
+	Bend(Head, Around(X, Pose.Nod * (42.0 - 30.0 * Sunk)) * Around(Y, 9.0 * Pose.Nod * Sunk));
+
+	// Hurt it holds its left side.
+	Bend(Spine, Around(Y, 17.0 * Pose.Nurse));
+	Bend(Chest, Around(Y, 9.0 * Pose.Nurse));
+	Bend(Head, Around(X, 8.0 * Pose.Nurse) * Around(Y, 10.0 * Pose.Nurse));
+
+	// Scared it looks one way, waits, and looks the other way.
+	const double Glance = FMath::Clamp(3.0 * FMath::Sin(UE_DOUBLE_TWO_PI * 0.38 * Pose.Clock), -1.0, 1.0);
+	const double Tremble = Pose.Cower * FMath::Sin(UE_DOUBLE_TWO_PI * 10.0 * Pose.Clock);
+	Bend(Spine, Around(X, -20.0 * Pose.Cower) * Around(Y, 1.5 * Tremble));
+	Bend(Chest, Around(X, -10.0 * Pose.Cower) * Around(Y, 1.5 * Tremble));
+	Bend(Head, Around(Z, 34.0 * Pose.Cower * Glance) * Around(X, 22.0 * Pose.Cower));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Holds = Side == 1 ? Pose.Nurse : 0.4 * Pose.Nurse;
+		Bend(Arms[Side], Around(Z, Out * (52.0 * Holds + 24.0 * Pose.Cower)) * Around(X, 40.0 * Holds + 36.0 * Pose.Cower));
+		Bend(Ears[Side], Around(Y, Out * (20.0 * Pose.Nurse + 46.0 * Pose.Cower + 8.0 * Pose.Nod * Sunk)));
+		Bend(Feelers[Side], Around(X, 24.0 * Pose.Cower));
+	}
+
 	// It rises a little with each breath.
 	const double Rise = Pose.Breath * FMath::Lerp(2.4, 4.5, Pose.Deep);
 	Bend(Chest, Around(X, Rise));

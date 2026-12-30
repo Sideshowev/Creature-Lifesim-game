@@ -56,6 +56,9 @@ struct FWembitPose
 	double Sniff = 0.0;      // At the ground.
 	double Peckish = 0.0;    // Rubs its empty belly.
 	double Fidget = 0.0;     // Bored: rocks from side to side, lolls its head and kicks its feet.
+	double Nod = 0.0;        // Sleepy: its head sinks, and jerks up again.
+	double Nurse = 0.0;      // Hurt: holds its side, bent over to it, and keeps still.
+	double Cower = 0.0;      // Scared: ducks and trembles, ears flat, and looks about.
 
 	double Clock = 0.0;      // Seconds, for chewing, talking and panting.
 

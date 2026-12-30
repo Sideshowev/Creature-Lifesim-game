@@ -712,7 +712,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 			Wembit.IdleAct = 0;
 			Wembit.IdleSeconds = FMath::FRandRange(IdleWaitLeast, IdleWaitMost);
 		}
-		else if (Wembit.IdleSeconds <= 0.0)
+		else if (Wembit.IdleSeconds <= 0.0 && Mood != EWembitMood::Sleepy && Mood != EWembitMood::Sad) // Those two are not up to it.
 		{
 			// Down on its bottom it does not sniff at the ground.
 			Wembit.IdleAct = Wembit.Rests > 0.0 ? FMath::RandRange(1, 2) : FMath::RandRange(1, 4);
@@ -730,6 +730,12 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	const bool bNothingElse = bIdles && Wembit.IdleAct == 0;
 	Pose.Peckish = FMath::FInterpTo(Pose.Peckish, bNothingElse && Mood == EWembitMood::Hungry ? 1.0 : 0.0, Seconds, Fast);
 	Pose.Fidget = FMath::FInterpTo(Pose.Fidget, bNothingElse && Mood == EWembitMood::Bored ? 1.0 : 0.0, Seconds, bIdles ? 3.0 : 14.0);
+	Pose.Nod = FMath::FInterpTo(Pose.Nod, bNothingElse && Mood == EWembitMood::Sleepy ? 1.0 : 0.0, Seconds, bIdles ? 3.0 : 14.0);
+	Pose.Nurse = FMath::FInterpTo(Pose.Nurse, bNothingElse && Mood == EWembitMood::Sad ? 1.0 : 0.0, Seconds, Fast);
+	// Fear leaves it no time for the other things, but it stands still between two runs.
+	const bool bCowers = Mood == EWembitMood::Scared && !bWithAnother && Busy < 0.1 && Pose.Flinch < 0.1 && Wembit.Lying <= 0.0 && Wembit.Perch <= 0.0
+		&& Wembit.ThrownSeconds > DazedSeconds && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
+	Pose.Cower = FMath::FInterpTo(Pose.Cower, bCowers ? 1.0 : 0.0, Seconds, bCowers ? 7.0 : 14.0);
 }
 
 // Turns it round to somebody behind it. It stays that way until it does something else.
