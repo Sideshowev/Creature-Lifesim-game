@@ -1,0 +1,812 @@
+Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" CreaturesLifeSimGameEditor Win64 Development "-project=G:\Life Sim Game\CreaturesLifeSimGame\CreaturesLifeSimGame.uproject" -waitmutex -Rebuild
+Log file: C:\Users\<user>\AppData\Local\UnrealBuildTool\Log.txt
+Cleaning CreaturesLifeSimGameEditor binaries...
+Determining max actions to execute in parallel (16 physical cores, 32 logical cores)
+  Executing up to 16 processes, one per physical core
+Using 'git status' to determine working set for adaptive non-unity build (G:\Life Sim Game).
+Creating makefile for CreaturesLifeSimGameEditor (no existing makefile)
+UbaServer - Listening on 0.0.0.0:1345
+Warning: Plugin 'Fab' does not list plugin 'ToolsetRegistry' as a dependency, but module 'FabToolset' depends on module 'ToolsetRegistry'.
+Building CreaturesLifeSimGameEditor...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Users\<user>\Epic Games\UE_5.9\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.50.35741 toolchain (G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Upgrade]
+[Upgrade] Using backward-compatible include order. The latest version of UE has changed the order of includes, which may require code changes. The current setting is:
+[Upgrade]     IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_6
+[Upgrade] Suppress this message by setting 'IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;' in CreaturesLifeSimGameEditor.Target.cs.
+[Upgrade] Alternatively you can set this to 'EngineIncludeOrderVersion.Latest' to always use the latest include order. This will potentially cause compile errors when integrating new versions of the engine.
+[Upgrade]
+[Adaptive Build] Excluded from CreaturesLifeSimGame unity file: SimWembitActor.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 29 action(s)
+  CPU 16 physical cores, 32 logical cores
+  Memory 93.48 GB physical, 49.42 GB/122.35 GB committed
+  UBA Storage capacity 40 GB
+[1/29] Compile [x64] SimClock.cpp
+[2/29] Compile [x64] SimRandom.cpp
+[3/29] Compile [x64] SimTypes.cpp
+[4/29] Compile [x64] SimCreatureGenes.cpp
+[5/29] Compile [x64] SimChemistry.cpp
+[6/29] Compile [x64] SimBrain.cpp
+[7/29] Compile Resource [x64] Default.rc2
+[8/29] Compile Resource [x64] Default.rc2
+[9/29] Compile [x64] SimWords.cpp
+[10/29] Compile [x64] SimCreature.cpp
+[11/29] Compile [x64] SimGenome.cpp
+[12/29] Compile [x64] SimOpenValley.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[13/29] Compile [x64] SimInspect.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[14/29] Compile [x64] SimSnaggle.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[15/29] Compile [x64] SimWorldKit.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[16/29] Compile [x64] PerModuleInline.gen.cpp
+[17/29] Compile [x64] SimPlay.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimPlay.h(192,27): warning C4251: 'FPlaySession::Notices': 'std::vector<FPlayNotice,std::allocator<FPlayNotice>>' needs to have dll-interface to be used by clients of 'FPlaySession'
+	std::vector<FPlayNotice> Notices;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FPlayNotice,std::allocator<FPlayNotice>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimPlay.h(195,24): warning C4251: 'FPlaySession::OldCreatures': 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>' needs to have dll-interface to be used by clients of 'FPlaySession'
+	std::vector<FOldPose> OldCreatures;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimPlay.h(196,24): warning C4251: 'FPlaySession::OldObjects': 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>' needs to have dll-interface to be used by clients of 'FPlaySession'
+	std::vector<FOldPose> OldObjects;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimPlay.h(197,24): warning C4251: 'FPlaySession::OldSnaggles': 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>' needs to have dll-interface to be used by clients of 'FPlaySession'
+	std::vector<FOldPose> OldSnaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FPlaySession::FOldPose,std::allocator<FPlaySession::FOldPose>>'
+class vector { // varying size array of values
+      ^
+[18/29] Compile [x64] SimWorld.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[19/29] Compile [x64] SimCoreModule.cpp
+[20/29] Compile [x64] SimShelf.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimShelf.h(73,14): warning C4251: 'FWorldShelf::Folder': 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>' needs to have dll-interface to be used by clients of 'FWorldShelf'
+	std::string Folder;
+	            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\xstring(589,7): note: see declaration of 'std::basic_string<char,std::char_traits<char>,std::allocator<char>>'
+class basic_string { // null-terminated transparent array of elements
+      ^
+[21/29] Compile [x64] SimWorldSave.cpp
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(797,21): warning C4251: 'FWorld::Areas': 'std::vector<FArea,std::allocator<FArea>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FArea> Areas;
+	                   ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FArea,std::allocator<FArea>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(798,25): warning C4251: 'FWorld::Links': 'std::vector<FAreaLink,std::allocator<FAreaLink>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FAreaLink> Links;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FAreaLink,std::allocator<FAreaLink>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(799,27): warning C4251: 'FWorld::Types': 'std::vector<FObjectType,std::allocator<FObjectType>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FObjectType> Types;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FObjectType,std::allocator<FObjectType>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(800,28): warning C4251: 'FWorld::Objects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> Objects;
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(801,28): warning C4251: 'FWorld::NewObjects': 'std::vector<FWorldObject,std::allocator<FWorldObject>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldObject> NewObjects;      // Made during a step, added at its end.
+	                          ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldObject,std::allocator<FWorldObject>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(802,30): warning C4251: 'FWorld::Creatures': 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldCreature> Creatures;
+	                            ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldCreature,std::allocator<FWorldCreature>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(804,26): warning C4251: 'FWorld::Utterances': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> Utterances;
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(805,26): warning C4251: 'FWorld::SaidBack': 'std::vector<FUtterance,std::allocator<FUtterance>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FUtterance> SaidBack;          // Made while creatures listen, added once they are done.
+	                        ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FUtterance,std::allocator<FUtterance>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(806,27): warning C4251: 'FWorld::Events': 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEvent> Events;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEvent,std::allocator<FWorldEvent>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(808,32): warning C4251: 'FWorld::HourSamples': 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldHourSample> HourSamples;
+	                              ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldHourSample,std::allocator<FWorldHourSample>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(811,25): warning C4251: 'FWorld::Eggs': 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FWorldEgg> Eggs;
+	                       ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FWorldEgg,std::allocator<FWorldEgg>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(812,27): warning C4251: 'FWorld::Records': 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FLifeRecord> Records;
+	                         ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FLifeRecord,std::allocator<FLifeRecord>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(814,24): warning C4251: 'FWorld::Snaggles': 'std::vector<FSnaggle,std::allocator<FSnaggle>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<FSnaggle> Snaggles;
+	                      ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<FSnaggle,std::allocator<FSnaggle>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(819,19): warning C4251: 'FWorld::Routes': 'std::vector<int,std::allocator<int>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<int> Routes;
+	                 ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<int,std::allocator<int>>'
+class vector { // varying size array of values
+      ^
+G:\Life Sim Game\CreaturesLifeSimGame\Source\SimCore\Public\SimWorld.h(821,22): warning C4251: 'FWorld::SmellScratch': 'std::vector<double,std::allocator<double>>' needs to have dll-interface to be used by clients of 'FWorld'
+	std::vector<double> SmellScratch;
+	                    ^
+G:\VisualStudio\2026\Community\VC\Tools\MSVC\14.50.35717\INCLUDE\vector(442,7): note: see declaration of 'std::vector<double,std::allocator<double>>'
+class vector { // varying size array of values
+      ^
+[22/29] Link [x64] UnrealEditor-SimCore.lib
+[23/29] Link [x64] UnrealEditor-SimCore.dll
+[24/29] Compile [x64] SharedPCH.UnrealEd.Project.ValApi.ValExpApi.Cpp20.InclOrderUnreal5_6.cpp
+[25/29] Compile [x64] SimWembitActor.cpp
+[26/29] Compile [x64] Module.CreaturesLifeSimGame.cpp
+[27/29] Link [x64] UnrealEditor-CreaturesLifeSimGame.lib
+[28/29] Link [x64] UnrealEditor-CreaturesLifeSimGame.dll
+[29/29] WriteMetadata CreaturesLifeSimGameEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 26.14 seconds
+Output binary: C:\Users\<user>\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Trace written to file C:\Users\<user>\AppData\Local\UnrealBuildTool\Trace.uba with size 17.5kb

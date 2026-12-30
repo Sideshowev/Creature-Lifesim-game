@@ -27,6 +27,8 @@ struct FShownWembit
 	FVector LastPlace = FVector::ZeroVector;
 	double Yaw = 0.0;          // The way the model faces. It turns after the wembit itself, which can turn at once.
 	double Speed = 0.0;        // Metres per second, smoothed. Turning on the spot counts too.
+	double TurnedAside = 0.0;  // Degrees that it stands turned from where the wembit itself faces, to see somebody behind it.
+	double FacedLast = 0.0;    // The way the wembit itself faced in the last frame.
 	double TurnSpeed = 0.0;    // Degrees per second, smoothed.
 	FVector ThrownFrom = FVector::ZeroVector;
 	double ThrownSeconds = 1000.0; // Since a Snaggle ran into it.
@@ -45,6 +47,8 @@ struct FShownWembit
 	EWembitMood Mood = EWembitMood::Count; // None yet.
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
+	double Dead = 0.0;         // Share: limp, and not curled up as in sleep.
+	double Sunk = 0.0;         // Share: a body that will soon be gone sinks into the ground.
 	double WokeSeconds = 1000.0; // Since it got back on its feet.
 	double HatchedSeconds = 1000.0; // Since it came out of its egg.
 	double Perch = 0.0;        // Share: it still stands in its shell, which holds it up.
@@ -77,6 +81,8 @@ private:
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
+	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
+	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
 

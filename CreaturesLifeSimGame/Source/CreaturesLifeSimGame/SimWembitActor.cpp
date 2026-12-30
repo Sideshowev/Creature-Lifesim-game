@@ -29,6 +29,14 @@ namespace
 	constexpr double LieDownSeconds = 1.6;    // It sits first, and then rolls over.
 	constexpr double GetUpSeconds = 0.9;
 	constexpr double StretchSeconds = 1.7;
+	constexpr double LooksRoundSeconds = 3.0; // At the one that touched it.
+	constexpr double TurnsRoundFrom = 70.0;   // Degrees. Nearer ahead than this it only turns its head.
+	constexpr double TurnsRoundShort = 18.0;  // The head does the rest.
+	constexpr double DropSeconds = 2.4;       // It sinks down more slowly when it dies.
+	constexpr double DeadCurl = 0.3;
+	constexpr double DeadSit = 0.45;
+	constexpr double LeavesSeconds = 6.0;     // Before a body is gone from the world it sinks into the ground.
+	constexpr double LeavesMetres = 0.45;
 	constexpr double HatchSitsSeconds = 2.0;  // A hatchling sits in its shell at first,
 	constexpr double HatchGetUpSeconds = 2.6; // and takes its time to stand up.
 	constexpr double HatchLying = 0.35;       // It sits, and is not on its side.
@@ -410,7 +418,8 @@ const FUtterance* ASimWembitActor::FindWhatItListensTo(const FWorldCreature& Cre
 	return Last;
 }
 
-bool ASimWembitActor::FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const
+// Somebody who speaks to it, or who touched it a moment ago.
+bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const
 {
 	const FWorld& World = *Valley->GetSimWorld();
 	if (!Creature.Creature.IsSleeping() && !Creature.Creature.IsDead() && Wembit.FlinchSeconds >= FlinchLasts && Wembit.ScratchSeconds >= EnjoySeconds)
@@ -421,6 +430,42 @@ bool ASimWembitActor::FindWhatItLooksAt(const FShownWembit& Wembit, const FWorld
 			Out = ASimValleyActor::ToUnrealOnFloor(World, Speaker ? Speaker->Area : Said->Area, Speaker ? Speaker->Position : Said->Position, Speaker ? 0.4 : 0.5);
 			return true;
 		}
+		if (FMath::Min(Wembit.FlinchSeconds - FlinchLasts, Wembit.ScratchSeconds - EnjoySeconds) < LooksRoundSeconds)
+		{
+			Out = Wembit.TouchedFrom + FVector(0.0, 0.0, 40.0);
+			return true;
+		}
+	}
+	return false;
+}
+
+// Turns it round to somebody behind it. It stays that way until it does something else.
+void ASimWembitActor::TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const
+{
+	const bool bBusy = Creature.bWalkedLastStep || Creature.ActWaitSteps > 0 || Creature.CarryingId != SimWorld::NoObject
+		|| Creature.Creature.IsSleeping() || Creature.Creature.IsDead() || FMath::Abs(FMath::FindDeltaAngleDegrees(Wembit.FacedLast, Facing)) > 1.0;
+	Wembit.FacedLast = Facing;
+	FVector At;
+	if (bBusy)
+	{
+		Wembit.TurnedAside = 0.0;
+	}
+	else if (FindWhoWantsIt(Wembit, Creature, At) && FVector::Dist2D(At, Wembit.LastPlace) > 5.0)
+	{
+		const FVector Way = At - Wembit.LastPlace;
+		const double Off = FMath::FindDeltaAngleDegrees(Facing + Wembit.TurnedAside, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
+		if (FMath::Abs(Off) > TurnsRoundFrom)
+		{
+			Wembit.TurnedAside = FRotator::NormalizeAxis(Wembit.TurnedAside + Off - FMath::Sign(Off) * TurnsRoundShort);
+		}
+	}
+}
+
+bool ASimWembitActor::FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const
+{
+	if (FindWhoWantsIt(Wembit, Creature, Out))
+	{
+		return true;
 	}
 	const int Focus = Creature.Creature.GetFocusKind();
 	if (Focus < 0 || Focus >= SimTypes::ObjectKindCount || Creature.Creature.IsSleeping() || Creature.Creature.IsDead())
@@ -540,6 +585,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Wembit.StruckUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Creature)];
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
+			Wembit.Dead = Creature.Creature.IsDead() ? 1.0 : 0.0;
+			Wembit.FacedLast = ASimValleyActor::ToYaw(Spot.Facing);
 			const FLifeRecord* Record = World->FindRecord(Creature.Id);
 			if (Record && World->GetSeconds() > 0.0 && World->GetSeconds() - Record->HatchedAtSeconds < 2.0)
 			{
@@ -561,11 +608,20 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const double Scale = Size * MetresAtSizeOne / ModelMetres * FMath::Lerp(1.0, HatchSnug, InShell) * (0.75 + 0.25 * FMath::Sin(0.75 * UE_DOUBLE_PI * Pop) / FMath::Sin(0.75 * UE_DOUBLE_PI)); // A little too far, and back.
 		const bool bSitsInShell = Wembit.HatchedSeconds < HatchSitsSeconds && Wembit.Speed < MovesFrom;
 		const double GettingUp = bSitsInShell ? 0.0 : DeltaSeconds / (Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? HatchGetUpSeconds : GetUpSeconds);
-		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / LieDownSeconds : -GettingUp), 0.0, 1.0);
+		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / (Creature.Creature.IsDead() ? DropSeconds : LieDownSeconds) : -GettingUp), 0.0, 1.0);
 		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
-		const double Sit = FMath::SmoothStep(0.0, 0.5, Wembit.Lying);
+		Wembit.Dead = FMath::FInterpConstantTo(Wembit.Dead, Creature.Creature.IsDead() ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.0 / DropSeconds);
+		const double Sit = FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead);
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
 		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
+
+		if (Creature.Creature.IsDead())
+		{
+			// The world counts in whole seconds.
+			const bool bLeaves = Creature.DeadSeconds >= World->GetRules().BodyStaysSeconds - LeavesSeconds;
+			Wembit.Sunk = FMath::FInterpConstantTo(Wembit.Sunk, bLeaves ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.2 / LeavesSeconds);
+			Place.Z -= 100.0 * LeavesMetres * Size * FMath::SmoothStep(0.0, 1.0, Wembit.Sunk);
+		}
 
 		// A Snaggle's charge puts it elsewhere at once. On screen it flies there.
 		const int64 HurtUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Critter)];
@@ -586,7 +642,9 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		if (DeltaSeconds > 0.0f)
 		{
 			const double Most = TurnFastest * DeltaSeconds;
-			const double Left = FMath::FindDeltaAngleDegrees(Wembit.Yaw, ASimValleyActor::ToYaw(Spot.Facing));
+			const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
+			TurnAside(Wembit, Creature, Facing);
+			const double Left = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
 			const double Turned = bLying ? 0.0 : FMath::Clamp(Left * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most);
 			Wembit.Yaw = FRotator::NormalizeAxis(Wembit.Yaw + Turned);
 			Wembit.TurnSpeed = FMath::FInterpTo(Wembit.TurnSpeed, Turned / DeltaSeconds, static_cast<double>(DeltaSeconds), 12.0);
@@ -609,7 +667,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 		{
 			Anim->Pose.Sit = Sit;
-			Anim->Pose.Curl = Lying;
+			Anim->Pose.Curl = Lying * FMath::Lerp(1.0, DeadCurl, Wembit.Dead);
 		}
 	}
 
