@@ -43,6 +43,9 @@ namespace
 	};
 	constexpr double FingerThick = 0.46;         // From its middle to its skin.
 	constexpr double FingerOpens = -35.0;        // Degrees at most that each joint bends back,
+	constexpr double FaceRound = 10.6;           // Its face is a part of a round thing, so wide,
+	constexpr double FaceTall = 8.0;             // so high,
+	constexpr double FaceAbove = 5.3;            // and with its middle so far above the bone of the head.
 	constexpr double KnuckleGives = 1.05;        // The hand cups itself round a thing that a finger is too short for.
 	constexpr double FingerCloses = 80.0;        // and towards the palm.
 
@@ -388,7 +391,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Scolds = Pose.Scold * (1.0 - Pose.Carry);
 	Bend(Spine, Around(X, -9.0 * Pose.Scold));
 	Bend(Head, Around(X, Pose.Scold * (5.0 + 5.0 * Shaken)));
-	Bend(Arms[1], Around(Y, 40.0 * Scolds) * Around(X, Scolds * (88.0 + 34.0 * Shaken)));
+	Bend(Arms[1], Around(Z, -(22.0 - 12.0 * Shaken) * Scolds) * Around(Y, (70.0 + 20.0 * Shaken) * Scolds)); // Beside its big head, not before its mouth.
 	Bend(Arms[0], Around(Y, -26.0 * Scolds));
 	for (const FName (&Names)[2] : FingerNames[1]) // The hand it shakes is a fist.
 	{
@@ -504,6 +507,17 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Grow(Arms[1], Back);
 	Grow(Tail[0], FVector::OneVector / Wide * Pose.TailSize);
 	Grow(Head, FVector(Pose.HeadSize));
+	if (Pose.Grip <= 0.001 && Pose.Wash > 0.001)
+	{
+		Pose.Grip = Pose.Wash;
+		Pose.GripLeft = 1.0;
+		Pose.GripShape = EWembitGripShape::Face;
+		Pose.GripRound = FaceRound * Pose.HeadSize;
+		Pose.GripTall = FaceTall * Pose.HeadSize;
+		Pose.GripAway = 0.0;
+		Pose.GripAtMouth = 0.0;
+		Pose.bGripStays = true;
+	}
 	if (Pose.Grip > 0.001)
 	{
 		TakeHold(Output);
@@ -574,10 +588,16 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	{
 		Ahead = -Pose.GripFaces.GetSafeNormal2D(UE_SMALL_NUMBER, -Ahead);
 	}
-	const double Least = FMath::Min(LeastRound, Pose.GripWithin < FarRound ? PushRound : LeastRound);
-	const double Under = Pose.bGripStays || Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
 	const FVector Left = FVector::CrossProduct(Ahead, Up);
-
+	const bool bFace = Pose.GripShape == EWembitGripShape::Face;
+	if (bFace)
+	{
+		Middle = HeadAt.GetLocation() - Pose.HeadSize * FaceAbove * HeadAt.GetUnitAxis(EAxis::Y);
+		Ahead = -HeadAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead); // It is reached from the front.
+	}
+	const double Rubs = FMath::Sin(UE_DOUBLE_TWO_PI * 1.6 * Pose.Clock);
+	const double Least = bFace ? 24.0 : FMath::Min(LeastRound, Pose.GripWithin < FarRound ? PushRound : LeastRound);
+	const double UnderAll = Pose.bGripStays || Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
 	struct FReach
 	{
 		FVector Wrist;
@@ -600,11 +620,12 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Turn = FMath::DegreesToRadians(Degrees);
+		const double Under = bFace ? 0.38 + 0.2 * Out * Rubs : UnderAll; // One hand rubs up while the other rubs down.
 		const FVector Way = (Left * Out * FMath::Sin(Turn) - Ahead * FMath::Cos(Turn) - Up * Under).GetSafeNormal();
 		const FVector Touch = Middle + (bFlat ? Left * Out * FlatApart : FVector(Way.X * Round, Way.Y * Round, Way.Z * Tall));
 		const FVector Outward = bFlat ? -Ahead : FVector(Way.X / Round, Way.Y / Round, Way.Z / Tall).GetSafeNormal();
 		// The fingers go on round it, and a little up.
-		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
+		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (bFace || Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
 		const FQuat Own = FRotationMatrix::MakeFromXZ(PalmFaces[Side], FingersPoint[Side]).ToQuat();
 		const FQuat Wanted = FRotationMatrix::MakeFromXZ(-Outward, Onward).ToQuat();
 		FReach Reach;
@@ -636,7 +657,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			continue;
 		}
 		double Low = Least;
-		double High = Pose.GripWithin;
+		double High = bFace ? 39.0 + 7.0 * (Side == 0 ? Rubs : -Rubs) : Pose.GripWithin;
 		for (int32 Try = 0; Try < 12; ++Try)
 		{
 			const double Half = 0.5 * (Low + High);

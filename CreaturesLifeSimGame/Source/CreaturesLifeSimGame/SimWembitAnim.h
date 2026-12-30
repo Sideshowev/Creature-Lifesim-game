@@ -7,8 +7,8 @@
 
 class UAnimSequence;
 
-// The side of a thing that the hands lie on.
-enum class EWembitGripShape : uint8 { Round, Upright, Flat };
+// The side of a thing that the hands lie on. Face is its own.
+enum class EWembitGripShape : uint8 { Round, Upright, Flat, Face };
 
 // What to show in one frame. Times are in seconds, metres at the model's own size, and a share is from 0 to 1.
 struct FWembitPose
