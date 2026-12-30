@@ -448,6 +448,7 @@ struct FSnaggle
 	int TimesStruck = 0;
 	int TimesTookEgg = 0;
 	std::int64_t NextEggStep = 0;    // It leaves eggs alone until then.
+	std::int64_t GetsUpUntilStep = 0;    // It has just woken, and stays where it is until then.
 	FSimRandom Random;               // Its own chance, so that it does not change the luck of anybody else.
 
 	bool HasInMouth(int ObjectId) const { return FoodId == ObjectId && (Doing == ESnaggleDoing::CarryingOff || Doing == ESnaggleDoing::CarryingEgg); }

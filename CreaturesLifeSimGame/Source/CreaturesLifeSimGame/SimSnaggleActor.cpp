@@ -184,7 +184,7 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	FSnagglePose& Pose = Anim->Pose;
 	const bool bAsleep = Snaggle.Doing == ESnaggleDoing::Sleeping;
 	Pose.Time += Seconds;
-	Pose.Sleep = Toward(Pose.Sleep, bAsleep && Shape.Speed < 0.1, Seconds, 1.6); // It lies down where it stops.
+	Pose.Sleep = Toward(Pose.Sleep, bAsleep && Shape.Speed < 0.1, Seconds, Snaggle.Doing == ESnaggleDoing::Leaving ? 7.0 : 1.6); // It lies down where it stops.
 
 	// Now and then it dreams, once it is well asleep and nobody touches it.
 	const double Dreams = FMath::Fmod(Pose.Time, DreamEvery) / DreamSeconds;

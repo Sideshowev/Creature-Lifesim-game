@@ -24,6 +24,7 @@ namespace
 	constexpr double TireByDaySeconds = 1200.0;
 	constexpr double SleepSeconds = 700.0;
 	constexpr double CalmSeconds = 25.0;
+	constexpr double GetUpAtOnceSeconds = 0.5;
 	constexpr double ForgetSeconds = 7200.0;
 
 	constexpr double HungerPerBite = 0.12;
@@ -401,6 +402,10 @@ void FWorld::SnaggleTakesEgg(FSnaggle& S, const FWorldObject& Shell)
 
 void FWorld::SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds)
 {
+	if (S.Doing == ESnaggleDoing::Sleeping && Doing != ESnaggleDoing::Sleeping)
+	{
+		S.GetsUpUntilStep = StepCount + SnaggleSteps(GetUpAtOnceSeconds);
+	}
 	S.Doing = Doing;
 	S.UntilStep = StepCount + SnaggleSteps(Seconds);
 }
@@ -410,6 +415,10 @@ bool FWorld::SnaggleWalk(FSnaggle& S, double Speed, double StopWithin)
 	if (S.Area == S.GoalArea && SnaggleApart(S.Position, S.Goal) <= StopWithin)
 	{
 		return true;
+	}
+	if (StepCount < S.GetsUpUntilStep)
+	{
+		return false;
 	}
 	FVec2 To = S.Goal;
 	int Link = -1;

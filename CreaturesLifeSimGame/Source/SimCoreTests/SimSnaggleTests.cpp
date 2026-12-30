@@ -836,3 +836,19 @@ SIM_TEST(Snaggle_ASaveWhileItStealsAnEggCarriesOnExactly)
 		SIM_CHECK(BytesOf(Copy) == BytesOf(M.World));
 	}
 }
+
+SIM_TEST(Snaggle_OneThatIsSlappedAwakeGetsUpBeforeItRuns)
+{
+	FMeadow M(33);
+	FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+	S.Doing = ESnaggleDoing::Sleeping;
+	S.Tiredness = 0.6;
+	Run(M.World, 1.0);
+	const FVec2 Lay = S.Position;
+	SIM_CHECK(S.Doing == ESnaggleDoing::Sleeping);
+	SIM_CHECK(M.World.MoveHand(M.Area, FVec2{Lay.X + 0.6, Lay.Y}) && M.World.SlapSnaggle(0));
+	Run(M.World, 0.4);
+	SIM_CHECK(S.Doing == ESnaggleDoing::Leaving && std::hypot(S.Position.X - Lay.X, S.Position.Y - Lay.Y) < 0.001);
+	Run(M.World, 1.6);
+	SIM_CHECK(std::hypot(S.Position.X - Lay.X, S.Position.Y - Lay.Y) > 1.0);
+}

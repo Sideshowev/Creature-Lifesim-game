@@ -321,6 +321,17 @@ bool ASimWembitActor::HoldsFood(FShownWembit& Wembit, const FWorldCreature& Crea
 	{
 		return false;
 	}
+	// Two at the same meal leave it on the ground between them.
+	for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+	{
+		const FWorldCreature& Other = World.GetCreatureAt(Index);
+		const FSensedKind& Theirs = Other.Sensed[static_cast<std::size_t>(Focus)];
+		if (Other.Id != Creature.Id && Other.Creature.GetFocusKind() == Focus && Other.Creature.GetAction() == EAction::Eat && Theirs.bTouching && Theirs.ObjectId == Food->Id
+			&& !Other.Creature.IsSleeping() && !Other.Creature.IsDead())
+		{
+			return false;
+		}
+	}
 	const FObjectType& Type = World.GetObjectType(Food->Type);
 	const double Radius = 100.0 * Type.Radius * (0.6 + 0.4 * Food->BitesLeft / FMath::Max(1, Type.Bites)); // As it is drawn.
 	const FVector Paws = 0.5 * (Wembit.Model->GetBoneLocation(TEXT("hand_l")) + Wembit.Model->GetBoneLocation(TEXT("hand_r")));
@@ -364,6 +375,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		Share = FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, 9.0);
 	};
 	Ease(Pose.Holds, HoldsFood(Wembit, Creature));
+	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);
 	Ease(Pose.Pull, bTouching && Action == EAction::Pull);

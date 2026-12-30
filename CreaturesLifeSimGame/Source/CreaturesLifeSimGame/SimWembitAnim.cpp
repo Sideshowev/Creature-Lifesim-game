@@ -183,12 +183,12 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Chew = FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock);
 	const double Chat = FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Pose.Clock);
 	const double Puff = FMath::Sin(UE_DOUBLE_TWO_PI * 1.9 * Pose.Clock);
-	const double Down = Pose.Eat * FMath::Lerp(16.0 + 14.0 * Pose.Effort, 3.0, Pose.Holds) + Pose.Push * (8.0 + 14.0 * Pose.Effort) - Pose.Pull * (4.0 + 18.0 * Pose.Effort)
+	const double Down = Pose.Eat * FMath::Lerp(16.0 + 14.0 * Pose.Effort, 3.0, Pose.Holds) + Pose.EatsLow * 12.0 * (1.0 - Pose.Effort) + Pose.Push * (8.0 + 14.0 * Pose.Effort) - Pose.Pull * (4.0 + 18.0 * Pose.Effort)
 		+ Pose.Grab * (26.0 + 14.0 * Pose.Effort) + Pose.Hit * 14.0 * Pose.Effort + Pose.Pant * (14.0 + 3.0 * Puff);
 	Bend(Spine, Around(X, -0.6 * Down));
 	Bend(Chest, Around(X, -0.4 * Down) * Around(Z, 22.0 * Pose.Hit * Pose.Effort));
 	Bend(Head, Around(X, 0.45 * Down * (1.0 - Pose.Eat) + 3.5 * Pose.Eat * Chew - Pose.Holds * (6.0 + 9.0 * Pose.Effort) + 5.0 * Pose.Talk * Chat + 4.0 * Pose.Pant * Puff) * Around(Y, 4.0 * Pose.Talk * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock)));
-	const double Both = Pose.Eat * FMath::Lerp(72.0 + 6.0 * Chew, 48.0 + 8.0 * Pose.Effort, Pose.Holds) + Pose.Push * (62.0 + 22.0 * Pose.Effort) + Pose.Pull * (80.0 - 26.0 * Pose.Effort) + Pose.Grab * (46.0 + 14.0 * Pose.Effort)
+	const double Both = Pose.Eat * FMath::Lerp(72.0 + 6.0 * Chew, 48.0 + 8.0 * Pose.Effort, Pose.Holds) - Pose.EatsLow * 34.0 + Pose.Push * (62.0 + 22.0 * Pose.Effort) + Pose.Pull * (80.0 - 26.0 * Pose.Effort) + Pose.Grab * (46.0 + 14.0 * Pose.Effort)
 		+ Pose.Talk * (22.0 + 10.0 * Chat) + Pose.Pant * 12.0;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{

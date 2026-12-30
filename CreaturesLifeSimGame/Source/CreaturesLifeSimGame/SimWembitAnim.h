@@ -37,6 +37,7 @@ struct FWembitPose
 
 	// What it is doing with a thing in reach, as shares.
 	double Holds = 0.0;     // Share: it eats from its paws, and does not bend down to the ground.
+	double EatsLow = 0.0;   // Share: it eats from the ground, which is far down for it.
 	double Eat = 0.0;
 	double Push = 0.0;
 	double Pull = 0.0;

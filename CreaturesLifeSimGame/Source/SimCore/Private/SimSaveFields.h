@@ -329,7 +329,7 @@ struct FSaveFields
 		Ar.All(V.Id, V.Area, V.Position, V.Facing, V.Doing, V.bWalkedLastStep, V.Hunger, V.Tiredness, V.Fear, V.Trust, V.DenArea, V.Den,
 			V.FoodSeen, V.HandTouchedAtStep, V.bLastTouchWasSlap, V.BitesEaten, V.TimesWarned, V.MetresWalked, V.GoalArea, V.Goal,
 			V.bToDen, V.FoodId, V.AwayFrom, V.UntilStep, V.CalmUntilStep, V.PlanUntilStep, V.NextBiteStep, V.Random,
-			V.Temper, V.TargetId, V.TimesCharged, V.TimesStruck, V.TimesTookEgg, V.NextEggStep);
+			V.Temper, V.TargetId, V.TimesCharged, V.TimesStruck, V.TimesTookEgg, V.NextEggStep, V.GetsUpUntilStep);
 	}
 
 	template <typename A>
@@ -573,7 +573,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FBrain, 83432);
 	SIM_SAVE_SIZE(FSimRandom, 16);
 	SIM_SAVE_SIZE(FCreature, 109424);
-	SIM_SAVE_SIZE(FSnaggle, 280);
+	SIM_SAVE_SIZE(FSnaggle, 288);
 	SIM_SAVE_SIZE(FWorld, 896);
 #undef SIM_SAVE_SIZE
 #endif
