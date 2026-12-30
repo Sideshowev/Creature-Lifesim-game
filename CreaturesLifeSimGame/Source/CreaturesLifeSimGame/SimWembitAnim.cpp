@@ -105,7 +105,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Lean = Walk * 3.0 + Run * 11.0;
 
 	Bend(Pelvis, Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown), FVector(0.0, 0.0, Bob));
-	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean));
+	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean - 13.0 * Pose.Stoop));
 	Bend(Chest, Around(Z, -0.8 * Sway) * Around(Y, -0.6 * Rock));
 
 	for (int32 Side = 0; Side < 2; ++Side)
@@ -144,7 +144,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// The head stays level, and looks where its mind is.
-	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean - 0.35 * Pose.LookDown));
+	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 5.0 * Pose.Stoop - 0.35 * Pose.LookDown));
 	Bend(Head, Around(Z, -0.65 * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
 
 	// What hangs or stands on it comes after.
@@ -158,7 +158,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// Whatever hangs on a bone grows with it.
-	const auto Grow = [&Output, &Bones](const FName& Name, double Size)
+	const auto Grow = [&Output, &Bones](const FName& Name, const FVector& Size)
 	{
 		const int32 Found = Bones.GetPoseBoneIndexForBoneName(Name);
 		const FCompactPoseBoneIndex Bone = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
@@ -169,10 +169,20 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	};
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		Grow(Ears[Side], Pose.EarSize);
-		Grow(Feelers[Side], Pose.FeelerSize);
+		Grow(Ears[Side], FVector(Pose.EarSize));
+		Grow(Feelers[Side], FVector(Pose.FeelerSize));
 	}
-	Grow(Tail[0], Pose.TailSize);
+
+	// The body's own bones stand with their Y up, so this is to the sides and to front and back.
+	// Whatever hangs on the body, but for the legs, keeps its shape.
+	const FVector Wide(Pose.Width, 1.0, Pose.Width);
+	const FVector Back = FVector::OneVector / Wide;
+	Grow(Pelvis, Wide);
+	Grow(Neck, Back);
+	Grow(Arms[0], Back);
+	Grow(Arms[1], Back);
+	Grow(Tail[0], Back * Pose.TailSize);
+	Grow(Head, FVector(Pose.HeadSize));
 	return true;
 }
 

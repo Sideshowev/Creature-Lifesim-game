@@ -31,6 +31,9 @@ struct FWembitPose
 	double EarSize = 1.0;
 	double FeelerSize = 1.0;
 	double TailSize = 1.0;
+	double HeadSize = 1.0;
+	double Width = 1.0;      // Of the body and legs, against their height.
+	double Stoop = 0.0;      // Share: bent with age.
 };
 
 // Works out the bones, on Unreal's own threads.

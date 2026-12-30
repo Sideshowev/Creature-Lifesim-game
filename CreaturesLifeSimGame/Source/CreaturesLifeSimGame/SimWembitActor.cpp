@@ -28,6 +28,16 @@ namespace
 	constexpr double LieDownSeconds = 0.6;
 	constexpr double BreathSeconds = 3.5;     // One breath of a sleeper.
 	constexpr double BreathSwell = 0.02;
+	constexpr double GrowsPerSecond = 0.012;  // Of a standard adult's height. From hatchling to child in under half a minute.
+	constexpr double ChangesPerSecond = 0.04; // Of a stage's own shape.
+	constexpr double ChildYouth = 0.5;
+	constexpr double BabyHead = 0.24;         // How much larger a hatchling's head is against its body.
+	constexpr double BabyEars = -0.12;
+	constexpr double BabyTail = -0.25;
+	constexpr double BabyWidth = 0.05;
+	constexpr double BuildWidth = 0.4;        // Between the slimmest build and the stockiest.
+	constexpr double GreyRichness = 0.6;      // How much of its color an old coat loses.
+	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
 	constexpr double FeltFrom = 0.4;          // A drive this strong shows. From 0.5 on a wembit speaks of it as well.
 	constexpr int64 TouchSteps = 8 * 20;      // How long a scratch or a slap shows: 8 seconds of 20 steps.
 	constexpr double ShortestMood = 3.0;      // Seconds.
@@ -102,7 +112,7 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 	AddTickPrerequisiteActor(Valley); // The valley steps the world first.
 }
 
-USkeletalMeshComponent* ASimWembitActor::AddModel(const FWorldCreature& Creature)
+USkeletalMeshComponent* ASimWembitActor::AddModel()
 {
 	USkeletalMeshComponent* Model = NewObject<USkeletalMeshComponent>(this);
 	Model->SetupAttachment(RootComponent);
@@ -113,13 +123,15 @@ USkeletalMeshComponent* ASimWembitActor::AddModel(const FWorldCreature& Creature
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->bEnableUpdateRateOptimizations = true; // Far away it moves in fewer frames.
 	Model->RegisterComponent();
-	Dress(*Model, Creature);
 	return Model;
 }
 
-void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature) const
+void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const
 {
-	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
+	FLooksGenes Looks = Creature.Creature.GetGenes().Looks;
+	Looks.CoatRichness *= 1.0 - GreyRichness * Grey;
+	Looks.MarkingRichness *= 1.0 - GreyRichness * Grey;
+	Looks.CoatLightness = FMath::Lerp(Looks.CoatLightness, 1.0, GreyLightness * Grey);
 
 	// The model was painted as the standard wembit, cream with sage dapples. Others are dyed from there.
 	const FLooksGenes Standard;
@@ -152,12 +164,34 @@ void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature&
 			Own->SetVectorParameterValue(TEXT("Eye"), Eye);
 		}
 	}
+}
 
-	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Model.GetAnimInstance()))
+void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	const FCreatureGenes& Genes = Creature.Creature.GetGenes();
+	const ELifeStage Stage = Creature.Creature.GetStage();
+	const double Youth = Stage == ELifeStage::Baby ? 1.0 : Stage == ELifeStage::Child ? ChildYouth : 0.0;
+	const double Age = Stage == ELifeStage::Old ? 1.0 : 0.0;
+	const bool bAtOnce = Seconds < 0.0;
+	Wembit.Size = bAtOnce ? Genes.Body.Size : FMath::FInterpConstantTo(Wembit.Size, Genes.Body.Size, Seconds, GrowsPerSecond);
+	Wembit.Youth = bAtOnce ? Youth : FMath::FInterpConstantTo(Wembit.Youth, Youth, Seconds, ChangesPerSecond);
+	Wembit.Age = bAtOnce ? Age : FMath::FInterpConstantTo(Wembit.Age, Age, Seconds, ChangesPerSecond);
+
+	if (bAtOnce || FMath::Abs(Wembit.Age - Wembit.AgeDressed) > 0.05 || (Wembit.Age == Age && Wembit.AgeDressed != Age))
 	{
-		Anim->Pose.EarSize = Looks.EarSize;
-		Anim->Pose.FeelerSize = Looks.AntennaLength;
-		Anim->Pose.TailSize = Looks.TailFluff;
+		Dress(*Wembit.Model, Creature, Wembit.Age);
+		Wembit.AgeDressed = Wembit.Age;
+	}
+
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+	{
+		FWembitPose& Pose = Anim->Pose;
+		Pose.EarSize = Genes.Looks.EarSize * (1.0 + BabyEars * Wembit.Youth);
+		Pose.FeelerSize = Genes.Looks.AntennaLength;
+		Pose.TailSize = Genes.Looks.TailFluff * (1.0 + BabyTail * Wembit.Youth);
+		Pose.HeadSize = 1.0 + BabyHead * Wembit.Youth;
+		Pose.Width = 1.0 + BuildWidth * (Genes.Looks.Build - 0.5) + BabyWidth * Wembit.Youth;
+		Pose.Stoop = Wembit.Age;
 	}
 }
 
@@ -305,19 +339,21 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			continue;
 		}
 
-		const double Size = Creature.Creature.GetGenes().Body.Size;
-		const double Scale = Size * MetresAtSizeOne / ModelMetres;
 		const bool bLying = Creature.Creature.IsSleeping() || Creature.Creature.IsDead();
 		FShownWembit& Wembit = Shown.FindOrAdd(Creature.Id);
 		if (!Wembit.Model)
 		{
-			Wembit.Model = AddModel(Creature);
+			Wembit.Model = AddModel();
+			Grow(Wembit, Creature, -1.0);
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
 			Wembit.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
 			Wembit.HurtUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Critter)];
 		}
 		Wembit.bSeen = true;
+		Grow(Wembit, Creature, DeltaSeconds);
+		const double Size = Wembit.Size;
+		const double Scale = Size * MetresAtSizeOne / ModelMetres;
 		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds : -DeltaSeconds) / LieDownSeconds, 0.0, 1.0);
 		const double Lying = FMath::SmoothStep(0.0, 1.0, Wembit.Lying);
 		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * LyingLift * Size);

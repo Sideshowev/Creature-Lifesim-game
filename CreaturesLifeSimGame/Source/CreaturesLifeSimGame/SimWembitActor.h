@@ -33,6 +33,10 @@ struct FShownWembit
 	EWembitMood Mood = EWembitMood::Count; // None yet.
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
+	double Size = 0.0;         // It grows on screen over a while, where the wembit itself grows at once.
+	double Youth = 0.0;        // Share: a hatchling's shape.
+	double Age = 0.0;          // Share: bent and grey.
+	double AgeDressed = 0.0;   // The share of grey that its coat has now.
 	bool bSeen = false;        // Still in the world in this frame.
 };
 
@@ -50,8 +54,9 @@ public:
 	void SetValley(ASimValleyActor* InValley); // Takes over from the plain shapes, if the model is there.
 
 private:
-	USkeletalMeshComponent* AddModel(const FWorldCreature& Creature);
-	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature) const; // In its own colours and shape.
+	USkeletalMeshComponent* AddModel();
+	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
+	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	bool FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
