@@ -69,6 +69,46 @@ SIM_TEST(Creature_SleepsAndWakes)
 	SIM_CHECK(Life.StepsAsleep < 3 * StepsPerHour);
 }
 
+SIM_TEST(Creature_PainDoesNotMakeItSleepAndWakeOverAndOver)
+{
+	// One that was tired and hurt fell asleep and woke at every other step.
+	for (int Case = 0; Case < 3; ++Case)
+	{
+		FCreature Creature(SimGenome::MakeStarter(Case), ESex::Female, 31, static_cast<std::uint64_t>(Case) + 1);
+		Creature.GetChemistry().Set(EChemical::Energy, 1.0);
+		Creature.GetChemistry().Set(EChemical::Tiredness, 0.6);
+		int Changes = 0;
+		int WornOut = 0;
+		for (int Step = 0; Step < StepsPerHour / 2; ++Step)
+		{
+			// The pain stays as it is, a little more than it can sleep with.
+			Creature.GetChemistry().Set(EChemical::Pain, Creature.GetGenes().WakeWhenPainAbove + 0.05);
+			const bool bWas = Creature.IsSleeping();
+			const bool bMust = Creature.GetChemistry().MustSleep();
+			Creature.Step(FCreatureSenses());
+			Changes += bWas != Creature.IsSleeping() ? 1 : 0;
+			WornOut += bMust && !bWas ? 1 : 0;
+			SIM_CHECK(bWas || !Creature.IsSleeping() || bMust);
+		}
+		SIM_CHECK(Changes <= 2 * WornOut + 1);
+		SIM_CHECK(Changes < 60);
+
+		// Once the pain is gone, it sleeps as it always did.
+		Creature.GetChemistry().Set(EChemical::Tiredness, 0.96);
+		for (int Step = 0; Step < 200; ++Step)
+		{
+			Creature.GetChemistry().Set(EChemical::Pain, 0.0);
+			Creature.Step(FCreatureSenses());
+		}
+		SIM_CHECK(Creature.IsSleeping());
+		// And a slap in an ordinary sleep still wakes it at once.
+		Creature.GetChemistry().Set(EChemical::Tiredness, 0.5);
+		Creature.GetChemistry().Set(EChemical::Pain, 0.9);
+		Creature.Step(FCreatureSenses());
+		SIM_CHECK(!Creature.IsSleeping());
+	}
+}
+
 SIM_TEST(Creature_SameSeedSameLife)
 {
 	const FLifeResult A = LiveBesideFruit(true, true, StepsPerHour, 25);

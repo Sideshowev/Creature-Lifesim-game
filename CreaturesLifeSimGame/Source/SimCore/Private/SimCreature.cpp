@@ -5,6 +5,13 @@
 #include <cmath>
 #include <cstddef>
 
+namespace
+{
+	// How much tiredness one that dropped off worn out sleeps off before pain can wake it.
+	// About a minute.
+	constexpr double WornOutSleepsOff = 0.05;
+}
+
 FCreature::FCreature(const FCreatureGenes& InGenes, std::uint64_t Seed, std::uint64_t Stream)
 	: Genes(InGenes)
 	, Chemistry(InGenes.Chemistry)
@@ -147,9 +154,14 @@ void FCreature::Step(const FCreatureSenses& Senses)
 	const double Tiredness = Chemistry.GetDrive(EDrive::Tiredness);
 
 	// Falling asleep and waking.
+	// Pain that would wake it also keeps it from dozing off. Without that, one that
+	// was hurt and tired fell asleep and woke at every other step. Only when it is
+	// worn out does it sleep through the pain, and then for a short while at least.
+	const bool bTooSore = Chemistry.Get(EChemical::Pain) > Genes.WakeWhenPainAbove;
 	if (bSleeping)
 	{
-		if (Tiredness <= Genes.WakeWhenTirednessBelow || Chemistry.Get(EChemical::Pain) > Genes.WakeWhenPainAbove)
+		const bool bWornOut = Tiredness > Genes.Chemistry.ForceSleepAt - WornOutSleepsOff;
+		if (Tiredness <= Genes.WakeWhenTirednessBelow || (bTooSore && !bWornOut))
 		{
 			bSleeping = false;
 		}
@@ -162,7 +174,7 @@ void FCreature::Step(const FCreatureSenses& Senses)
 		const bool bDozedOff = TiredRestSteps >= static_cast<int>(Genes.RestToSleepSeconds * FSimClock::StepsPerSecond);
 
 		const bool bChoseSleep = bTired && Action == EAction::Sleep && (!Senses.bInWorld || Senses.bMaySleep);
-		if (Chemistry.MustSleep() || bDozedOff || bChoseSleep)
+		if (Chemistry.MustSleep() || (!bTooSore && (bDozedOff || bChoseSleep)))
 		{
 			bSleeping = true;
 			TiredRestSteps = 0;
