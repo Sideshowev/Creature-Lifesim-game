@@ -46,6 +46,9 @@ namespace
 	constexpr double SitsAfterMost = 7.0;
 	constexpr double IdleWaitLeast = 0.8;     // From one small thing it does to the next.
 	constexpr double IdleWaitMost = 3.5;
+	constexpr double MoodWaitLeast = 3.0;     // The same for one that is hungry or bored: it shows that in between.
+	constexpr double MoodWaitMost = 7.0;
+	constexpr double MoodAfter = 0.5;         // Seconds of standing before its body shows the mood. Not at every short stop.
 	constexpr double LetsGoSeconds = 0.6;
 	constexpr double LaidRests = 0.9;         // Then she gets up,
 	constexpr double StepOffMetres = 0.45;    // steps off it, at a size of 1,
@@ -696,11 +699,12 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	const bool bAbout = Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared && Mood != EWembitMood::Cross && Wembit.Lying <= 0.0 && Wembit.WokeSeconds > StretchSeconds
 		&& Wembit.Settle <= 0.0 && Wembit.StepOff <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds && FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) > TouchShowsWithin;
 	const bool bIdles = bAbout && !bWithAnother && Busy < 0.1 && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
+	const bool bShowsMood = Mood == EWembitMood::Hungry || Mood == EWembitMood::Bored;
 	if (!bIdles)
 	{
 		Wembit.StillSeconds = 0.0;
 		Wembit.IdleAct = 0;
-		Wembit.IdleSeconds = FMath::FRandRange(0.3, 0.7 * IdleWaitMost);
+		Wembit.IdleSeconds = bShowsMood ? FMath::FRandRange(MoodWaitLeast, MoodWaitMost) : FMath::FRandRange(0.3, 0.7 * IdleWaitMost);
 		Wembit.SitsAfter = FMath::FRandRange(SitsAfterLeast, SitsAfterMost) * (1.0 - 0.6 * Wembit.Age);
 	}
 	else
@@ -710,7 +714,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 		if (Wembit.IdleSeconds <= 0.0 && Wembit.IdleAct != 0)
 		{
 			Wembit.IdleAct = 0;
-			Wembit.IdleSeconds = FMath::FRandRange(IdleWaitLeast, IdleWaitMost);
+			Wembit.IdleSeconds = bShowsMood ? FMath::FRandRange(MoodWaitLeast, MoodWaitMost) : FMath::FRandRange(IdleWaitLeast, IdleWaitMost);
 		}
 		else if (Wembit.IdleSeconds <= 0.0 && Mood != EWembitMood::Sleepy && Mood != EWembitMood::Sad) // Those two are not up to it.
 		{
@@ -727,7 +731,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	Pose.Wash = FMath::FInterpTo(Pose.Wash, Wembit.IdleAct == 1 ? 1.0 : 0.0, Seconds, Fast);
 	Pose.ScratchEar = FMath::FInterpTo(Pose.ScratchEar, Wembit.IdleAct == 2 ? 1.0 : 0.0, Seconds, Fast);
 	Pose.Sniff = FMath::FInterpTo(Pose.Sniff, Wembit.IdleAct == 3 ? 1.0 : 0.0, Seconds, Fast);
-	const bool bNothingElse = bIdles && Wembit.IdleAct == 0;
+	const bool bNothingElse = bIdles && Wembit.IdleAct == 0 && Wembit.StillSeconds > MoodAfter;
 	Pose.Peckish = FMath::FInterpTo(Pose.Peckish, bNothingElse && Mood == EWembitMood::Hungry ? 1.0 : 0.0, Seconds, Fast);
 	Pose.Fidget = FMath::FInterpTo(Pose.Fidget, bNothingElse && Mood == EWembitMood::Bored ? 1.0 : 0.0, Seconds, bIdles ? 3.0 : 14.0);
 	Pose.Nod = FMath::FInterpTo(Pose.Nod, bNothingElse && Mood == EWembitMood::Sleepy ? 1.0 : 0.0, Seconds, bIdles ? 3.0 : 14.0);
