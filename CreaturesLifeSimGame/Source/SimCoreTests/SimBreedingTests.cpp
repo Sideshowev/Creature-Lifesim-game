@@ -3,11 +3,14 @@
 
 #include "SimTest.h"
 #include "SimClock.h"
+#include "SimOpenValley.h"
 #include "SimWorldKit.h"
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -867,4 +870,132 @@ SIM_TEST(Breeding_AdultsInTheValleyHaveYoungWithNobodyHelping)
 	}
 	SIM_CHECK(Mothers >= 1);
 	SIM_CHECK(World.GetLivingCreatureCount() >= 4);
+}
+
+SIM_TEST(Breeding_PlayWorksInASmallRoomAndASaveInTheMiddleCarriesOnExactly)
+{
+	FWorld World(81);
+	FAreaSetup Small;
+	Small.HalfSize = FVec2{1.6, 1.6};
+	const int Room = World.AddArea(Small);
+	const int A = World.AddCreature(Child(0, ESex::Female, 1), Room, FVec2{-0.5, 0.0});
+	const int B = World.AddCreature(Child(1, ESex::Male, 2), Room, FVec2{0.8, 0.0});
+	int Waited = 0;
+	while (World.FindCreature(A)->PlaysWithId != B && Waited < 600 * StepsPerSecond)
+	{
+		for (const int Id : {A, B})
+		{
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Boredom, 0.6);
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+		}
+		World.Step();
+		++Waited;
+	}
+	SIM_CHECK(World.FindCreature(A)->PlaysWithId == B);
+	for (int Step = 0; Step < 4 * StepsPerSecond; ++Step)
+	{
+		World.Step();
+	}
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.FindCreature(A)->PlaysWithId == B);
+	for (int Step = 0; Step < 120 * StepsPerSecond; ++Step)
+	{
+		World.Step();
+		Copy.Step();
+		const FVec2 At = World.FindCreature(A)->Position;
+		SIM_CHECK(std::fabs(At.X) <= 1.6 && std::fabs(At.Y) <= 1.6);
+	}
+	SIM_CHECK(World.FindCreature(A)->TimesCaught + World.FindCreature(B)->TimesCaught >= 2);
+	std::vector<std::uint8_t> Again;
+	World.Save(Bytes);
+	Copy.Save(Again);
+	SIM_CHECK(Bytes == Again);
+}
+
+SIM_TEST(Breeding_ABabyFindsItsParentUpTheRampAndTwoUpsetOnesAreBothCalmed)
+{
+	// 0: its mother is up on the deck. 1: she is dead, and its father is there.
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		FWorld World(92);
+		const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+		const FVec2 Up = World.GetArea(Valley.Deck).Setup.Centre;
+		const FAreaSetup Ramp = World.GetArea(Valley.Ramp).Setup;
+		const FVec2 Down{Ramp.Centre.X, Ramp.Centre.Y + Ramp.HalfSize.Y + 1.0};
+		const int Mother = World.AddCreature(Adult(0, ESex::Female, 1), Valley.Deck, Up);
+		const int Father = World.AddCreature(Adult(1, ESex::Male, 2), Valley.Deck, Up);
+		World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Valley.SouthMeadow, Down, 1.0, Mother, Father);
+		World.AddEgg(SimGenome::MakeStarter(2), ESex::Female, Valley.SouthMeadow, FVec2{Down.X + 0.5, Down.Y}, 1.0, Mother, Father);
+		Run(World, 10.0);
+		SIM_CHECK(World.GetCreatureCount() == 4);
+		const int First = World.GetCreatureAt(2).Id;
+		const int Second = World.GetCreatureAt(3).Id;
+		if (Case == 1)
+		{
+			World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+			World.Step();
+			World.FindCreature(Mother)->DeadSeconds = 30.0;
+		}
+		const int Parent = Case == 0 ? Mother : Father;
+		int Reached = 0;
+		for (int Step = 0; Step < 180 * StepsPerSecond; ++Step)
+		{
+			World.FindCreature(Parent)->Area = Valley.Deck; // The parent stays up there.
+			World.FindCreature(Parent)->Position = Up;
+			World.Step();
+			for (const int Id : {First, Second})
+			{
+				const FWorldCreature& Baby = *World.FindCreature(Id);
+				if (Baby.Area == Valley.Deck && std::hypot(Baby.Position.X - Up.X, Baby.Position.Y - Up.Y) < 1.6)
+				{
+					Reached |= Id == First ? 1 : 2;
+				}
+			}
+		}
+		SIM_CHECK(Reached == 3);
+
+		// They hold each other across the opening between the ramp and the deck too.
+		{
+			const double Top = Ramp.Centre.Y - Ramp.HalfSize.Y;
+			FWorldCreature& Baby = *World.FindCreature(First);
+			FWorldCreature& Big = *World.FindCreature(Parent);
+			Baby.Area = Valley.Ramp;
+			Baby.Position = FVec2{Ramp.Centre.X, Top + 0.15};
+			Big.Area = Valley.Deck;
+			Big.Position = FVec2{Ramp.Centre.X, Top - 0.15};
+			Baby.Danger = 0.0;
+			Baby.Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+			Big.Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+			if (!Baby.Creature.IsSleeping() && !Big.Creature.IsSleeping())
+			{
+				SIM_CHECK(World.GetHeldId(Baby) == Parent && World.GetHeldId(Big) == First);
+			}
+			SIM_CHECK(!Baby.Creature.IsSleeping() && !Big.Creature.IsSleeping());
+			Big.Position = Up;
+		}
+
+		// Now both are upset, one on the ramp and one on the deck.
+		for (const int Id : {First, Second})
+		{
+			FWorldCreature& Baby = *World.FindCreature(Id);
+			Baby.Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+			Baby.Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+			Baby.Area = Id == First ? Valley.Ramp : Valley.Deck;
+			Baby.Position = Id == First ? FVec2{Ramp.Centre.X, Ramp.Centre.Y} : FVec2{Up.X + 1.0, Up.Y};
+		}
+		int Held = 0;
+		int Steps = 0;
+		while (Steps < 60 * StepsPerSecond && (World.FindCreature(First)->Creature.GetChemistry().Get(EChemical::Fear) > 0.1 || World.FindCreature(Second)->Creature.GetChemistry().Get(EChemical::Fear) > 0.1))
+		{
+			World.Step();
+			Held |= World.GetHeldId(*World.FindCreature(First)) == Parent ? 1 : 0;
+			Held |= World.GetHeldId(*World.FindCreature(Second)) == Parent ? 2 : 0;
+			++Steps;
+		}
+		SIM_CHECK(Held == 3);
+		SIM_CHECK(Steps < 40 * StepsPerSecond);
+	}
 }

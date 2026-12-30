@@ -2576,7 +2576,7 @@ int FWorld::GetHeldId(const FWorldCreature& Body) const
 		OtherId = Baby->Id;
 	}
 	const FWorldCreature* Other = FindCreature(OtherId);
-	const bool bHolds = Other != nullptr && Other->Area == Body.Area && Distance(Other->Position, Body.Position) <= HoldsWithin + 0.05;
+	const bool bHolds = Other != nullptr && CanReach(Body.Area, Body.Position, Other->Area, Other->Position) && Distance(Other->Position, Body.Position) <= HoldsWithin + 0.05;
 	return bHolds ? OtherId : SimWorld::NoCreature;
 }
 

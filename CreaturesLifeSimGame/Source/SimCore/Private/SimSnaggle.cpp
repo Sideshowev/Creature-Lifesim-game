@@ -581,14 +581,20 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	SnaggleDo(S, ESnaggleDoing::Roaming, 60.0);
 }
 
-void FWorld::SnaggleShoves(const FSnaggle& S)
+void FWorld::SnaggleShoves(FSnaggle& S)
 {
+	FVec2 To = S.Goal;
+	if (S.Area != S.GoalArea)
+	{
+		const int Link = NextLinkToward(S.Area, S.GoalArea);
+		To = Link >= 0 ? CrossingPoint(Link, S.Position, S.Goal) : S.Goal;
+	}
 	for (FWorldCreature& Body : Creatures)
 	{
 		const double Dx = Body.Position.X - S.Position.X;
 		const double Dy = Body.Position.Y - S.Position.Y;
 		const double Far = std::hypot(Dx, Dy);
-		if (Far >= ShoveApart || Body.Creature.IsDead() || Body.Creature.IsSleeping() || !CanReach(S.Area, S.Position, Body.Area, Body.Position))
+		if (Far >= ShoveApart || !CanReach(S.Area, S.Position, Body.Area, Body.Position))
 		{
 			continue;
 		}
@@ -597,7 +603,15 @@ void FWorld::SnaggleShoves(const FSnaggle& S)
 		const double SideY = std::cos(S.Facing);
 		const double Way = Dx * SideX + Dy * SideY >= 0.0 ? 1.0 : -1.0;
 		const double Move = std::fmin(ShoveApart - Far, ShoveSpeed * StepSeconds);
-		Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Way * SideX * Move, Body.Position.Y + Way * SideY * Move});
+		if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping())
+		{
+			Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Way * SideX * Move, Body.Position.Y + Way * SideY * Move});
+		}
+		else if (SnaggleApart(Body.Position, To) > ShoveApart)
+		{
+			// Not when the way leads right past it: then it would never get there.
+			S.Position = ClampToArea(S.Area, FVec2{S.Position.X - Way * SideX * Move, S.Position.Y - Way * SideY * Move});
+		}
 	}
 }
 

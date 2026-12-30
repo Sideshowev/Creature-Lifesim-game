@@ -814,7 +814,7 @@ private:
 	bool SnaggleMayEnter(int Area) const;
 	bool SnaggleRaids(const FSnaggle& S, int FoodId) const;   // Is this food it would have to snatch?
 	void SnaggleTakes(FSnaggle& S, const FWorldObject& Food);
-	void SnaggleShoves(const FSnaggle& S);       // Those in its way go to the side.
+	void SnaggleShoves(FSnaggle& S);             // Those in its way go to the side. It goes round one that lies there.
 	const FSnaggle* NearestSnaggle(FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateTroubleOneSecond();

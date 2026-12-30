@@ -534,3 +534,84 @@ SIM_TEST(Snaggle_ShouldersAsideWhoeverIsInItsWay)
 		SIM_CHECK(Health > 0.99);
 	}
 }
+
+SIM_TEST(Snaggle_GoesRoundOneThatSleepsAndPushesNobodyOffTheDeck)
+{
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		FMeadow M(36);
+		M.World.AddObject(M.Types.Fruit, M.Area, FVec2{6.0, 0.0});
+		const int Id = M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, FVec2{2.0, 0.05});
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		M.World.FindCreature(Id)->Creature.GetChemistry().Set(Case == 0 ? EChemical::Tiredness : EChemical::Health, Case == 0 ? 1.0 : 0.0);
+		for (int Step = 0; Step < 60 * 20 && Case == 0 && !M.World.FindCreature(Id)->Creature.IsSleeping(); ++Step)
+		{
+			S.Position = FVec2{-3.0, 0.0};
+			M.World.Step();
+		}
+		FWorldCreature& Body = *M.World.FindCreature(Id);
+		Body.Position = FVec2{2.0, 0.05};
+		S.Position = FVec2{-3.0, 0.0};
+		double Closest = 100.0;
+		for (int Step = 0; Step < 30 * 20 && S.Position.X < 4.0; ++Step)
+		{
+			M.World.Step();
+			Closest = std::fmin(Closest, std::hypot(Body.Position.X - S.Position.X, Body.Position.Y - S.Position.Y));
+		}
+		SIM_CHECK(S.Position.X >= 4.0);
+		SIM_CHECK(Closest > 0.55);
+		SIM_CHECK(std::hypot(Body.Position.X - 2.0, Body.Position.Y - 0.05) < 0.01 || !(Body.Creature.IsSleeping() || Body.Creature.IsDead()));
+	}
+
+	// Up on the deck, with its back to the edge.
+	FWorld World(37);
+	const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+	SimOpenValley::AddSnaggle(World, Valley);
+	const FAreaSetup Deck = World.GetArea(Valley.Deck).Setup;
+	const FVec2 Edge{Deck.Centre.X + Deck.HalfSize.X - 0.1, Deck.Centre.Y};
+	const int Id = World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, Valley.Deck, Edge);
+	FSnaggle& S = const_cast<FSnaggle&>(World.GetSnaggleAt(0));
+	for (int Step = 0; Step < 20 * 20; ++Step)
+	{
+		S.Area = Valley.Deck;
+		S.Position = FVec2{Edge.X - 0.5, Deck.Centre.Y + 0.1 * (Step % 20) - 1.0};
+		World.Step();
+		const FWorldCreature& Body = *World.FindCreature(Id);
+		const FAreaSetup Setup = World.GetArea(Body.Area).Setup;
+		SIM_CHECK(std::fabs(Body.Position.X - Setup.Centre.X) <= Setup.HalfSize.X + 1e-9 && std::fabs(Body.Position.Y - Setup.Centre.Y) <= Setup.HalfSize.Y + 1e-9);
+	}
+}
+
+SIM_TEST(Snaggle_ASaveInTheMiddleOfARaidCarriesOnExactly)
+{
+	// Saved while it runs in, and while it is scolded for what it carries off.
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		FMeadow M(33);
+		M.World.AddObject(M.Types.Fruit, M.Area, FVec2{6.0, 0.0});
+		const int Id = M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, FVec2{7.0, 0.0});
+		M.World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		bool bThere = false;
+		for (int Step = 0; Step < 30 * 20 && !bThere; ++Step)
+		{
+			FWorldCreature& Body = *M.World.FindCreature(Id);
+			if (S.Doing != ESnaggleDoing::CarryingOff)
+			{
+				Body.Position = FVec2{7.0, 0.0};
+				Body.Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+			}
+			M.World.Step();
+			bThere = Case == 0 ? S.Doing == ESnaggleDoing::Raiding : M.World.GetScoldedId(Body) == 0;
+		}
+		SIM_CHECK(bThere);
+		const std::vector<std::uint8_t> Saved = BytesOf(M.World);
+		FWorld Copy;
+		SIM_CHECK(Copy.Load(Saved.data(), Saved.size()) == ELoadResult::Ok);
+		Run(M.World, 120.0);
+		Run(Copy, 120.0);
+		SIM_CHECK(BytesOf(Copy) == BytesOf(M.World));
+	}
+}
