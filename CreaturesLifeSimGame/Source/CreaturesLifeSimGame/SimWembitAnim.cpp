@@ -36,6 +36,35 @@ namespace
 	const FVector PalmFaces[] = { FVector(-0.862, 0.397, -0.315), FVector(0.891, 0.247, -0.382) };
 	const FVector FingersPoint[] = { FVector(-0.208, -0.963, -0.144), FVector(0.144, -0.965, -0.202) };
 
+	// Two bones in each finger and in the thumb. At rest they are turned as the hand is.
+	const FName FingerNames[2][4][2] = {
+		{ { "thumb_01_l", "thumb_02_l" }, { "index_01_l", "index_02_l" }, { "middle_01_l", "middle_02_l" }, { "ring_01_l", "ring_02_l" } },
+		{ { "thumb_01_r", "thumb_02_r" }, { "index_01_r", "index_02_r" }, { "middle_01_r", "middle_02_r" }, { "ring_01_r", "ring_02_r" } }
+	};
+	constexpr double FingerThick = 0.46;         // From its middle to its skin.
+	constexpr double FingerOpens = -35.0;        // Degrees at most that each joint bends back,
+	constexpr double KnuckleGives = 1.05;        // The hand cups itself round a thing that a finger is too short for.
+	constexpr double FingerCloses = 80.0;        // and towards the palm.
+
+	void CurlFinger(FPoseContext& Output, const FName (&Names)[2], const FVector& Palm, double First, double Second)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		const int32 Found[2] = { Bones.GetPoseBoneIndexForBoneName(Names[0]), Bones.GetPoseBoneIndexForBoneName(Names[1]) };
+		if (Found[0] == INDEX_NONE || Found[1] == INDEX_NONE)
+		{
+			return;
+		}
+		const FCompactPoseBoneIndex Knuckle = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found[0]));
+		const FCompactPoseBoneIndex TipBone = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found[1]));
+		if (Knuckle == INDEX_NONE || TipBone == INDEX_NONE)
+		{
+			return;
+		}
+		const FVector Hinge = FVector::CrossProduct(Output.Pose[TipBone].GetTranslation(), Palm).GetSafeNormal();
+		Output.Pose[Knuckle].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(First)) * Output.Pose[Knuckle].GetRotation()).GetNormalized());
+		Output.Pose[TipBone].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(Second)) * Output.Pose[TipBone].GetRotation()).GetNormalized());
+	}
+
 	double StandingShare(double Scamper)
 	{
 		return FMath::Lerp(StandingWalking, StandingScampering, Scamper);
@@ -361,6 +390,10 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Bend(Head, Around(X, Pose.Scold * (5.0 + 5.0 * Shaken)));
 	Bend(Arms[1], Around(Y, 40.0 * Scolds) * Around(X, Scolds * (88.0 + 34.0 * Shaken)));
 	Bend(Arms[0], Around(Y, -26.0 * Scolds));
+	for (const FName (&Names)[2] : FingerNames[1]) // The hand it shakes is a fist.
+	{
+		CurlFinger(Output, Names, PalmFaces[1], 62.0 * Scolds, 78.0 * Scolds);
+	}
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		Bend(Ears[Side], Around(Y, (Side == 0 ? -10.0 : 10.0) * Pose.Scold));
@@ -638,6 +671,74 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			FTransform& At = Output.Pose[Arm[Side][Part]];
 			At.SetTranslation(Above.InverseTransformPosition(ArmsAt[Part].GetLocation()));
 			At.SetRotation((Above.GetRotation().Inverse() * ArmsAt[Part].GetRotation()).GetNormalized());
+		}
+
+		// Each finger closes until it meets the thing: first at its knuckle, and then its tip.
+		const auto OffSkin = [&](const FVector& InHand)
+		{
+			const FVector At = Reach.Wrist + Reach.Hand.RotateVector(InHand * Wrist[Side].GetScale3D()) - Middle;
+			if (bFlat)
+			{
+				return -(At | Ahead) - FingerThick;
+			}
+			const FVector Part(At.X / Round, At.Y / Round, At.Z / Tall);
+			const double Size = FMath::Max(Part.Size(), 0.01);
+			return Size * (Size - 1.0) / FVector(Part.X / Round, Part.Y / Round, Part.Z / Tall).Size() - FingerThick;
+		};
+		const auto CloseUntil = [](const auto& Off)
+		{
+			double Open = FingerOpens;
+			double Nearest = Open;
+			double Closest = Off(Open);
+			while (Open < FingerCloses && Off(Open + 5.0) > 0.0)
+			{
+				Open += 5.0;
+				if (Off(Open) < Closest)
+				{
+					Closest = Off(Open);
+					Nearest = Open;
+				}
+			}
+			if (Open >= FingerCloses)
+			{
+				return Nearest; // Too short to touch it.
+			}
+			double Shut = Open + 5.0;
+			for (int32 Try = 0; Try < 5; ++Try)
+			{
+				const double Half = 0.5 * (Open + Shut);
+				(Off(Half) > 0.0 ? Open : Shut) = Half;
+			}
+			return FMath::Min(Open, FingerCloses);
+		};
+		for (const FName (&Names)[2] : FingerNames[Side])
+		{
+			const FCompactPoseBoneIndex Knuckle = Find(Names[0]);
+			const FCompactPoseBoneIndex TipBone = Find(Names[1]);
+			if (Knuckle == INDEX_NONE || TipBone == INDEX_NONE)
+			{
+				continue;
+			}
+			FVector Root = Output.Pose[Knuckle].GetTranslation();
+			const FVector Along2 = Output.Pose[TipBone].GetTranslation();
+			const FVector Tip = Along2.GetSafeNormal() * FMath::Max(Along2.Size() - FingerThick, 0.1);
+			const FVector Hinge = FVector::CrossProduct(Along2, PalmFaces[Side]).GetSafeNormal();
+			// As far as it is out of reach when it points straight at the thing.
+			const FQuat AtIt = Around(Hinge, FingerCloses);
+			const double Gives = FMath::Clamp(OffSkin(Root + AtIt.RotateVector(Along2 + Tip)) / Wrist[Side].GetScale3D().X + 0.25, 0.0, KnuckleGives);
+			Root += PalmFaces[Side] * Gives;
+			Output.Pose[Knuckle].AddToTranslation(PalmFaces[Side] * Gives * Share);
+			const double First = CloseUntil([&](double Degrees)
+			{
+				const FQuat Turn = Around(Hinge, Degrees);
+				return FMath::Min(OffSkin(Root + Turn.RotateVector(Along2)), OffSkin(Root + Turn.RotateVector(Along2 + Around(Hinge, FingerOpens).RotateVector(Tip))));
+			});
+			const FQuat FirstTurn = Around(Hinge, First);
+			const double Second = CloseUntil([&](double Degrees)
+			{
+				return OffSkin(Root + FirstTurn.RotateVector(Along2 + Around(Hinge, Degrees).RotateVector(Tip)));
+			});
+			CurlFinger(Output, Names, PalmFaces[Side], First * Share, Second * Share);
 		}
 	}
 }
