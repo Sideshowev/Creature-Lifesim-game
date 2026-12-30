@@ -13,6 +13,19 @@ you make. Follow these rules exactly.
   unless the brief names them.
 - Never edit files in `briefs/` or `reviews/`.
 
+## When to stop
+
+- Check your work only with the commands the brief and this file name. Write
+  no tests, scripts, or programs of your own unless the brief asks for them. A
+  reviewer does further testing.
+- Create nothing outside the repo folder.
+- Do not look for or install compilers or other tools. The test and build
+  commands below find what they need.
+- Once every check under "Done when" has passed, write your report, commit,
+  and finish at once. Do not repeat a check that passed unless you changed
+  code after it.
+- Do not push, merge, or switch branches. The developer does that.
+
 ## Honesty
 
 - Never say something works unless you ran it and saw it work.
