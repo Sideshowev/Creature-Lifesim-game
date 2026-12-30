@@ -74,6 +74,7 @@ namespace
 
 	// A baby and its mother, and a parent and its egg.
 	constexpr double GoesToDearOne = 0.7;     // Chance, for each place it wanders to.
+	constexpr double SeeksAFriend = 0.5;      // The same for a child, and the nearest other young one that is awake.
 	constexpr double StaysInShellSeconds = 6.0;
 	constexpr double ExploresWithin = 4.0;    // Metres from its mother.
 	constexpr double LagsBehind = 2.5;        // Metres. Further from its mother than this a baby follows.
@@ -2644,6 +2645,30 @@ bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
 	return true;
 }
 
+bool FWorld::FindFriend(const FWorldCreature& Body, FDearOne& Out) const
+{
+	double Nearest = 0.0;
+	bool bFound = false;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		if (Other.Id == Body.Id || !IsYoung(Other) || Other.Creature.IsDead() || Other.Creature.IsSleeping()
+			|| (Other.Area != Body.Area && NextLinkToward(Body.Area, Other.Area) < 0))
+		{
+			continue;
+		}
+		const double Far = Distance(Body.Position, Other.Position);
+		if (!bFound || Far < Nearest)
+		{
+			bFound = true;
+			Nearest = Far;
+			Out.Area = Other.Area;
+			Out.Position = Other.Position;
+			Out.CreatureId = Other.Id;
+		}
+	}
+	return bFound;
+}
+
 void FWorld::KeepApart()
 {
 	const std::size_t Count = Creatures.size();
@@ -3107,7 +3132,8 @@ bool FWorld::Wander(FWorldCreature& Body)
 			}
 		}
 		Body.WanderGoal = RandomPointIn(Body.WanderArea);
-		if (bDear && Random.NextChance(GoesToDearOne))
+		const bool bFriend = !bDear && Body.Creature.GetStage() == ELifeStage::Child && FindFriend(Body, Dear) && Random.NextChance(SeeksAFriend);
+		if (bFriend || (bDear && Random.NextChance(GoesToDearOne)))
 		{
 			// To this side of it.
 			const double Far = Distance(Body.Position, Dear.Position);

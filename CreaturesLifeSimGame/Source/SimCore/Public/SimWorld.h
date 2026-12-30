@@ -677,6 +677,7 @@ public:
 	};
 	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
 	bool FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const;   // The same, or for a baby without parents the next older one like it.
+	bool FindFriend(const FWorldCreature& Body, FDearOne& Out) const;         // The nearest other young one that is awake and can be reached.
 
 	// A frightened or hurt baby and the parent that comforts it: the other one of the
 	// two while they hold each other, or NoCreature.

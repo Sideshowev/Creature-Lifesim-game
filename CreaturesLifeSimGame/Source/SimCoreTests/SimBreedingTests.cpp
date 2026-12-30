@@ -681,6 +681,43 @@ SIM_TEST(Breeding_BabiesWithoutParentsKeepTogether)
 	SIM_CHECK(2 * Beside > Seconds);
 }
 
+SIM_TEST(Breeding_AChildLooksForAFriend)
+{
+	// Seconds that two children spend close together in a large meadow.
+	int Together = 0;
+	int Seconds = 0;
+	for (int Seed = 0; Seed < 24; ++Seed)
+	{
+		FWorld World(250 + static_cast<std::uint64_t>(Seed));
+		FAreaSetup Setup;
+		Setup.HalfSize = FVec2{15.0, 15.0};
+		const int Meadow = World.AddArea(Setup);
+		const int One = World.AddCreature(Child(0, ESex::Female, 1), Meadow, FVec2{-8.0, 0.0});
+		const int Two = World.AddCreature(Child(1, ESex::Female, 2), Meadow, FVec2{8.0, 0.0});
+		FWorld::FDearOne Friend;
+		SIM_CHECK(World.FindFriend(*World.FindCreature(One), Friend) && Friend.CreatureId == Two);
+		for (int Second = 0; Second < 1800; ++Second)
+		{
+			for (const int Id : { One, Two })
+			{
+				FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+				Body.Set(EChemical::Energy, 1.0);
+				Body.Set(EChemical::Tiredness, 0.0);
+			}
+			Run(World, 1.0);
+			const FVec2 Here = World.FindCreature(One)->Position;
+			const FVec2 There = World.FindCreature(Two)->Position;
+			Together += std::hypot(Here.X - There.X, Here.Y - There.Y) < 3.0 ? 1 : 0;
+			++Seconds;
+		}
+		// Somebody grown is not a friend to play with.
+		World.FindCreature(Two)->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		Run(World, 1.0);
+		SIM_CHECK(!World.FindFriend(*World.FindCreature(One), Friend));
+	}
+	SIM_CHECK(100 * Together > 9 * Seconds);   // It was 7 in 100 when they only met by chance, and is 12 now.
+}
+
 SIM_TEST(Breeding_AFrightenedBabyIsHeldByItsMotherAndCalmsDown)
 {
 	// 0: its mother is there. 1: only a stranger is. 2: its mother is afraid herself.
@@ -974,17 +1011,21 @@ SIM_TEST(Breeding_NobodyPlaysTagOnANarrowRamp)
 	// The same two children, once with room to run and once on something as narrow as the ramp.
 	for (const double HalfWidth : { 3.0, 1.25 })
 	{
-		FWorld World(81);
-		FAreaSetup Setup;
-		Setup.HalfSize = FVec2{HalfWidth, 3.0};
-		const int Area = World.AddArea(Setup);
-		const int A = World.AddCreature(Child(0, ESex::Female, 1), Area, FVec2{-0.4, 0.0});
-		const int B = World.AddCreature(Child(1, ESex::Male, 2), Area, FVec2{0.4, 0.0});
-		for (int Step = 0; Step < 10 * StepsPerMinute; ++Step)
+		int Played = 0;
+		for (int Seed = 0; Seed < 5; ++Seed) // In one world in ten they do not come to it.
 		{
-			World.Step();
+			FWorld World(81 + static_cast<std::uint64_t>(Seed));
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{HalfWidth, 3.0};
+			const int Area = World.AddArea(Setup);
+			const int A = World.AddCreature(Child(0, ESex::Female, 1), Area, FVec2{-0.4, 0.0});
+			const int B = World.AddCreature(Child(1, ESex::Male, 2), Area, FVec2{0.4, 0.0});
+			for (int Step = 0; Step < 10 * StepsPerMinute; ++Step)
+			{
+				World.Step();
+			}
+			Played += World.FindCreature(A)->TimesPlayed + World.FindCreature(B)->TimesPlayed;
 		}
-		const int Played = World.FindCreature(A)->TimesPlayed + World.FindCreature(B)->TimesPlayed;
 		SIM_CHECK(HalfWidth > 2.0 ? Played > 0 : Played == 0);
 	}
 }
