@@ -386,11 +386,12 @@ void ASimValleyActor::DrawSnaggle(int Id)
 	const double Time = GetWorld()->GetTimeSeconds();
 	const bool bAsleep = Snaggle.Doing == ESnaggleDoing::Sleeping;
 	const bool bWarning = Snaggle.Doing == ESnaggleDoing::Warning;
+	const bool bCharging = Snaggle.Doing == ESnaggleDoing::Charging;
 
 	// Asleep it lies low and breathes. When it warns it bristles, shakes and stamps.
-	const double Puff = bWarning ? 1.12 : bAsleep ? 1.0 + 0.02 * FMath::Sin(UE_DOUBLE_TWO_PI * Time / 4.0) : 1.0;
+	const double Puff = bWarning || bCharging ? 1.12 : bAsleep ? 1.0 + 0.02 * FMath::Sin(UE_DOUBLE_TWO_PI * Time / 4.0) : 1.0;
 	const double Sink = bAsleep ? 0.24 : 0.0;
-	const double Nod = bAsleep ? 0.22 : Snaggle.Doing == ESnaggleDoing::Eating ? 0.22 + 0.04 * FMath::Sin(Time * 9.0) : bWarning ? 0.1 : 0.0;
+	const double Nod = bAsleep ? 0.22 : Snaggle.Doing == ESnaggleDoing::Eating ? 0.22 + 0.04 * FMath::Sin(Time * 9.0) : bWarning ? 0.1 : bCharging ? 0.2 : 0.0;
 	const double Shake = bWarning ? 1.5 * FMath::Sin(Time * 40.0) : 0.0;
 
 	const FQuat Turn = FRotator(0.0, ToYaw(Spot.Facing) + Shake, 0.0).Quaternion();

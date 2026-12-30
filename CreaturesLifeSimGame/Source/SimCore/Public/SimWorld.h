@@ -226,7 +226,8 @@ enum class ECauseOfDeath : std::uint8_t
 	None,      // Still alive.
 	Starved,   // Its energy ran out and its health followed.
 	Hurt,      // A hazard wore its health away.
-	OldAge
+	OldAge,
+	Snaggle    // A Snaggle's charge took the last of its health.
 };
 
 // The record of one creature that has lived in this world: its name, parents,
@@ -368,7 +369,8 @@ enum class ESnaggleDoing : std::uint8_t
 	Eating,
 	Warning,    // Faces somebody who came too close: bristles and stamps.
 	Leaving,    // Walks away from what frightened or annoyed it.
-	Sleeping    // In its den.
+	Sleeping,   // In its den.
+	Charging    // Runs at one that would not take its warnings.
 };
 
 // A Snaggle: a big, shaggy, grumpy animal that shares the valley with the
@@ -377,8 +379,11 @@ enum class ESnaggleDoing : std::uint8_t
 // caretaker that grows slowly. It keeps out of lamplight, so it does not
 // come into a cottage. To a wembit it is a Critter.
 //
-// It cannot hurt anybody. All it does to one that comes too close is turn,
-// bristle and stamp, and then walk off.
+// To one that comes too close it turns, bristles and stamps, and then it walks
+// off. Each warning that is not taken makes it crosser. When it has had
+// enough, it charges the grown wembit that stayed, and that can injure or
+// even kill. It never charges without warning first, and never charges the
+// young or the caretaker's hand.
 struct FSnaggle
 {
 	int Id = 0;                      // Its place in the list. It does not change.
@@ -416,6 +421,10 @@ struct FSnaggle
 	std::int64_t CalmUntilStep = 0;  // It does not warn again before then.
 	std::int64_t PlanUntilStep = 0;  // Leaving: it keeps to its way out until then.
 	std::int64_t NextBiteStep = 0;
+	double Temper = 0.0;             // 0 to 1. How cross the warnings that nobody took have made it.
+	int TargetId = SimWorld::NoCreature;     // The one it warns or charges.
+	int TimesCharged = 0;
+	int TimesStruck = 0;
 	FSimRandom Random;               // Its own chance, so that it does not change the luck of anybody else.
 };
 
@@ -438,7 +447,8 @@ enum class EWorldEvent : std::uint8_t
 	WordLearned,   // Creature: a word tied firmly for the first time. Word: the word.
 	ToolFound,     // The caretaker picked up a tool. Value: the ETool.
 	BeaconSounded, // Value: how many creatures heard.
-	GateOpened     // Creature: the one that opened it. Object: the gate. Value: the join.
+	GateOpened,    // Creature: the one that opened it. Object: the gate. Value: the join.
+	SnaggleStruck  // Creature: the one it ran into. Value: its health after. Notice.
 };
 
 struct FWorldEvent
@@ -672,6 +682,8 @@ public:
 	const FSnaggle& GetSnaggleAt(int Id) const;
 	void SetSnagglesOn(bool bOn);
 	bool AreSnagglesOn() const { return bSnagglesOn; }
+	void SetSnagglesHarmless(bool bHarmless);    // They warn, but never charge.
+	bool AreSnagglesHarmless() const { return bSnagglesHarmless; }
 	bool HasSnaggles() const { return !Snaggles.empty(); }   // On or off.
 	bool ScratchSnaggle(int Id);
 	bool SlapSnaggle(int Id);
@@ -747,6 +759,7 @@ private:
 	bool HandCanTouch(int Area, FVec2 Position) const;
 	void StepSnaggle(FSnaggle& S);
 	void SnaggleThinks(FSnaggle& S);             // Once a second.
+	void SnaggleStrikes(FSnaggle& S, FWorldCreature& Body);
 	void SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds);
 	bool SnaggleWalk(FSnaggle& S, double Speed, double StopWithin);   // True when it is there, or there is no way.
 	bool SnaggleMayEnter(int Area) const;
@@ -800,6 +813,7 @@ private:
 	int EggTypeIndex = SimWorld::NoType;
 	std::vector<FSnaggle> Snaggles;
 	bool bSnagglesOn = true;
+	bool bSnagglesHarmless = false;
 
 	// For every pair of areas, the first link on the shortest way from one to the other. -1 if there is no way.
 	std::vector<int> Routes;

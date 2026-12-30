@@ -263,3 +263,97 @@ SIM_TEST(Snaggle_ThePlayersMouseScratchesAndSlapsIt)
 	SIM_CHECK(Session.TakeDeed() == EHandDeed::Slapped);
 	SIM_CHECK(M.World.GetSnaggleAt(0).bLastTouchWasSlap);
 }
+
+namespace
+{
+	// So small that whoever is in it is always too close. One grown wembit, or
+	// one just hatched, and a Snaggle.
+	struct FPen
+	{
+		FWorld World;
+		int Wembit = SimWorld::NoCreature;
+
+		FPen(std::uint64_t Seed, bool bGrown)
+			: World(Seed)
+		{
+			SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{0.5, 0.5};
+			const int Area = World.AddArea(Setup);
+			World.AddSnaggle(Area, FVec2{-0.4, 0.0});
+			Wembit = World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, Area, FVec2{0.4, 0.0});
+			if (bGrown)
+			{
+				World.FindCreature(Wembit)->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+			}
+		}
+
+		double Get(EChemical Chemical)
+		{
+			return World.FindCreature(Wembit)->Creature.GetChemistry().Get(Chemical);
+		}
+	};
+}
+
+SIM_TEST(Snaggle_ChargesOnlyAfterWarningsAndTheChargeInjures)
+{
+	FPen Pen(21, true);
+	Pen.World.Step();
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetStage() == ELifeStage::Adult);
+	ESnaggleDoing Before = ESnaggleDoing::Resting;
+	bool bAlwaysWarned = true;
+	int Step = 0;
+	while (Step < 600 * 20 && Pen.World.GetSnaggleAt(0).TimesStruck == 0)
+	{
+		Pen.World.Step();
+		++Step;
+		const FSnaggle& S = Pen.World.GetSnaggleAt(0);
+		if (S.Doing == ESnaggleDoing::Charging && Before != ESnaggleDoing::Charging)
+		{
+			bAlwaysWarned = bAlwaysWarned && Before == ESnaggleDoing::Warning;
+		}
+		Before = S.Doing;
+	}
+	const FSnaggle& S = Pen.World.GetSnaggleAt(0);
+	SIM_CHECK(S.TimesStruck == 1);
+	SIM_CHECK(S.TimesWarned >= 2);      // The first warning that nobody takes is let go.
+	SIM_CHECK(bAlwaysWarned);
+	SIM_CHECK(S.Temper <= 0.0);
+	SIM_CHECK(Pen.Get(EChemical::Health) < 0.85 && Pen.Get(EChemical::Health) > 0.7);
+	SIM_CHECK(Pen.Get(EChemical::Pain) > 0.3);
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetWariness(EObjectKind::Critter) > 0.45);
+}
+
+SIM_TEST(Snaggle_CanKillAWeakOneAndTheRecordSaysSo)
+{
+	FPen Pen(22, true);
+	Pen.World.FindCreature(Pen.Wembit)->Creature.GetChemistry().Set(EChemical::Health, 0.15);
+	Run(Pen.World, 600.0);
+	const FLifeRecord* Record = Pen.World.FindRecord(Pen.Wembit);
+	SIM_CHECK(Record != nullptr && Record->bDead);
+	SIM_CHECK(Record != nullptr && Record->Cause == ECauseOfDeath::Snaggle);
+}
+
+SIM_TEST(Snaggle_NeverChargesTheYoung)
+{
+	FPen Pen(23, false);
+	Run(Pen.World, 900.0);
+	SIM_CHECK(Pen.World.FindCreature(Pen.Wembit)->Creature.GetStage() == ELifeStage::Baby);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesWarned >= 3);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesCharged == 0);
+}
+
+SIM_TEST(Snaggle_HarmlessOnesWarnAndNeverCharge)
+{
+	FPen Pen(21, true);
+	Pen.World.SetSnagglesHarmless(true);
+	Run(Pen.World, 900.0);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesWarned >= 3);
+	SIM_CHECK(Pen.World.GetSnaggleAt(0).TimesCharged == 0);
+
+	// The setting is saved with the world.
+	const std::vector<std::uint8_t> Bytes = BytesOf(Pen.World);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.AreSnagglesHarmless());
+}

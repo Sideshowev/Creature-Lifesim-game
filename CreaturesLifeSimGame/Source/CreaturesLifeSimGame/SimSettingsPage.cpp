@@ -21,7 +21,9 @@ TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperM
 	}
 	else
 	{
-		Lines.Add(World.AreSnagglesOn() ? TEXT("Snaggles: on   Grumpy, and cannot hurt anybody yet.") : TEXT("Snaggles: off"));
+		Lines.Add(!World.AreSnagglesOn() ? TEXT("Snaggles: off") : World.AreSnagglesHarmless()
+			? TEXT("Snaggles: harmless   They warn, and never charge.")
+			: TEXT("Snaggles: on   They warn first. One that is pushed too far charges, and can kill."));
 	}
 	Lines.Add(bDeveloperMode ? TEXT("Developer mode: on   V: areas   H: event log   J: graphs   X: genes   T, C, M, G: as with the tools") : TEXT("Developer mode: off"));
 	Lines.Add(FString());
@@ -38,6 +40,15 @@ TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperM
 	Lines.Add(TEXT("P: pause   F5: worlds   O: this page"));
 
 	return Lines;
+}
+
+void SimSettingsPage::ChangeSnaggles(FWorld& World, bool bUp)
+{
+	// Off, harmless, on.
+	const int Now = !World.AreSnagglesOn() ? 0 : World.AreSnagglesHarmless() ? 1 : 2;
+	const int Next = FMath::Clamp(Now + (bUp ? 1 : -1), 0, 2);
+	World.SetSnagglesOn(Next > 0);
+	World.SetSnagglesHarmless(Next < 2);
 }
 
 void SimSettingsPage::ChangeLimit(FWorld& World, bool bUp)

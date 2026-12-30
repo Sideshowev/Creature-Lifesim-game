@@ -403,6 +403,8 @@ const char* SimInspect::NameOf(EWorldEvent Event)
 		return "BeaconSounded";
 	case EWorldEvent::GateOpened:
 		return "GateOpened";
+	case EWorldEvent::SnaggleStruck:
+		return "SnaggleStruck";
 	}
 	return "Unknown";
 }
@@ -419,6 +421,8 @@ const char* SimInspect::NameOf(ECauseOfDeath Cause)
 		return "Hurt";
 	case ECauseOfDeath::OldAge:
 		return "OldAge";
+	case ECauseOfDeath::Snaggle:
+		return "Snaggle";
 	}
 	return "Unknown";
 }

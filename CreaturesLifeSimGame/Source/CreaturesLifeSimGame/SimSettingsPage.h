@@ -18,4 +18,5 @@ namespace SimSettingsPage
 	// One step up or down: no limit, 10, 20 and so on to HighestLimit. Living wembits
 	// over the limit stay. Eggs wait to hatch until there is room.
 	void ChangeLimit(FWorld& World, bool bUp);
+	void ChangeSnaggles(FWorld& World, bool bUp);
 }

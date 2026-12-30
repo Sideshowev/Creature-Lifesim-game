@@ -327,7 +327,8 @@ struct FSaveFields
 	{
 		Ar.All(V.Id, V.Area, V.Position, V.Facing, V.Doing, V.bWalkedLastStep, V.Hunger, V.Tiredness, V.Fear, V.Trust, V.DenArea, V.Den,
 			V.FoodSeen, V.HandTouchedAtStep, V.bLastTouchWasSlap, V.BitesEaten, V.TimesWarned, V.MetresWalked, V.GoalArea, V.Goal,
-			V.bToDen, V.FoodId, V.AwayFrom, V.UntilStep, V.CalmUntilStep, V.PlanUntilStep, V.NextBiteStep, V.Random);
+			V.bToDen, V.FoodId, V.AwayFrom, V.UntilStep, V.CalmUntilStep, V.PlanUntilStep, V.NextBiteStep, V.Random,
+			V.Temper, V.TargetId, V.TimesCharged, V.TimesStruck);
 	}
 
 	template <typename A>
@@ -336,7 +337,7 @@ struct FSaveFields
 		// Left out: Routes, bRoutesStale and SmellScratch, which are worked out again.
 		Ar.All(V.Seed, V.Rules, V.Random, V.StepCount, V.Daylight, V.NextObjectId, V.NextCreatureId, V.StepsUntilSecond, V.EggTypeIndex,
 			V.Hand, V.Areas, V.Links, V.Types, V.Objects, V.NewObjects, V.Creatures, V.Eggs, V.Records, V.Utterances, V.SaidBack,
-			V.Events, V.NextEventSerial, V.HourSamples, V.ThisHour, V.SecondsThisHour, V.Snaggles, V.bSnagglesOn);
+			V.Events, V.NextEventSerial, V.HourSamples, V.ThisHour, V.SecondsThisHour, V.Snaggles, V.bSnagglesOn, V.bSnagglesHarmless);
 	}
 
 	// How many values each saved enum has. Reading refuses any other value.
@@ -350,9 +351,9 @@ struct FSaveFields
 	static constexpr int CountOf(EGeneSex) { return static_cast<int>(EGeneSex::MaleOnly) + 1; }
 	static constexpr int CountOf(EWordMeaning) { return static_cast<int>(EWordMeaning::OwnName) + 1; }
 	static constexpr int CountOf(ETool) { return SimWorld::ToolCount; }
-	static constexpr int CountOf(ECauseOfDeath) { return static_cast<int>(ECauseOfDeath::OldAge) + 1; }
-	static constexpr int CountOf(ESnaggleDoing) { return static_cast<int>(ESnaggleDoing::Sleeping) + 1; }
-	static constexpr int CountOf(EWorldEvent) { return static_cast<int>(EWorldEvent::GateOpened) + 1; }
+	static constexpr int CountOf(ECauseOfDeath) { return static_cast<int>(ECauseOfDeath::Snaggle) + 1; }
+	static constexpr int CountOf(ESnaggleDoing) { return static_cast<int>(ESnaggleDoing::Charging) + 1; }
+	static constexpr int CountOf(EWorldEvent) { return static_cast<int>(EWorldEvent::SnaggleStruck) + 1; }
 
 	// A place in a list of Count things, or -1 for none.
 	static bool IsPlaceOrNone(int Value, int Count)
@@ -571,7 +572,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FBrain, 83432);
 	SIM_SAVE_SIZE(FSimRandom, 16);
 	SIM_SAVE_SIZE(FCreature, 109424);
-	SIM_SAVE_SIZE(FSnaggle, 248);
+	SIM_SAVE_SIZE(FSnaggle, 272);
 	SIM_SAVE_SIZE(FWorld, 896);
 #undef SIM_SAVE_SIZE
 #endif

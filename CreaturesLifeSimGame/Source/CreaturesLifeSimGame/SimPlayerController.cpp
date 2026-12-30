@@ -515,7 +515,7 @@ bool ASimPlayerController::UsePageKey(const FKey& Key)
 		}
 		else if (MarkedLine == SimSettingsPage::SnaggleLine && Valley && Valley->GetSimWorld())
 		{
-			Valley->GetSimWorld()->SetSnagglesOn(Key == EKeys::Right);
+			SimSettingsPage::ChangeSnaggles(*Valley->GetSimWorld(), Key == EKeys::Right);
 		}
 		else if (MarkedLine == SimSettingsPage::DeveloperLine)
 		{

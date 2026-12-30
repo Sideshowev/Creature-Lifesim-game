@@ -47,6 +47,7 @@ namespace
 		case ECauseOfDeath::Starved: return TEXT("starved");
 		case ECauseOfDeath::Hurt: return TEXT("died of its wounds");
 		case ECauseOfDeath::OldAge: return TEXT("died of old age");
+		case ECauseOfDeath::Snaggle: return TEXT("was killed by a Snaggle");
 		default: break;
 		}
 		return TEXT("died");
@@ -74,6 +75,7 @@ namespace
 		case EWorldEvent::ToolFound: return TEXT("You found the ") + FString(UTF8_TO_TCHAR(SimInspect::NameOf(static_cast<ETool>(Count)))).ToLower();
 		case EWorldEvent::BeaconSounded: return FString::Printf(TEXT("You sounded the beacon, heard by %d"), Count);
 		case EWorldEvent::GateOpened: return Who + TEXT(" opened a gate");
+		case EWorldEvent::SnaggleStruck: return Who + FString::Printf(TEXT(" was charged by a Snaggle, health %d%%"), Percent(Event.Value));
 		default: break;
 		}
 		return FString();

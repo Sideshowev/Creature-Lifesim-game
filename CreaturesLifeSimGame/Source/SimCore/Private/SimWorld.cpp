@@ -1536,8 +1536,12 @@ void FWorld::NoteDeaths()
 		Record->bDead = true;
 		Record->DiedAtSeconds = GetSeconds();
 		Record->AgeHours = Chemistry.Get(EChemical::Age) * Body.Creature.GetGenes().Chemistry.LifespanHours;
-		// Health falls for three reasons only: energy runs out, a hazard hurts, or it is old.
-		if (Chemistry.Get(EChemical::Energy) <= 0.0)
+		// Health falls for four reasons only: a Snaggle runs into it, energy runs out, a hazard hurts, or it is old.
+		if (StepCount < Body.HurtUntilStep[Idx(static_cast<int>(EObjectKind::Critter))])
+		{
+			Record->Cause = ECauseOfDeath::Snaggle;
+		}
+		else if (Chemistry.Get(EChemical::Energy) <= 0.0)
 		{
 			Record->Cause = ECauseOfDeath::Starved;
 		}

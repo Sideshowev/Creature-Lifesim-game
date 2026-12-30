@@ -36,6 +36,20 @@ namespace
 	constexpr double LeaveSeconds = 6.0;
 	constexpr double WarnAgainSeconds = 20.0; // It puts up with company for this long after a warning.
 
+	// Its temper, and what a charge does.
+	constexpr double TemperPerWarning = 0.35;   // For each warning that was not taken. Half that from a Snaggle that trusts the caretaker fully.
+	constexpr double TemperSeconds = 900.0;     // To calm down from 1 to 0.
+	constexpr double ChargeFrom = 0.6;
+	constexpr double ChargeSpeed = 2.4;
+	constexpr double ChargeSeconds = 2.5;
+	constexpr double StrikeWithin = 0.35;       // From its own edge.
+	constexpr double StrikePain = 0.4;
+	constexpr double StrikeMemory = 0.8;        // It is remembered like this much pain, so that once is enough to dread it.
+	constexpr double StrikeHealth = 0.2;
+	constexpr double StrikeThrow = 0.7;         // Metres.
+	constexpr double WarningFright = 0.2;       // Fear in the one it warns.
+	constexpr double CalmAfterStrikeSeconds = 90.0;
+
 	// Trust in the caretaker, from 0 to 1.
 	constexpr double TrustPerGift = 0.03;     // For each bite of food the hand brought it.
 	constexpr double TrustPerScratch = 0.03;
@@ -111,6 +125,30 @@ const FSnaggle* FWorld::NearestSnaggle(FVec2 Position) const
 void FWorld::SetSnagglesOn(bool bOn)
 {
 	bSnagglesOn = bOn;
+}
+
+void FWorld::SetSnagglesHarmless(bool bHarmless)
+{
+	bSnagglesHarmless = bHarmless;
+}
+
+void FWorld::SnaggleStrikes(FSnaggle& S, FWorldCreature& Body)
+{
+	FChemistry& Chemistry = Body.Creature.GetChemistry();
+	Chemistry.Add(EChemical::Pain, StrikePain);
+	Chemistry.Add(EChemical::Health, -StrikeHealth);
+	Hurt(Body, EObjectKind::Critter);
+	Body.Creature.HurtBy(EObjectKind::Critter, StrikeMemory);
+	Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + StrikeThrow * std::cos(S.Facing), Body.Position.Y + StrikeThrow * std::sin(S.Facing)});
+	++S.TimesStruck;
+	Note(EWorldEvent::SnaggleStruck, true, Body.Id, SimWorld::NoCreature, SimWorld::NoObject, Body.Area, Body.Position, Chemistry.Get(EChemical::Health));
+
+	// That is that. It goes away, and has patience again.
+	S.Temper = 0.0;
+	S.TargetId = SimWorld::NoCreature;
+	S.CalmUntilStep = StepCount + SnaggleSteps(CalmAfterStrikeSeconds);
+	S.AwayFrom = Body.Position;
+	SnaggleDo(S, ESnaggleDoing::Leaving, LeaveSeconds);
 }
 
 bool FWorld::ScratchSnaggle(int Id)
@@ -244,6 +282,7 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	double Closest = TooClose;
 	FVec2 Stranger;
 	bool bStranger = false;
+	int StrangerId = SimWorld::NoCreature;
 	for (const FWorldCreature& Body : Creatures)
 	{
 		if (Body.Creature.IsDead() || Body.Creature.IsSleeping())
@@ -260,6 +299,7 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 		{
 			Closest = Far;
 			Stranger = Body.Position;
+			StrangerId = Body.Id;
 			bStranger = true;
 		}
 	}
@@ -269,6 +309,7 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	{
 		Closest = HandFar;
 		Stranger = Hand.Position;
+		StrangerId = SimWorld::NoCreature;
 		bStranger = true;
 	}
 	if (Crowd >= 4)
@@ -285,15 +326,28 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 		}
 		SnaggleDo(S, ESnaggleDoing::Resting, 3.0);
 	}
+	if (S.Doing == ESnaggleDoing::Charging)
+	{
+		return;
+	}
 	if (S.Doing == ESnaggleDoing::Warning || S.Doing == ESnaggleDoing::Leaving)
 	{
 		if (StepCount < S.UntilStep)
 		{
 			return;
 		}
-		// It has said its piece. If nobody took the hint, it leaves.
+		// It has said its piece. If nobody took the hint, it leaves, or it has had enough.
 		if (S.Doing == ESnaggleDoing::Warning && bStranger)
 		{
+			S.Temper = Limit(S.Temper + TemperPerWarning * (1.0 - 0.5 * S.Trust));
+			const FWorldCreature* Stayed = StrangerId != SimWorld::NoCreature ? FindCreature(StrangerId) : nullptr;
+			const bool bGrown = Stayed != nullptr && (Stayed->Creature.GetStage() == ELifeStage::Adult || Stayed->Creature.GetStage() == ELifeStage::Old);
+			if (bGrown && StrangerId == S.TargetId && !bSnagglesHarmless && S.Temper >= ChargeFrom)
+			{
+				++S.TimesCharged;
+				SnaggleDo(S, ESnaggleDoing::Charging, ChargeSeconds);
+				return;
+			}
 			S.AwayFrom = Stranger;
 			SnaggleDo(S, ESnaggleDoing::Leaving, LeaveSeconds);
 			return;
@@ -311,6 +365,11 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 		S.AwayFrom = Stranger;
 		S.CalmUntilStep = StepCount + SnaggleSteps(WarnAgainSeconds);
 		++S.TimesWarned;
+		S.TargetId = StrangerId;
+		if (FWorldCreature* Warned = FindCreature(StrangerId))
+		{
+			Warned->Creature.GetChemistry().Add(EChemical::Fear, WarningFright);
+		}
 		SnaggleDo(S, ESnaggleDoing::Warning, WarnSeconds);
 		return;
 	}
@@ -412,6 +471,7 @@ void FWorld::StepSnaggle(FSnaggle& S)
 	S.bWalkedLastStep = false;
 	S.Hunger = Limit(S.Hunger + StepSeconds / HungerSeconds * (S.Doing == ESnaggleDoing::Sleeping ? 0.4 : 1.0));
 	S.Fear = Limit(S.Fear - StepSeconds / CalmSeconds);
+	S.Temper = Limit(S.Temper - StepSeconds / TemperSeconds);
 	if (S.Doing == ESnaggleDoing::Sleeping)
 	{
 		S.Tiredness = Limit(S.Tiredness - StepSeconds / SleepSeconds);
@@ -432,6 +492,27 @@ void FWorld::StepSnaggle(FSnaggle& S)
 	case ESnaggleDoing::Warning:
 	case ESnaggleDoing::Sleeping:
 		break;
+
+	case ESnaggleDoing::Charging:
+	{
+		FWorldCreature* Target = FindCreature(S.TargetId);
+		if (Target == nullptr || Target->Creature.IsDead() || bSnagglesHarmless || StepCount >= S.UntilStep || !SnaggleMayEnter(Target->Area))
+		{
+			S.AwayFrom = Target != nullptr ? Target->Position : S.Position;
+			S.TargetId = SimWorld::NoCreature;
+			SnaggleDo(S, ESnaggleDoing::Leaving, LeaveSeconds);
+			break;
+		}
+		S.Goal = Target->Position;
+		S.GoalArea = Target->Area;
+		constexpr double Close = SimWorld::SnaggleRadius + StrikeWithin;
+		SnaggleWalk(S, ChargeSpeed, Close);
+		if (SnaggleApart(S.Position, Target->Position) <= Close && CanReach(S.Area, S.Position, Target->Area, Target->Position))
+		{
+			SnaggleStrikes(S, *Target);
+		}
+		break;
+	}
 
 	case ESnaggleDoing::Roaming:
 		if (SnaggleWalk(S, RoamSpeed, S.bToDen ? 0.1 : 1.2))

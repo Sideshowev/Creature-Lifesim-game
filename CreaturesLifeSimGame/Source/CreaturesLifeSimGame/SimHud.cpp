@@ -76,6 +76,7 @@ namespace
 		case ECauseOfDeath::Starved: return TEXT("starved");
 		case ECauseOfDeath::Hurt: return TEXT("died of its wounds");
 		case ECauseOfDeath::OldAge: return TEXT("died of old age");
+		case ECauseOfDeath::Snaggle: return TEXT("was killed by a Snaggle");
 		default: break;
 		}
 		return TEXT("died");
@@ -470,6 +471,9 @@ void ASimHud::DrawNotices(const FWorld& World, const FPlaySession& Session)
 				break;
 			case EWorldEvent::InTrouble:
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" is in trouble");
+				break;
+			case EWorldEvent::SnaggleStruck:
+				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" was hurt by a Snaggle");
 				break;
 			case EWorldEvent::Died:
 				Text = NameOrWembit(World, Notice.Event.CreatureId) + TEXT(" died");
