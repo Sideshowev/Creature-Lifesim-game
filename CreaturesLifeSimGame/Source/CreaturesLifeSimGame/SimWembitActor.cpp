@@ -849,7 +849,15 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.LastPlace = Place;
 
 		// Lying down turns it about the way it faces, before the model's own turn.
-		const FQuat Turn = FRotator(0.0, Wembit.Yaw, 0.0).Quaternion()
+		// On a ramp it lies along the slope. Unreal's Y runs south.
+		FQuat Slope = FQuat::Identity;
+		if (Lying > 0.0 && Spot.Area >= 0 && Spot.Area < World->GetAreaCount())
+		{
+			const FAreaSetup& Ground = World->GetArea(Spot.Area).Setup;
+			const FVector Upward = FVector(-Ground.RiseEast, Ground.RiseNorth, 1.0).GetSafeNormal();
+			Slope = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(FVector::UpVector, Upward), Lying);
+		}
+		const FQuat Turn = Slope * FRotator(0.0, Wembit.Yaw, 0.0).Quaternion()
 			* FRotator(0.0, 0.0, Lying * LyingRoll).Quaternion()
 			* FRotator(0.0, ModelYaw, 0.0).Quaternion();
 		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale * Left)));
