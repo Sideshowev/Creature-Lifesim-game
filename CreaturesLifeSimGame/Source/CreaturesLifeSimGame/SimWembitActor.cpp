@@ -67,6 +67,9 @@ namespace
 	constexpr double PartsFrom = 5.0;         // once they were this far apart,
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
+	constexpr double WoosWithin = 4.0;        // Metres.
+	constexpr double WooLasts = 5.0;
+	constexpr double WooRests = 20.0;
 
 	// One that stands turns to the other. One that walks has to have it ahead of it or beside it.
 	bool CanTurnTo(const FWorldCreature& One, const FWorldCreature& Other)
@@ -587,6 +590,11 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		Out = ASimValleyActor::ToUnrealOnFloor(World, Other->Area, Other->Position, Other->Creature.GetStage() == ELifeStage::Baby ? 0.25 : 0.45);
 		return true;
 	}
+	if (const FWorldCreature* Wooed = Wembit.WoosId != SimWorld::NoCreature ? World.FindCreature(Wembit.WoosId) : nullptr)
+	{
+		Out = ASimValleyActor::ToUnrealOnFloor(World, Wooed->Area, Wooed->Position, 0.5);
+		return true;
+	}
 	if (Wembit.LaidSeconds > LaidTurns && Wembit.LaidSeconds < LaidLooks)
 	{
 		Out = Wembit.LaidAt;
@@ -699,6 +707,41 @@ void ASimWembitActor::ShowGreeting(FShownWembit& Wembit, const FWorldCreature& C
 	}
 }
 
+// One that would like to mate shows itself off to a grown one of the other sex, whether that one cares or not.
+void ASimWembitActor::ShowWooing(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const bool bCan = Creature.Creature.IsReadyToMate() && !Creature.bWalkedLastStep && Creature.ActWaitSteps == 0 && Creature.CarryingId == SimWorld::NoObject
+		&& CanGreet(Creature) && Wembit.CourtSeconds >= CourtLasts && Wembit.GreetSeconds >= GreetLasts && Wembit.HoldsId == SimWorld::NoCreature
+		&& Wembit.MournsId == SimWorld::NoCreature && Wembit.ScoldsId < 0;
+	int Wooed = SimWorld::NoCreature;
+	double Nearest = FMath::Square(WoosWithin);
+	for (int Index = 0; bCan && Wembit.WooSeconds >= 0.0 && Index < World.GetCreatureCount(); ++Index)
+	{
+		const FWorldCreature& Other = World.GetCreatureAt(Index);
+		const double Far = FMath::Square(Other.Position.X - Creature.Position.X) + FMath::Square(Other.Position.Y - Creature.Position.Y);
+		if (Far < Nearest && Other.Area == Creature.Area && Other.Creature.GetSex() != Creature.Creature.GetSex() && Other.Creature.IsBreedingAge()
+			&& !Other.Creature.IsSleeping() && !Other.Creature.IsDead() && !World.AreKin(Creature.Id, Other.Id))
+		{
+			Nearest = Far;
+			Wooed = Other.Id;
+		}
+	}
+	Wembit.WoosId = Wooed;
+	Wembit.WooSeconds = Wooed != SimWorld::NoCreature || Wembit.WooSeconds < 0.0 ? Wembit.WooSeconds + Seconds : 0.0;
+	if (Wembit.WooSeconds > WooLasts)
+	{
+		Wembit.WooSeconds = -WooRests;
+		Wembit.WoosId = SimWorld::NoCreature;
+	}
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+	{
+		// Not at once, so that it does not flicker between two steps.
+		const bool bWoos = Wembit.WoosId != SimWorld::NoCreature && Wembit.WooSeconds > 0.4;
+		Anim->Pose.Woo = FMath::FInterpTo(Anim->Pose.Woo, bWoos ? 1.0 : 0.0, Seconds, bWoos ? 5.0 : 9.0);
+	}
+}
+
 // Courting, an egg on the way, and the laying of it.
 void ASimWembitActor::ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
 {
@@ -765,7 +808,7 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 	FWembitPose& Pose = Anim->Pose;
 	const double Busy = FMath::Max3(FMath::Max3(Pose.Eat, Pose.Push, Pose.Pull), FMath::Max3(Pose.Grab, Pose.Hit, Pose.Carry), FMath::Max3(Pose.Talk, Pose.Pant, Pose.Hug));
 	const bool bWithAnother = Wembit.HoldsId != SimWorld::NoCreature || Wembit.MournsId != SimWorld::NoCreature || Wembit.ScoldsId >= 0
-		|| Wembit.CourtSeconds < CourtLasts || Wembit.GreetSeconds < GreetLasts || Creature.PlaysWithId != SimWorld::NoCreature;
+		|| Wembit.CourtSeconds < CourtLasts || Wembit.GreetSeconds < GreetLasts || Wembit.WoosId != SimWorld::NoCreature || Creature.PlaysWithId != SimWorld::NoCreature;
 	const bool bAbout = Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared && Mood != EWembitMood::Cross && Wembit.Lying <= 0.0 && Wembit.WokeSeconds > StretchSeconds
 		&& Wembit.Settle <= 0.0 && Wembit.StepOff <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds && FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) > TouchShowsWithin;
 	const bool bIdles = bAbout && !bWithAnother && Busy < 0.1 && !Creature.bWalkedLastStep && Wembit.Speed < MovesFrom;
@@ -992,6 +1035,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowMourning(Wembit, Creature, DeltaSeconds);
 		ShowGreeting(Wembit, Creature, DeltaSeconds);
 		ShowBreeding(Wembit, Creature, DeltaSeconds);
+		ShowWooing(Wembit, Creature, DeltaSeconds);
 		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), FMath::Max(SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle), RestSit * FMath::SmoothStep(0.0, 1.0, Wembit.Rests)));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
 		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
@@ -1112,7 +1156,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		{
 			Mood = EWembitMood::Sad;
 		}
-		else if ((Wembit.bFond || (Wembit.bWaves && Wembit.GreetSeconds < GreetLasts) || Creature.PlaysWithId != SimWorld::NoCreature) && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
+		else if ((Wembit.bFond || Wembit.WoosId != SimWorld::NoCreature || (Wembit.bWaves && Wembit.GreetSeconds < GreetLasts) || Creature.PlaysWithId != SimWorld::NoCreature) && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
 		{
 			Mood = EWembitMood::Happy;
 		}

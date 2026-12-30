@@ -372,6 +372,22 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Tail[Part], Around(Z, 15.0 * Pose.Wave * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock - 0.6 * Part)));
 	}
 
+	// It shows itself off: chest out, head high, ears and feelers wide, and struts on the spot with a sweeping tail.
+	const double Struts = FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock);
+	Bend(Spine, Around(X, 9.0 * Pose.Woo) * Around(Y, 7.0 * Pose.Woo * Struts));
+	Bend(Head, Around(X, 5.0 * Pose.Woo) * Around(Y, -10.0 * Pose.Woo * Struts));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		Bend(Arms[Side], Around(Y, -Out * (34.0 + 8.0 * Out * Struts) * Pose.Woo * (1.0 - Pose.Carry)));
+		Bend(Ears[Side], Around(Y, -Out * 20.0 * Pose.Woo));
+		Bend(Feelers[Side], Around(Y, Out * 12.0 * Pose.Woo) * Around(X, -12.0 * Pose.Woo));
+	}
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		Bend(Tail[Part], Around(Z, 17.0 * Pose.Woo * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock - 0.5 * Part)));
+	}
+
 	// Over one that died its ears and feelers hang, and it holds its hands together. Its face still shows.
 	Bend(Spine, Around(X, -4.0 * Pose.Mourn));
 	Bend(Head, Around(X, 6.0 * Pose.Mourn));

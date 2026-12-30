@@ -73,6 +73,7 @@ struct FWembitPose
 	double Cheer = 0.0;      // Throws out its arms in play.
 	double Greet = 0.0;      // Pricks up its ears and nods to one it meets.
 	double Wave = 0.0;       // Share: waves to it as well.
+	double Woo = 0.0;        // Shows itself off to one it would like to mate with.
 	double Court = 0.0;      // Sways with the one it wants to mate with.
 	double CourtSway = 0.0;  // From -1 to 1, towards its left. The two of a pair have it the other way round.
 	double Belly = 0.0;      // Share: round with an egg.
