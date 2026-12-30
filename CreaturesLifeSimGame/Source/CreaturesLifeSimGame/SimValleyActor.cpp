@@ -498,6 +498,30 @@ bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) cons
 	return false;
 }
 
+double ASimValleyActor::FindBedUnder(const FVector& Place, double FloorMetres, double Reach, FVector* OutMiddle) const
+{
+	const UInstancedStaticMeshComponent* Beds = Looks[BedLook];
+	const FLook& Look = Table[BedLook];
+	const double Edge = 0.5 * Look.Size.X;
+	double Up = 0.0;
+	for (int32 Index = 0; Index < Beds->GetInstanceCount(); ++Index)
+	{
+		FTransform Bed;
+		Beds->GetInstanceTransform(Index, Bed, true);
+		const double Bottom = Bed.GetLocation().Z / 100.0 - Look.Height;
+		const double Far = FVector::Dist2D(Bed.GetLocation(), Place) / 100.0;
+		if (Far < Edge + Reach && FMath::Abs(Bottom - FloorMetres) < 0.3)
+		{
+			if (OutMiddle)
+			{
+				*OutMiddle = Bed.GetLocation();
+			}
+			Up = FMath::Max(Up, (Look.Height + 0.5 * Look.Size.Z) * (1.0 - FMath::SmoothStep(Edge - 0.3 * Reach, Edge + Reach, Far)));
+		}
+	}
+	return Up;
+}
+
 double ASimValleyActor::CarriedHeight(const FWorld& World, const FWorldObject& Object)
 {
 	constexpr double HeadTop = 0.62; // Metres, at a size of 1.

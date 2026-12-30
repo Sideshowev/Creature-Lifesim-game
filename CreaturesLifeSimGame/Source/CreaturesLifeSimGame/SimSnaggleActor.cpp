@@ -336,6 +336,7 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 			Place = Shape.LastPlace;
 		}
 		Shape.LastPlace = Place;
+		Place.Z += 100.0 * Valley->FindBedUnder(Place, World->GetFloorHeight(Spot.Area, Spot.Position), 0.45);
 		Valley->SetSnaggleYaw(Id, Shape.Yaw, Shape.Behind);
 		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);

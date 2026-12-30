@@ -67,6 +67,10 @@ namespace
 	constexpr double PartsFrom = 5.0;         // once they were this far apart,
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
+	constexpr double BedFrom = 0.35;          // Metres. One that falls asleep as far as this from a bed's edge gets right into it,
+	constexpr double BedLiesAt = 0.3;         // this far from its middle,
+	constexpr double BedRoom = 0.5;           // unless another sleeps as near as this to that place.
+	constexpr double BedReach = 0.2;          // Metres from the edge of a bed where it steps up, at a size of 1.
 	constexpr double WatchLasts = 5.0;        // A Snaggle at play is worth a look, for this many seconds,
 	constexpr double WatchYoung = 9.0;        // and longer for the young.
 	constexpr double WatchRests = 14.0;
@@ -1125,6 +1129,25 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		}
 		Wembit.HoldStep = FMath::VInterpTo(Wembit.HoldStep, HoldTo, static_cast<double>(DeltaSeconds), 4.0);
 		Place += Wembit.HoldStep;
+		// One that falls asleep at the edge of a bed would lie half in it and half beside it.
+		const double Floor = World->GetFloorHeight(Spot.Area, Spot.Position);
+		const bool bSleeps = Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
+		FVector Middle = Place;
+		if (bSleeps && !Wembit.bWasLying && Valley->FindBedUnder(Place, Floor, BedFrom, &Middle) >= 0.0)
+		{
+			const FVector Out = (Place - Middle).GetClampedToMaxSize2D(100.0 * BedLiesAt);
+			const FVector Goal(Middle.X + Out.X, Middle.Y + Out.Y, Place.Z);
+			bool bFree = Middle != Place;
+			for (const TPair<int32, FShownWembit>& Other : Shown)
+			{
+				bFree = bFree && (Other.Key == Creature.Id || !Other.Value.bWasLying || FVector::Dist2D(Other.Value.LastPlace, Goal) > 100.0 * BedRoom);
+			}
+			Wembit.BedGoal = bFree ? Goal - Place : FVector::ZeroVector;
+		}
+		Wembit.bWasLying = bSleeps;
+		Wembit.BedStep = FMath::VInterpConstantTo(Wembit.BedStep, bSleeps ? Wembit.BedGoal : FVector::ZeroVector, static_cast<double>(DeltaSeconds), 40.0);
+		Place += Wembit.BedStep;
+		Place.Z += 100.0 * Valley->FindBedUnder(Place, Floor, BedReach * FMath::Max(Size, 0.5));
 		double Left = 1.0; // Of its size.
 		if (Creature.Creature.IsDead())
 		{

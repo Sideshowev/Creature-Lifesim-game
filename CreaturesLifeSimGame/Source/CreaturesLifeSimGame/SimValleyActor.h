@@ -26,6 +26,7 @@ public:
 
 	// The same, counting the height from the floor of the area it is in.
 	static FVector ToUnrealOnFloor(const FWorld& World, int Area, FVec2 Place, double HeightMetres);
+	double FindBedUnder(const FVector& Place, double FloorMetres, double Reach, FVector* OutMiddle = nullptr) const; // How high a creature stands there on a bed, in metres. It steps up from Reach before the edge.
 	static double CarriedHeight(const FWorld& World, const FWorldObject& Object); // Metres above the floor: over the head of the wembit that has it, in a Snaggle's mouth, or 0.
 
 	// Where a line of sight first meets a floor, or rather a plane this many

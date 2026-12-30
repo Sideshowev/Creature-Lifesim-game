@@ -47,6 +47,9 @@ struct FShownWembit
 	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
 	int CourtsId = -1;
 	double HopSeconds = 0.0;   // In play. 0 when it does not hop.
+	FVector BedStep = FVector::ZeroVector;    // From the edge of a bed to where it lies in it.
+	FVector BedGoal = FVector::ZeroVector;
+	bool bWasLying = false;    // In the last frame.
 	FVector HoldStep = FVector::ZeroVector;   // How far it leans in to the one it holds.
 	int ScoldsId = -1;         // The Snaggle it scolds.
 	int HoldsId = -1;          // The baby it comforts, or the parent that comforts it.
