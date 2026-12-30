@@ -55,6 +55,7 @@ private:
 	void PutInPlay(TUniquePtr<FWorld> NewWorld, int NewId);
 	void DrawGround();
 	void DrawThings();
+	void DrawSnaggle(int Id);
 
 	// In this order, so the session is destroyed first.
 	TUniquePtr<FWorld> SimWorld;

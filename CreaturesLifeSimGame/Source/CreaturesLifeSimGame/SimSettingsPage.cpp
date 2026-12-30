@@ -15,6 +15,14 @@ TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperM
 		Lines.Add(FString::Printf(TEXT("Most wembits at once: %d   At the limit, eggs wait to hatch until there is room."), Limit));
 	}
 
+	if (!World.HasSnaggles())
+	{
+		Lines.Add(TEXT("Snaggles: this world has none"));
+	}
+	else
+	{
+		Lines.Add(World.AreSnagglesOn() ? TEXT("Snaggles: on   Grumpy, and cannot hurt anybody yet.") : TEXT("Snaggles: off"));
+	}
 	Lines.Add(bDeveloperMode ? TEXT("Developer mode: on   V: areas   H: event log   J: graphs   X: genes   T, C, M, G: as with the tools") : TEXT("Developer mode: off"));
 	Lines.Add(FString());
 	Lines.Add(TEXT("W, A, S, D: fly   E, Q: up and down"));
@@ -26,8 +34,7 @@ TArray<FString> SimSettingsPage::ReadLines(const FWorld& World, bool bDeveloperM
 	Lines.Add(TEXT("Middle button: choose the wembit under the hand   Tab: the next one"));
 	Lines.Add(TEXT("F: follow the chosen wembit   N: go to the oldest notice"));
 	Lines.Add(TEXT("Enter: speak   Typing name and then a word names the chosen wembit"));
-	Lines.Add(TEXT("L: wembits and eggs   R: records"));
-	Lines.Add(TEXT("K: your tools, and the key of each"));
+	Lines.Add(TEXT("L: wembits and eggs   R: records   K: your tools, and the key of each"));
 	Lines.Add(TEXT("P: pause   F5: worlds   O: this page"));
 
 	return Lines;

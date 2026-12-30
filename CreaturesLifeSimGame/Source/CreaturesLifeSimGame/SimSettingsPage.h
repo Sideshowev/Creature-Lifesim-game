@@ -8,7 +8,8 @@ class FWorld;
 namespace SimSettingsPage
 {
 	constexpr int LimitLine = 0;       // The line that Left and Right change.
-	constexpr int DeveloperLine = 1;   // The other one. It is the game's, and is not saved with the world.
+	constexpr int SnaggleLine = 1;     // So do they this one: Snaggles in this world, or not.
+	constexpr int DeveloperLine = 2;   // And this one. It is the game's, and is not saved with the world.
 	constexpr int LimitStep = 10;
 	constexpr int HighestLimit = 200;
 

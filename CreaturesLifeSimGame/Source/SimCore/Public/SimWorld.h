@@ -120,6 +120,7 @@ enum class ETool : std::uint8_t
 namespace SimWorld
 {
 	constexpr int ToolCount = 8;     // Counting None.
+	constexpr double SnaggleRadius = 0.6;   // Metres. How big a Snaggle is.
 
 	// What the beacon sounds like to a creature: a word like any other, which
 	// it can learn the meaning of.
@@ -289,6 +290,7 @@ struct FWorldHand
 	int PointingAtCreatureId = SimWorld::NoCreature;
 	std::int64_t MovedAtStep = -1;
 	std::uint32_t Kit = 0;           // The tools found so far: one bit for each ETool.
+	int LastPutDownId = SimWorld::NoObject;   // What it laid down last. Food may be a gift.
 };
 
 struct FWorldCreature
@@ -356,6 +358,65 @@ struct FWorldCreature
 	std::array<std::int64_t, SimTypes::ObjectKindCount> HurtUntilStep{};
 
 	FWorldCreature(int InId, const FCreature& InCreature);
+};
+
+enum class ESnaggleDoing : std::uint8_t
+{
+	Resting,    // Stands and looks about.
+	Roaming,    // On its way to somewhere.
+	Seeking,    // Hungry, and on its way to food or to where it remembers some.
+	Eating,
+	Warning,    // Faces somebody who came too close: bristles and stamps.
+	Leaving,    // Walks away from what frightened or annoyed it.
+	Sleeping    // In its den.
+};
+
+// A Snaggle: a big, shaggy, grumpy animal that shares the valley with the
+// wembits and is not one of them. It has a small mind of its own: hunger,
+// tiredness and fear, a memory of where it saw food, and a trust in the
+// caretaker that grows slowly. It keeps out of lamplight, so it does not
+// come into a cottage. To a wembit it is a Critter.
+//
+// It cannot hurt anybody. All it does to one that comes too close is turn,
+// bristle and stamp, and then walk off.
+struct FSnaggle
+{
+	int Id = 0;                      // Its place in the list. It does not change.
+	int Area = SimWorld::NoArea;
+	FVec2 Position;
+	double Facing = 0.0;
+	ESnaggleDoing Doing = ESnaggleDoing::Resting;
+	bool bWalkedLastStep = false;
+
+	// 0 to 1 each.
+	double Hunger = 0.3;
+	double Tiredness = 0.2;
+	double Fear = 0.0;
+	double Trust = 0.0;              // In the caretaker's hand.
+
+	int DenArea = SimWorld::NoArea;
+	FVec2 Den;
+	std::vector<double> FoodSeen;    // For each area, how much food it expects there. 0 none, 1 plenty, 0.5 it does not know.
+
+	std::int64_t HandTouchedAtStep = -1000000000;
+	bool bLastTouchWasSlap = false;
+
+	// Counted for tests and the inspection tools.
+	int BitesEaten = 0;
+	int TimesWarned = 0;
+	double MetresWalked = 0.0;
+
+	// Working state.
+	int GoalArea = SimWorld::NoArea;
+	FVec2 Goal;
+	bool bToDen = false;
+	int FoodId = SimWorld::NoObject;
+	FVec2 AwayFrom;                  // The place it is leaving.
+	std::int64_t UntilStep = 0;      // It goes on with what it is doing until then.
+	std::int64_t CalmUntilStep = 0;  // It does not warn again before then.
+	std::int64_t PlanUntilStep = 0;  // Leaving: it keeps to its way out until then.
+	std::int64_t NextBiteStep = 0;
+	FSimRandom Random;               // Its own chance, so that it does not change the luck of anybody else.
 };
 
 // Something that happened, with its time (scope doc, Step 11: event log).
@@ -603,6 +664,18 @@ public:
 	int GetUtteranceCount() const;
 	const FUtterance& GetUtteranceAt(int Index) const;
 
+	// Snaggles. The switch is the player's own setting and is saved with the
+	// world. While it is off they are not in the world: they do nothing, and
+	// nobody senses them. Scratch and slap work as they do on a creature.
+	int AddSnaggle(int Area, FVec2 Den);         // Returns its id, or -1.
+	int GetSnaggleCount() const;                 // 0 while they are off.
+	const FSnaggle& GetSnaggleAt(int Id) const;
+	void SetSnagglesOn(bool bOn);
+	bool AreSnagglesOn() const { return bSnagglesOn; }
+	bool HasSnaggles() const { return !Snaggles.empty(); }   // On or off.
+	bool ScratchSnaggle(int Id);
+	bool SlapSnaggle(int Id);
+
 	int GetEggCount() const;
 	const FWorldEgg& GetEggAt(int Index) const;
 	double ChanceOfADaughter() const;                 // For a child conceived now. See FWorldRules::RarerSexLean.
@@ -672,6 +745,12 @@ private:
 	void CreatureHears(FWorldCreature& Listener, const FWordText& Word, bool bFromHand, bool bBeacon = false);
 	void ForgetOldUtterances();
 	bool HandCanTouch(int Area, FVec2 Position) const;
+	void StepSnaggle(FSnaggle& S);
+	void SnaggleThinks(FSnaggle& S);             // Once a second.
+	void SnaggleDo(FSnaggle& S, ESnaggleDoing Doing, double Seconds);
+	bool SnaggleWalk(FSnaggle& S, double Speed, double StopWithin);   // True when it is there, or there is no way.
+	bool SnaggleMayEnter(int Area) const;
+	const FSnaggle* NearestSnaggle(FVec2 Position) const;
 	void UpdateBreeding();
 	void UpdateTroubleOneSecond();
 	void SampleHour();
@@ -719,6 +798,8 @@ private:
 	std::vector<FWorldEgg> Eggs;
 	std::vector<FLifeRecord> Records;
 	int EggTypeIndex = SimWorld::NoType;
+	std::vector<FSnaggle> Snaggles;
+	bool bSnagglesOn = true;
 
 	// For every pair of areas, the first link on the shortest way from one to the other. -1 if there is no way.
 	std::vector<int> Routes;

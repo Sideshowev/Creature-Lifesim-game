@@ -513,6 +513,10 @@ bool ASimPlayerController::UsePageKey(const FKey& Key)
 		{
 			SimSettingsPage::ChangeLimit(*Valley->GetSimWorld(), Key == EKeys::Right);
 		}
+		else if (MarkedLine == SimSettingsPage::SnaggleLine && Valley && Valley->GetSimWorld())
+		{
+			Valley->GetSimWorld()->SetSnagglesOn(Key == EKeys::Right);
+		}
 		else if (MarkedLine == SimSettingsPage::DeveloperLine)
 		{
 			if (bDeveloperMode && Key == EKeys::Left)

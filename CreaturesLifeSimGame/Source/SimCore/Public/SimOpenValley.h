@@ -35,6 +35,9 @@ namespace SimOpenValley
 	// sixteen creatures.
 	SIMCORE_API FOpenValley Build(FWorld& World);
 
+	// Gives the valley its Snaggle, asleep in a den at the far corner of the Tangle. Returns its id.
+	SIMCORE_API int AddSnaggle(FWorld& World, const FOpenValley& Valley);
+
 	// How high the tree house stands, in metres.
 	constexpr double TreeHouseHeight = 2.4;
 
