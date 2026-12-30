@@ -47,7 +47,7 @@ public:
 	bool DidLastSaveFail() const { return bSaveFailed; }
 	void HidePlainWembits() { bPlainWembits = false; } // Something else draws them.
 	void HidePlainSnaggles() { bPlainSnaggles = false; }
-	void SetSnaggleYaw(int Id, double Yaw);                        // The way its model faces. It turns more slowly than the Snaggle in the world does.
+	void SetSnaggleYaw(int Id, double Yaw, const FVector& Behind); // The way its model faces, and how far it is behind. It turns more slowly than the Snaggle in the world does.
 	void TurnThing(int ObjectId, double Degrees) { ThingYaws.FindOrAdd(ObjectId) += Degrees; } // It turns with the wembit that carries it, and stays so when put down.
 	double GetThingYaw(int ObjectId) const { return ThingYaws.FindRef(ObjectId); }
 	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
@@ -70,6 +70,7 @@ private:
 	TMap<int, TPair<int, FVector>> InPaws;
 	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
 	TArray<double> SnaggleYaws; // In the order of their ids.
+	TArray<FVector> SnagglesBehind;
 
 	// In this order, so the session is destroyed first.
 	TUniquePtr<FWorld> SimWorld;

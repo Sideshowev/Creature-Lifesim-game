@@ -921,6 +921,12 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.Behind = Went.Size2D() >= 100.0 ? FVector::ZeroVector
 			: bWaits ? (Wembit.Behind - Went).GetClampedToMaxSize(BehindMost)
 			: FMath::VInterpConstantTo(Wembit.Behind, FVector::ZeroVector, DeltaSeconds, CatchesUp);
+		if (!Wembit.Behind.IsNearlyZero())
+		{
+			// On a ramp the ground is higher or lower there. Unreal's Y runs south.
+			const FVec2 Drawn{Spot.Position.X + Wembit.Behind.X / 100.0, Spot.Position.Y - Wembit.Behind.Y / 100.0};
+			Place.Z += ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Drawn, 0.0).Z - ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0).Z;
+		}
 		Place += Wembit.Behind;
 		Place += Wembit.StepWay * (100.0 * StepOffMetres * Size * FMath::SmoothStep(0.0, 1.0, Wembit.StepOff));
 		const FWorldCreature* Mate = Wembit.CourtStep > 0.0 || Wembit.CourtSeconds < CourtLasts ? World->FindCreature(Wembit.CourtsId) : nullptr;

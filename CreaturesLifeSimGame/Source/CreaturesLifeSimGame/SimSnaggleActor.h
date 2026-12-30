@@ -22,6 +22,10 @@ struct FShownSnaggle
 	FVector LastPlace = FVector::ZeroVector;
 	double Yaw = 0.0;       // The way the model faces. It turns after the Snaggle itself, which can turn at once.
 	double Speed = 0.0;     // Metres per second, smoothed. Turning on the spot counts too.
+	double TurnRate = 0.0;  // Degrees per second, now.
+	double ToTurn = 0.0;    // Degrees it still has to go round.
+	FVector Stood = FVector::ZeroVector;  // Where the world had it a frame ago.
+	FVector Behind = FVector::ZeroVector; // It turns round first, and then makes up the few centimetres.
 	int64 TouchedAt = 0;    // The step of the last touch that was shown.
 	FVector TouchedFrom = FVector::ZeroVector;
 	double ScratchSeconds = 1000.0;  // Since then.

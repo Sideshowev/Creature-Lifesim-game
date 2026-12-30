@@ -455,13 +455,15 @@ FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
 }
 
-void ASimValleyActor::SetSnaggleYaw(int Id, double Yaw)
+void ASimValleyActor::SetSnaggleYaw(int Id, double Yaw, const FVector& Behind)
 {
 	if (!SnaggleYaws.IsValidIndex(Id))
 	{
 		SnaggleYaws.SetNumZeroed(Id + 1);
+		SnagglesBehind.SetNumZeroed(Id + 1);
 	}
 	SnaggleYaws[Id] = Yaw;
+	SnagglesBehind[Id] = Behind;
 }
 
 bool ASimValleyActor::HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle)
@@ -489,7 +491,7 @@ bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) cons
 		FPlaySpot Spot;
 		if (Snaggle.HasInMouth(Object.Id) && Session->GetSnagglePose(Id, Spot))
 		{
-			Out = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, CarriedHeight(*SimWorld, Object)) + FRotator(0.0, SnaggleYaws[Id], 0.0).Vector() * MouthMetres * 100.0;
+			Out = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, CarriedHeight(*SimWorld, Object)) + SnagglesBehind[Id] + FRotator(0.0, SnaggleYaws[Id], 0.0).Vector() * MouthMetres * 100.0;
 			return true;
 		}
 	}

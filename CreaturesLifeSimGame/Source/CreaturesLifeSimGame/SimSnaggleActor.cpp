@@ -12,6 +12,11 @@ namespace
 {
 	constexpr double SnaggleModelYaw = -90.0;    // The model looks along Y, and the game along X.
 	constexpr double TurnPerSecond = 260.0;      // Degrees.
+	constexpr double SnaggleTurnGetsGoing = 12.0;    // The share of that it gains in a second.
+	constexpr double SnaggleHeadFirstFrom = 25.0;    // Degrees. For a turn as big as this the head goes first.
+	constexpr double SnaggleTurnsFirstFrom = 45.0;   // Degrees. It does not walk off before it has turned this near.
+	constexpr double SnaggleBehindMost = 45.0;       // Centimetres.
+	constexpr double SnaggleCatchesUp = 45.0;        // Centimetres per second.
 	constexpr double SnaggleTurnMetres = 0.45;   // How far from its middle its feet are, for turning on the spot.
 	constexpr double SlowStep = 0.10;            // Half a step in metres, creeping and flat out.
 	constexpr double LongStep = 0.19;
@@ -231,9 +236,11 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 		Left = -FMath::FindDeltaAngleDegrees(Shape.Yaw, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
 		Down = FMath::RadiansToDegrees(FMath::Atan2(EyeMetres * 100.0 - Way.Z, FMath::Max(Way.Size2D(), 60.0)));
 	}
+	const bool bHeadFirst = FMath::Abs(Shape.ToTurn) > SnaggleHeadFirstFrom;
+	Left = bHeadFirst ? -Shape.ToTurn : Left;
 	Left *= 1.0 - 0.8 * Pose.Enjoy; // With its eyes shut it looks at nothing.
 	Down *= 1.0 - Pose.Enjoy;
-	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -MostLook, MostLook), Seconds, 5.0);
+	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -MostLook, MostLook), Seconds, bHeadFirst ? 11.0 : 5.0);
 	Pose.LookDown = FMath::FInterpTo(Pose.LookDown, FMath::Clamp(Down, -15.0, 25.0), Seconds, 5.0);
 
 	const double SinceBlink = FMath::Fmod(Pose.Time + 1.7 * FMath::Sin(Pose.Time * 0.1), 4.3);
@@ -272,13 +279,14 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 		{
 			continue;
 		}
-		const FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0);
+		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0);
 		const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
 		if (Id >= Shown.Num())
 		{
 			FShownSnaggle& New = Shown.AddDefaulted_GetRef();
 			New.Model = AddModel();
 			New.LastPlace = Place;
+			New.Stood = Place;
 			New.Yaw = Facing;
 			New.TouchedAt = World->GetSnaggleAt(Id).HandTouchedAtStep;
 		}
@@ -286,14 +294,34 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 		if (DeltaSeconds > 0.0f)
 		{
 			const double Seconds = DeltaSeconds;
-			const double Turn = FMath::Clamp(FMath::FindDeltaAngleDegrees(Shape.Yaw, Facing) * FMath::Min(1.0, 9.0 * Seconds), -TurnPerSecond * Seconds, TurnPerSecond * Seconds);
+			// In a raid, a warning or a flight it turns at once. Else it gets going softly, and turns round before it walks off.
+			const ESnaggleDoing Doing = World->GetSnaggleAt(Id).Doing;
+			const bool bCalm = Doing == ESnaggleDoing::Resting || Doing == ESnaggleDoing::Roaming || Doing == ESnaggleDoing::Seeking
+				|| Doing == ESnaggleDoing::SeekingEgg || Doing == ESnaggleDoing::CarryingEgg;
+			const double ToTurn = FMath::FindDeltaAngleDegrees(Shape.Yaw, Facing);
+			Shape.TurnRate = FMath::FInterpTo(Shape.TurnRate, FMath::Clamp(7.0 * ToTurn, -TurnPerSecond, TurnPerSecond), Seconds, SnaggleTurnGetsGoing);
+			const double Turn = bCalm ? FMath::Clamp(Shape.TurnRate * Seconds, FMath::Min(0.0, ToTurn), FMath::Max(0.0, ToTurn))
+				: FMath::Clamp(ToTurn * FMath::Min(1.0, 9.0 * Seconds), -TurnPerSecond * Seconds, TurnPerSecond * Seconds);
+			Shape.ToTurn = bCalm ? ToTurn - Turn : 0.0;
 			Shape.Yaw = FRotator::NormalizeAxis(Shape.Yaw + Turn);
+
+			const FVector Went(Place.X - Shape.Stood.X, Place.Y - Shape.Stood.Y, 0.0);
+			Shape.Stood = Place;
+			Shape.Behind = Went.Size2D() >= 100.0 ? FVector::ZeroVector
+				: FMath::Abs(Shape.ToTurn) > SnaggleTurnsFirstFrom ? (Shape.Behind - Went).GetClampedToMaxSize(SnaggleBehindMost)
+				: FMath::VInterpConstantTo(Shape.Behind, FVector::ZeroVector, DeltaSeconds, SnaggleCatchesUp);
+			// Unreal's Y runs south.
+			Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, FVec2{Spot.Position.X + Shape.Behind.X / 100.0, Spot.Position.Y - Shape.Behind.Y / 100.0}, 0.0);
 			const double Walked = FVector::Dist2D(Place, Shape.LastPlace) / 100.0;
 			const double Now = FMath::Max(Walked, FMath::DegreesToRadians(FMath::Abs(Turn)) * SnaggleTurnMetres) / Seconds;
 			Shape.Speed = FMath::FInterpTo(Shape.Speed, Walked / Seconds > 10.0 ? 0.0 : Now, Seconds, 14.0);
 		}
+		else
+		{
+			Place = Shape.LastPlace;
+		}
 		Shape.LastPlace = Place;
-		Valley->SetSnaggleYaw(Id, Shape.Yaw);
+		Valley->SetSnaggleYaw(Id, Shape.Yaw, Shape.Behind);
 		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowIdling(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
