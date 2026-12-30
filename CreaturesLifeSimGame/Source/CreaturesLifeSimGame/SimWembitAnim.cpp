@@ -5,6 +5,7 @@
 
 namespace
 {
+	constexpr double ShutAt = 0.133; // Seconds into the blink, where the eyes are shut.
 	constexpr double StandEaseSeconds = 0.4;
 	constexpr double WembitLegMetres = 0.069;    // From the hip down to the ankle. The foot below it stays flat.
 	constexpr double AnkleAhead = 0.008;         // Metres that the ankle stands ahead of the hip.
@@ -79,6 +80,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		At.AddToTranslation(Above.UnrotateVector(Metres * 100.0));
 	};
 	static const FName Pelvis("pelvis"), Spine("spine_01"), Chest("spine_02"), Neck("neck_01"), Head("head");
+	static const FName Eyelids[] = { "eyelid_upper_l", "eyelid_upper_r", "eyelid_lower_l", "eyelid_lower_r" };
 	static const FName Thighs[] = { "thigh_l", "thigh_r" };
 	static const FName Feet[] = { "foot_l", "foot_r" };
 	static const FName Arms[] = { "upperarm_l", "upperarm_r" };
@@ -89,6 +91,34 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const FVector X = FVector::XAxisVector;
 	const FVector Y = FVector::YAxisVector;
 	const FVector Z = FVector::ZAxisVector;
+
+	// The model's animations blink at the same moment of every round. Each begins with the
+	// eyes as open as its mood has them, so they are taken from there, and shut from here.
+	if (Pose.Blink)
+	{
+		const auto LidAt = [](const UAnimSequence& Sequence, double Time, FSkeletonPoseBoneIndex Lid)
+		{
+			FTransform At;
+			Sequence.GetBoneTransform(At, Lid, FAnimExtractContext(Time, false, {}, true), false);
+			return At.GetRotation();
+		};
+		for (const FName& Name : Eyelids)
+		{
+			const int32 Found = Bones.GetPoseBoneIndexForBoneName(Name);
+			const FCompactPoseBoneIndex Bone = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+			if (Bone == INDEX_NONE)
+			{
+				continue;
+			}
+			const FSkeletonPoseBoneIndex Lid = Bones.GetSkeletonPoseIndexFromCompactPoseIndex(Bone);
+			FQuat Open = LidAt(*Pose.Stand, 0.0, Lid);
+			if (Pose.OldStand && Pose.NewShare < 1.0f)
+			{
+				Open = FQuat::Slerp(LidAt(*Pose.OldStand, 0.0, Lid), Open, Pose.NewShare);
+			}
+			Output.Pose[Bone].SetRotation(FQuat::Slerp(Open, LidAt(*Pose.Blink, ShutAt, Lid), Pose.Lids).GetNormalized());
+		}
+	}
 
 	const double Beat = UE_DOUBLE_TWO_PI * Pose.Round;
 	const double Walk = Pose.Move * (1.0 - Pose.Scamper);
@@ -167,6 +197,11 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Hands[Side], Around(X, 38.0 * Pose.Eat + 12.0 * Pose.Talk));
 	}
 
+	// It rises a little with each breath.
+	const double Rise = Pose.Breath * FMath::Lerp(2.4, 4.5, Pose.Deep);
+	Bend(Chest, Around(X, Rise));
+	Bend(Head, Around(X, -0.7 * Rise));
+
 	// Towards the hand that scratches it, and away from one that slaps.
 	const double Rub = FMath::Sin(UE_DOUBLE_TWO_PI * 1.3 * Pose.Clock);
 	const double Shiver = Pose.Flinch * 2.0 * FMath::Sin(UE_DOUBLE_TWO_PI * 9.0 * Pose.Clock);
@@ -218,12 +253,15 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	// The body's own bones stand with their Y up, so this is to the sides and to front and back.
 	// Whatever hangs on the body, but for the legs, keeps its shape.
 	const FVector Wide(Pose.Width, 1.0, Pose.Width);
-	const FVector Back = FVector::OneVector / Wide;
+	const double Swell = 1.0 + Pose.Breath * FMath::Lerp(0.035, 0.065, Pose.Deep);
+	const FVector Chestful(Swell, 1.0, Swell);
+	const FVector Back = FVector::OneVector / (Wide * Chestful);
+	Grow(Spine, Chestful);
 	Grow(Pelvis, Wide);
 	Grow(Neck, Back);
 	Grow(Arms[0], Back);
 	Grow(Arms[1], Back);
-	Grow(Tail[0], Back * Pose.TailSize);
+	Grow(Tail[0], FVector::OneVector / Wide * Pose.TailSize);
 	Grow(Head, FVector(Pose.HeadSize));
 	return true;
 }

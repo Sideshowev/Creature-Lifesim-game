@@ -45,6 +45,10 @@ namespace
 	constexpr double EnjoySeconds = 2.4;      // A little longer than the hand must wait to scratch again.
 	constexpr double FlinchLasts = 1.1;
 	constexpr double TouchShowsWithin = 0.6;
+	constexpr double BlinkLasts = 0.2;
+	constexpr double SleepyBlinkLasts = 0.7;
+	constexpr double CalmBreathSeconds = 3.2;
+	constexpr double FastBreathSeconds = 0.9;
 	constexpr double FeltFrom = 0.4;          // A drive this strong shows. From 0.5 on a wembit speaks of it as well.
 	constexpr int64 TouchSteps = 8 * 20;      // How long a scratch or a slap shows: 8 seconds of 20 steps.
 	constexpr double ShortestMood = 3.0;      // Seconds.
@@ -299,6 +303,40 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
 }
 
+void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
+{
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	FWembitPose& Pose = Anim->Pose;
+	Pose.Blink = Stands[static_cast<int32>(EWembitMood::Asleep)];
+	const bool bAwake = !Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
+
+	// Now and then, and sometimes twice. This is only for show, so it need not repeat with the world.
+	const double Lasts = Wembit.Mood == EWembitMood::Sleepy ? SleepyBlinkLasts : BlinkLasts;
+	Wembit.BlinkIn -= Seconds;
+	if (Wembit.BlinkIn < -Lasts)
+	{
+		Wembit.BlinkIn = FMath::FRand() < 0.15 ? 0.1 : Wembit.Mood == EWembitMood::Scared ? FMath::FRandRange(4.0, 9.0) : FMath::FRandRange(1.8, 6.0);
+	}
+	const double Blink = Wembit.BlinkIn < 0.0 ? FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(-Wembit.BlinkIn / Lasts, 0.0, 1.0)) : 0.0;
+
+	// Shut in sleep, nearly shut under a scratch, and squeezed shut at the moment of a slap.
+	const double Squeeze = bAwake && Wembit.FlinchSeconds < 0.45 ? 1.0 : 0.0;
+	const double Held = FMath::Max(bAwake ? 0.0 : 1.0, 0.85 * Pose.Enjoy);
+	Wembit.LidsHeld = FMath::FInterpTo(Wembit.LidsHeld, FMath::Max(Held, Squeeze), Seconds, Squeeze > 0.0 ? 25.0 : 7.0);
+	Pose.Lids = FMath::Max(Blink, Wembit.LidsHeld);
+
+	// Asleep the whole wembit swells, which is done elsewhere.
+	const bool bPuffed = bAwake && (Pose.Pant > 0.5 || Pose.Scamper * Pose.Move > 0.5 || Wembit.Mood == EWembitMood::Scared);
+	Wembit.OutOfBreath = FMath::FInterpTo(Wembit.OutOfBreath, bPuffed ? 1.0 : 0.0, Seconds, bPuffed ? 1.5 : 0.35);
+	Wembit.BreathRound = FMath::Frac(Wembit.BreathRound + Seconds / FMath::Lerp(CalmBreathSeconds, FastBreathSeconds, Wembit.OutOfBreath));
+	Pose.Deep = Wembit.OutOfBreath;
+	Pose.Breath = FMath::FInterpTo(Pose.Breath, bAwake ? FMath::Sin(UE_DOUBLE_TWO_PI * Wembit.BreathRound) : 0.0, Seconds, 14.0);
+}
+
 void ASimWembitActor::ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
 {
 	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
@@ -485,6 +523,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Grow(Wembit, Creature, -1.0);
 			Wembit.ActWait = Creature.ActWaitSteps;
 			Wembit.TouchedAt = Creature.HandTouchedAtStep;
+			Wembit.BlinkIn = FMath::FRandRange(0.2, 5.0);
+			Wembit.BreathRound = FMath::FRand();
 			Wembit.StruckUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Creature)];
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
@@ -538,6 +578,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowMoves(Wembit, Creature, MoodOf(Creature, World->GetStepCount()), Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
 		ShowTouches(Wembit, Creature, DeltaSeconds);
+		ShowEyesAndBreath(Wembit, Creature, DeltaSeconds);
 	}
 
 	for (auto It = Shown.CreateIterator(); It; ++It)

@@ -38,6 +38,10 @@ struct FShownWembit
 	double ScratchSeconds = 1000.0; // Since the hand scratched it.
 	double FlinchSeconds = 1000.0;  // Since the hand slapped it or another wembit struck it.
 	FVector TouchedFrom = FVector::ZeroVector;
+	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
+	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
+	double BreathRound = 0.0;
+	double OutOfBreath = 0.0;  // Share: after a run or a fright.
 	EWembitMood Mood = EWembitMood::Count; // None yet.
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
@@ -67,6 +71,7 @@ private:
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
+	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;

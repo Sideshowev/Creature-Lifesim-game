@@ -16,6 +16,11 @@ struct FWembitPose
 	double OldStandTime = 0.0;
 	float NewShare = 1.0f;                   // Of Stand, against OldStand.
 
+	const UAnimSequence* Blink = nullptr;    // Shows how the eyes close.
+	double Lids = 0.0;                       // Share: from as open as its mood has them, to shut.
+	double Breath = 0.0;                     // From -1, breathed out, to 1.
+	double Deep = 0.0;                       // Share: how deep it breathes.
+
 	// The walk and all below it are worked out in code, on top of the stand.
 	double Round = 0.0;      // Rounds of the two feet so far. It goes with the ground covered, so that no foot slides.
 	double Move = 0.0;       // Share: standing to walking.
