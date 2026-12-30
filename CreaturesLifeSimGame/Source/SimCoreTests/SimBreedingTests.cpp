@@ -558,6 +558,62 @@ SIM_TEST(Breeding_ADeathIsMournedAndLongerByItsFamily)
 	}
 }
 
+SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
+{
+	// Seconds out of an hour that each spends close by, all of them in worlds with
+	// nothing but a large meadow. The stranger is there to compare with.
+	int Baby = 0;
+	int Stranger = 0;
+	int Parents = 0;
+	int StrangerToEgg = 0;
+	for (int Seed = 0; Seed < 8; ++Seed)
+	{
+		for (int Hatches = 0; Hatches < 2; ++Hatches)
+		{
+			FWorld World(50 + static_cast<std::uint64_t>(Seed));
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{10.0, 10.0};
+			const int Meadow = World.AddArea(Setup);
+			const int Mother = World.AddCreature(Adult(0, ESex::Female, 1), Meadow, FVec2{0.0, 0.0});
+			const int Father = World.AddCreature(Adult(1, ESex::Male, 2), Meadow, FVec2{3.0, 3.0});
+			const int Other = World.AddCreature(Adult(1, ESex::Male, 3), Meadow, FVec2{-3.0, 3.0});
+			World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Meadow, FVec2{-6.0, -6.0}, Hatches == 1 ? 1.0 : 9000.0, Mother, Father);
+			FWorld::FDearOne Dear;
+			SIM_CHECK(World.FindDearOne(*World.FindCreature(Father), Dear) && Dear.CreatureId == SimWorld::NoCreature);
+			SIM_CHECK(!World.FindDearOne(*World.FindCreature(Other), Dear));
+			for (int Second = 0; Second < 3600; ++Second)
+			{
+				for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+				{
+					FChemistry& Body = World.FindCreature(World.GetCreatureAt(Index).Id)->Creature.GetChemistry();
+					Body.Set(EChemical::Energy, 1.0);
+					Body.Set(EChemical::Tiredness, 0.0);
+				}
+				Run(World, 1.0);
+				const auto Near = [&World](int Id, FVec2 Where)
+				{
+					const FVec2 At = World.FindCreature(Id)->Position;
+					return std::hypot(At.X - Where.X, At.Y - Where.Y) < 2.5 ? 1 : 0;
+				};
+				if (Hatches == 1 && World.GetCreatureCount() == 4)
+				{
+					const FVec2 Hers = World.FindCreature(Mother)->Position;
+					Baby += Near(World.GetCreatureAt(3).Id, Hers);
+					Stranger += Near(Other, Hers);
+				}
+				else if (Hatches == 0)
+				{
+					const FVec2 Egg = World.FindObject(World.GetEggAt(0).ObjectId)->Position;
+					Parents += Near(Mother, Egg) + Near(Father, Egg);
+					StrangerToEgg += 2 * Near(Other, Egg);
+				}
+			}
+		}
+	}
+	SIM_CHECK(Baby > 2 * Stranger);
+	SIM_CHECK(3 * Parents > 4 * StrangerToEgg);   // They only come by now and then.
+}
+
 SIM_TEST(Breeding_ACarriedEggHatchesInItsCarriersArms)
 {
 	// Born knowing one thing: pick up eggs.

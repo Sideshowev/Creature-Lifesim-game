@@ -19,6 +19,15 @@ namespace
 	constexpr double StandsByDeadSeconds = 8.0;
 	constexpr double StandsByKinSeconds = 20.0;
 
+	// A baby and its mother, and a parent and its egg.
+	constexpr double GoesToDearOne = 0.7;     // Chance, for each place it wanders to.
+	constexpr double StaysInShellSeconds = 6.0;
+	constexpr double ExploresWithin = 4.0;    // Metres from its mother.
+	constexpr double LagsBehind = 2.5;        // Metres. Further from its mother than this a baby follows.
+	constexpr double BesideDearOne = 1.0;     // Metres.
+	constexpr int DearOneRoundSeconds = 12;   // Beside it, it stands for the first part of every round.
+	constexpr int DearOneStaysSeconds = 6;
+
 	// A thing that is sensed at all has at least this nearness.
 	constexpr double FaintestNearness = 0.02;
 
@@ -2198,6 +2207,7 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	if (!Creature.IsSleeping())
 	{
 		CarryOutAction(Body);
+		FollowParent(Body);
 	}
 
 	// What it carries goes where it goes.
@@ -2426,8 +2436,85 @@ void FWorld::WalkAwayFrom(FWorldCreature& Body, FVec2 Danger)
 	}
 }
 
+bool FWorld::FindDearOne(const FWorldCreature& Body, FDearOne& Out) const
+{
+	if (Body.Creature.GetStage() == ELifeStage::Baby)
+	{
+		const FLifeRecord* Record = FindRecord(Body.Id);
+		const FWorldCreature* Parent = Record != nullptr ? FindCreature(Record->MotherId) : nullptr;
+		if (Record != nullptr && (Parent == nullptr || Parent->Creature.IsDead()))
+		{
+			Parent = FindCreature(Record->FatherId);
+		}
+		if (Parent == nullptr || Parent->Creature.IsDead())
+		{
+			return false;
+		}
+		Out.Area = Parent->Area;
+		Out.Position = Parent->Position;
+		Out.CreatureId = Parent->Id;
+		return true;
+	}
+	bool bFound = false;
+	double Nearest = 0.0;
+	for (const FWorldEgg& Egg : Eggs)
+	{
+		const FWorldObject* Shell = Egg.MotherId == Body.Id || Egg.FatherId == Body.Id ? FindObject(Egg.ObjectId) : nullptr;
+		if (Shell == nullptr)
+		{
+			continue;
+		}
+		const double Far = Distance(Body.Position, Shell->Position);
+		if (!bFound || Far < Nearest)
+		{
+			Nearest = Far;
+			Out.Area = Shell->Area;
+			Out.Position = Shell->Position;
+			Out.CreatureId = SimWorld::NoCreature;
+			bFound = true;
+		}
+	}
+	return bFound;
+}
+
+void FWorld::FollowParent(FWorldCreature& Body)
+{
+	const EAction Action = Body.Creature.GetAction();
+	const int Focus = Body.Creature.GetFocusKind();
+	const bool bAtSomething = Focus >= 0 && Focus < SimTypes::ObjectKindCount && Body.Sensed[Idx(Focus)].bTouching;
+	FDearOne Dear;
+	if (Body.Creature.GetStage() != ELifeStage::Baby || Body.bWalkedLastStep || bAtSomething || Body.ActWaitSteps > 0
+		|| Action == EAction::Wander || Action == EAction::Sleep || Action == EAction::Run || !FindDearOne(Body, Dear))
+	{
+		return;
+	}
+	const FLifeRecord* Record = FindRecord(Body.Id);
+	if (Record != nullptr && GetSeconds() - Record->HatchedAtSeconds < StaysInShellSeconds)
+	{
+		return;
+	}
+	// It catches up in one go, and does not start again for every step she takes.
+	const double Far = Distance(Body.Position, Dear.Position);
+	const bool bCatchesUp = (StepCount / FSimClock::StepsPerSecond + 5 * static_cast<std::int64_t>(Body.Id)) % DearOneRoundSeconds >= DearOneStaysSeconds;
+	if (Far > LagsBehind || (Far > BesideDearOne && bCatchesUp))
+	{
+		WalkToward(Body, Dear.Area, Dear.Position, BesideDearOne);
+	}
+}
+
 bool FWorld::Wander(FWorldCreature& Body)
 {
+	FDearOne Dear;
+	const bool bDear = FindDearOne(Body, Dear) && (Dear.Area == Body.Area || NextLinkToward(Body.Area, Dear.Area) >= 0);
+	if (bDear && Distance(Body.Position, Dear.Position) < BesideDearOne + 0.3 && CanReach(Body.Area, Body.Position, Dear.Area, Dear.Position)
+		&& (StepCount / FSimClock::StepsPerSecond + 5 * static_cast<std::int64_t>(Body.Id)) % DearOneRoundSeconds < DearOneStaysSeconds)
+	{
+		return false; // It stays with it for a while.
+	}
+	if (bDear && Dear.CreatureId != SimWorld::NoCreature && Body.bHasWanderGoal && Distance(Body.WanderGoal, Dear.Position) > ExploresWithin)
+	{
+		Body.bHasWanderGoal = false; // She has gone on, or it was too far for a baby.
+	}
 	if (!Body.bHasWanderGoal)
 	{
 		// Somewhere in this area, or now and then in one next door.
@@ -2449,6 +2536,14 @@ bool FWorld::Wander(FWorldCreature& Body)
 			}
 		}
 		Body.WanderGoal = RandomPointIn(Body.WanderArea);
+		if (bDear && Random.NextChance(GoesToDearOne))
+		{
+			// To this side of it.
+			const double Far = Distance(Body.Position, Dear.Position);
+			const double Share = Far > BesideDearOne ? BesideDearOne / Far : 1.0;
+			Body.WanderArea = Dear.Area;
+			Body.WanderGoal = ClampToArea(Dear.Area, FVec2{Dear.Position.X + Share * (Body.Position.X - Dear.Position.X), Dear.Position.Y + Share * (Body.Position.Y - Dear.Position.Y)});
+		}
 		Body.bHasWanderGoal = true;
 	}
 	const bool bArrived = WalkToward(Body, Body.WanderArea, Body.WanderGoal, 0.3);

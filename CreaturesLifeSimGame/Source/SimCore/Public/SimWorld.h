@@ -639,6 +639,16 @@ public:
 	const FWorldCreature* FindDeathNear(const FWorldCreature& Body, double Seconds, double KinSeconds) const;
 	bool AreKin(int IdA, int IdB) const;
 
+	// The one it likes to be near when it has nothing better to do: for a baby its
+	// mother, or else its father, and for a parent its nearest egg.
+	struct FDearOne
+	{
+		int Area = SimWorld::NoArea;
+		FVec2 Position;
+		int CreatureId = SimWorld::NoCreature;   // NoCreature for an egg.
+	};
+	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
+
 	// The caretaker's hand. Each of these returns false, and does nothing, if
 	// the hand cannot do it: it is not in the world, too far away, already
 	// busy, or the thing is not one the hand may touch.
@@ -743,6 +753,7 @@ private:
 	bool WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin);
 	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
 	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
+	void FollowParent(FWorldCreature& Body);   // A baby that has nothing in hand trots after its mother.
 	bool Wander(FWorldCreature& Body);   // True when it has just reached the place it set out for.
 	void FollowSmell(FWorldCreature& Body, ESmell Smell);
 	void ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Object);

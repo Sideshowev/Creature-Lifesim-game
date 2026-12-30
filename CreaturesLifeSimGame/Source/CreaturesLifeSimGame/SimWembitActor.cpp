@@ -44,6 +44,7 @@ namespace
 	constexpr double DeadSit = 0.45;
 	constexpr double LeavesSeconds = 6.0;     // Before a body is gone from the world it sinks into the ground.
 	constexpr double LeavesMetres = 0.45;
+	constexpr double FondWithin = 1.4;        // Metres.
 	constexpr double RaisedFrom = 0.3;        // Metres. Below a floor this high a body would show.
 	constexpr double MournsSeconds = 10.0;    // For this long after a death it is sad to be near the dead,
 	constexpr double MournsKinSeconds = 120.0; // and its own family for this long.
@@ -465,6 +466,11 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 			Out = Wembit.TouchedFrom + FVector(0.0, 0.0, 40.0);
 			return true;
 		}
+		if (Wembit.bFond)
+		{
+			Out = Wembit.FondAt;
+			return true;
+		}
 	}
 	return false;
 }
@@ -476,6 +482,17 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 	const bool bCan = !Self.IsSleeping() && !Self.IsDead() && Self.GetChemistry().GetDrive(EDrive::Fear) < FeltFrom;
 	const FWorldCreature* Lost = bCan ? Valley->GetSimWorld()->FindDeathNear(Creature, MournsSeconds, MournsKinSeconds) : nullptr;
 	Wembit.MournsId = Lost ? Lost->Id : SimWorld::NoCreature;
+
+	// With nothing else to do, a baby looks up at its mother and a parent looks at its egg.
+	const FWorld& World = *Valley->GetSimWorld();
+	FWorld::FDearOne Dear;
+	Wembit.bFond = bCan && !Lost && !Creature.bWalkedLastStep && Self.GetAction() == EAction::Wander && World.FindDearOne(Creature, Dear)
+		&& FMath::Square(Dear.Position.X - Creature.Position.X) + FMath::Square(Dear.Position.Y - Creature.Position.Y) < FMath::Square(FondWithin);
+	if (Wembit.bFond)
+	{
+		const FWorldCreature* Parent = World.FindCreature(Dear.CreatureId);
+		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Dear.Area, Dear.Position, Parent && !Parent->Creature.IsSleeping() ? 0.5 : 0.2);
+	}
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
 		Anim->Pose.Mourn = FMath::FInterpTo(Anim->Pose.Mourn, Lost && !Creature.bWalkedLastStep ? 1.0 : 0.0, Seconds, 2.5);
@@ -785,6 +802,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		else if (Wembit.MournsId != SimWorld::NoCreature)
 		{
 			Mood = EWembitMood::Sad;
+		}
+		else if (Wembit.bFond && Mood != EWembitMood::Asleep && Mood != EWembitMood::Cross)
+		{
+			Mood = EWembitMood::Happy;
 		}
 		ShowMoves(Wembit, Creature, Mood, Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
