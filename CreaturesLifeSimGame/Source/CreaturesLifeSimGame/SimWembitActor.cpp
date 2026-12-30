@@ -21,6 +21,11 @@ namespace
 	constexpr double ScamperFrom = 0.25;      // Metres per second at the model's own size.
 	constexpr double ScamperAt = 0.9;
 	constexpr double TurnFastest = 420.0;     // Degrees per second.
+	constexpr double TurnGetsGoing = 16.0;    // The share of that it gains in a second.
+	constexpr double TurnsFirstFrom = 50.0;   // Degrees. It does not walk off before it has turned this near.
+	constexpr double BehindMost = 14.0;       // Centimetres.
+	constexpr double CatchesUp = 30.0;        // Centimetres per second.
+	constexpr double HeadFirstFrom = 25.0;    // Degrees. For a turn as big as this the head goes first.
 	constexpr double FeetApart = 0.05;        // Metres from its middle, for turning on the spot.
 	constexpr double FurthestLook = 65.0;     // Degrees to either side.
 	constexpr double ThrowSeconds = 0.45;     // In the air, after a Snaggle ran into it.
@@ -823,7 +828,9 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 			Down = 0.0;
 		}
 	}
-	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -FurthestLook, FurthestLook), Seconds, 7.0);
+	const bool bHeadFirst = FMath::Abs(Wembit.ToTurn) > HeadFirstFrom;
+	Left = bHeadFirst ? -Wembit.ToTurn : Left;
+	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -FurthestLook, FurthestLook), Seconds, bHeadFirst ? 14.0 : 7.0);
 	Pose.LookDown = FMath::FInterpTo(Pose.LookDown, FMath::Clamp(Down, -30.0, 28.0), Seconds, 7.0);
 
 	Pose.Trail = FMath::FInterpTo(Pose.Trail, FMath::Clamp(0.09 * Wembit.TurnSpeed, -28.0, 28.0), Seconds, 7.0);
@@ -906,6 +913,15 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
 
 		Place.Z += 100.0 * HopMetres * Size * FMath::Abs(FMath::Sin(UE_DOUBLE_PI * Wembit.HopSeconds / HopLasts));
+		// In the world it is off at once. On screen it turns round first.
+		const FVector InWorld(Place.X, Place.Y, 0.0);
+		const FVector Went = InWorld - Wembit.Stood;
+		Wembit.Stood = InWorld;
+		const bool bWaits = FMath::Abs(Wembit.ToTurn) > TurnsFirstFrom && Went.Size2D() < 10.0;
+		Wembit.Behind = Went.Size2D() >= 100.0 ? FVector::ZeroVector
+			: bWaits ? (Wembit.Behind - Went).GetClampedToMaxSize(BehindMost)
+			: FMath::VInterpConstantTo(Wembit.Behind, FVector::ZeroVector, DeltaSeconds, CatchesUp);
+		Place += Wembit.Behind;
 		Place += Wembit.StepWay * (100.0 * StepOffMetres * Size * FMath::SmoothStep(0.0, 1.0, Wembit.StepOff));
 		const FWorldCreature* Mate = Wembit.CourtStep > 0.0 || Wembit.CourtSeconds < CourtLasts ? World->FindCreature(Wembit.CourtsId) : nullptr;
 		Wembit.CourtStep = Mate ? FMath::FInterpConstantTo(Wembit.CourtStep, Wembit.CourtSeconds < CourtLasts ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.4) : 0.0;
@@ -960,7 +976,13 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
 			TurnAside(Wembit, Creature, Facing);
 			const double ToTurn = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
-			const double Turned = bLying ? 0.0 : FMath::Clamp(ToTurn * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most);
+			// It gets going and comes to rest softly, except in a chase or in fear.
+			const bool bQuick = Creature.PlaysWithId != SimWorld::NoCreature || Creature.Creature.GetChemistry().GetDrive(EDrive::Fear) >= 0.4;
+			Wembit.TurnRate = FMath::FInterpTo(Wembit.TurnRate, FMath::Clamp(9.0 * ToTurn, -TurnFastest, TurnFastest), static_cast<double>(DeltaSeconds), TurnGetsGoing);
+			const double Soft = Wembit.TurnRate * DeltaSeconds;
+			const double Turned = bLying ? 0.0 : bQuick ? FMath::Clamp(ToTurn * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most)
+				: FMath::Clamp(Soft, FMath::Min(0.0, ToTurn), FMath::Max(0.0, ToTurn));
+			Wembit.ToTurn = bLying || bQuick ? 0.0 : ToTurn - Turned;
 			Wembit.Yaw = FRotator::NormalizeAxis(Wembit.Yaw + Turned);
 			if (Creature.CarryingId != SimWorld::NoObject)
 			{

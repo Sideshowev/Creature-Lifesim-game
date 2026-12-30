@@ -30,6 +30,10 @@ struct FShownWembit
 	double TurnedAside = 0.0;  // Degrees that it stands turned from where the wembit itself faces, to see somebody behind it.
 	double FacedLast = 0.0;    // The way the wembit itself faced in the last frame.
 	double TurnSpeed = 0.0;    // Degrees per second, smoothed.
+	double TurnRate = 0.0;     // Degrees per second, now.
+	double ToTurn = 0.0;       // Degrees it still has to go round.
+	FVector Stood = FVector::ZeroVector;  // Where the world had it a frame ago.
+	FVector Behind = FVector::ZeroVector; // It turns round first, and then makes up the few centimetres.
 	FVector ThrownFrom = FVector::ZeroVector;
 	double ThrownSeconds = 1000.0; // Since a Snaggle ran into it.
 	int64 HurtUntil = 0;       // As the wembit had it in the last frame.
