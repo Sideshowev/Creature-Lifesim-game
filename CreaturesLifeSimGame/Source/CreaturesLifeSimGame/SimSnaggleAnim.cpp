@@ -9,7 +9,7 @@ namespace
 	constexpr double LegMetres = 0.276;       // From the shoulder to the ankle. The foot below it stays flat.
 	constexpr double GroundedWalking = 0.64;  // The part of a round that a foot is on the ground.
 	constexpr double GroundedGalloping = 0.45;
-	constexpr double SleepDrop = 0.10;        // Metres it lies lower.
+	constexpr double SleepDrop = 0.17;        // Metres it lies lower.
 
 	struct FSnaggleLeg
 	{
@@ -100,6 +100,11 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 			Up += 0.11 * Stamp;
 			Ahead += 0.05 * Stamp;
 		}
+		if (Leg.WalkAt == 0.0)
+		{
+			Up += 0.05 * Pose.Enjoy * FMath::Max(0.0, FMath::Sin(Circle * 4.5 * Time)); // It thumps along with a good scratch.
+		}
+		Ahead += (Leg.WalkAt == 0.25 || Leg.WalkAt == 0.75 ? 0.12 : 0.05) * Pose.Sleep;
 		const double Swung = FMath::Asin(FMath::Clamp(Ahead / LegMetres, -0.9, 0.9));
 		Bend(Leg.Leg, FQuat(X, Swung), FVector(0.0, 0.0, Up - LegMetres * (1.0 - FMath::Cos(Swung))));
 		Bend(Leg.Foot, FQuat(X, -Swung) * About(X, Toe * Pose.Move - 12.0 * Stamp));
@@ -115,23 +120,27 @@ bool FSimSnaggleAnimProxy::Evaluate(FPoseContext& Output)
 	const double Pitch = Run * 7.0 * FMath::Cos(Beat);
 
 	const double BreathSeconds = FMath::Lerp(3.2, 4.8, Pose.Sleep);
-	const double Breath = FMath::Lerp(0.012, 0.028, Pose.Sleep) * FMath::Sin(Circle * Time / BreathSeconds);
+	const double Breath = FMath::Lerp(0.018, 0.035, Pose.Sleep) * FMath::Sin(Circle * Time / BreathSeconds);
 	const double Shake = Pose.Warn * FMath::Sin(Circle * 7.0 * Time);
-	const double Chew = Pose.Eat * FMath::Sin(Circle * 2.2 * Time);
+	const double Chew = (Pose.Eat - Pose.Bite) * FMath::Sin(Circle * 2.6 * Time);
+	const double Coat = Pose.Shake * FMath::Sin(Circle * 6.0 * Time);
+	const double Wiggle = Pose.Enjoy * FMath::Sin(Circle * 2.25 * Time);
+	const double Leans = Pose.Enjoy * Pose.FromLeft;     // Into the hand that scratches it.
+	const double Shies = Pose.Flinch * Pose.FromLeft;    // Away from one that slaps it.
 	const double Swell = 1.0 + Breath + 0.07 * Pose.Warn + 0.05 * Pose.Charge; // Bristling makes it bigger.
 
-	Bend(Pelvis, About(Z, Sway) * About(Y, Rock) * About(X, Pitch - 4.0 * Pose.Eat - 3.0 * Pose.Warn),
-		FVector(0.0, 0.03 * Pose.Warn * FMath::Sin(Circle * 0.85 * Time), Bob - SleepDrop * Pose.Sleep));
+	Bend(Pelvis, About(Z, Sway + 2.0 * Wiggle) * About(Y, Rock + 5.0 * Leans - 6.0 * Shies + 6.0 * Coat + 3.0 * Pose.Sleep) * About(X, Pitch - 4.0 * Pose.Eat - 3.0 * Pose.Warn),
+		FVector(0.03 * Leans - 0.05 * Shies, 0.03 * Pose.Warn * FMath::Sin(Circle * 0.85 * Time) - 0.06 * Pose.Flinch * Pose.FromFront, Bob - SleepDrop * Pose.Sleep - 0.05 * Pose.Flinch));
 	Bend(Spine, About(Z, -Sway) * About(X, -Pitch), FVector::ZeroVector, Swell);
 	Bend(Chest, About(Z, -0.8 * Sway) * About(Y, -0.6 * Rock) * About(X, -0.6 * Pitch - 3.0 * Pose.Eat));
 
 	// The head stays level while the body rocks, and looks where it wants to.
-	const double Low = 13.0 * Pose.Sleep + 12.0 * Pose.Warn + 13.0 * Pose.Eat + 9.0 * Pose.Charge;
-	Bend(Neck, About(Z, 0.8 * Sway - 0.4 * Pose.LookLeft) * About(Y, -0.4 * Rock + 2.5 * Shake) * About(X, 0.4 * Pitch - Low - 0.4 * Pose.LookDown), FVector::ZeroVector, 1.0 / Swell);
-	Bend(Head, About(Z, -0.6 * Pose.LookLeft + 3.0 * Shake) * About(Y, 5.0 * Pose.Sleep) * About(X, 0.2 * Pitch - 0.7 * Low - 0.6 * Pose.LookDown + 4.0 * Chew));
+	const double Low = 16.0 * Pose.Sleep + 12.0 * Pose.Warn + 8.0 * Pose.Eat + 16.0 * Pose.Bite + 9.0 * Pose.Charge + 8.0 * Pose.Flinch - 15.0 * Pose.Enjoy;
+	Bend(Neck, About(Z, 0.8 * Sway - 0.4 * Pose.LookLeft) * About(Y, -0.4 * Rock + 2.5 * Shake + 8.0 * Leans - 9.0 * Coat) * About(X, 0.4 * Pitch - Low - 0.4 * Pose.LookDown), FVector(0.0, 0.0, -0.05 * Pose.Sleep - 0.03 * Pose.Bite), 1.0 / Swell);
+	Bend(Head, About(Z, -0.6 * Pose.LookLeft + 3.0 * Shake + 22.0 * Shies + 8.0 * Coat) * About(Y, 5.0 * Pose.Sleep + 17.0 * Leans + 3.0 * Wiggle - 8.0 * Coat) * About(X, 0.2 * Pitch - 0.7 * Low - 0.6 * Pose.LookDown + 4.0 * Chew));
 
 	// The ears go back when it is cross, hang when it sleeps, and flick now and then.
-	const double Back = 24.0 * FMath::Max(Pose.Warn, Pose.Charge) + 14.0 * Pose.Sleep;
+	const double Back = 24.0 * FMath::Max3(Pose.Warn, Pose.Charge, Pose.Flinch) + 14.0 * FMath::Max(Pose.Sleep, Pose.Enjoy) + 14.0 * Coat;
 	const auto Flick = [Time, Circle](double Every, double Start)
 	{
 		const double Now = FMath::Fmod(Time + Start, Every);

@@ -22,6 +22,12 @@ struct FShownSnaggle
 	FVector LastPlace = FVector::ZeroVector;
 	double Yaw = 0.0;       // The way the model faces. It turns after the Snaggle itself, which can turn at once.
 	double Speed = 0.0;     // Metres per second, smoothed. Turning on the spot counts too.
+	int64 TouchedAt = 0;    // The step of the last touch that was shown.
+	FVector TouchedFrom = FVector::ZeroVector;
+	double ScratchSeconds = 1000.0;  // Since then.
+	double FlinchSeconds = 1000.0;
+	double FlinchShare = 1.0;
+	double WokeSeconds = 1000.0;
 };
 
 // The Snaggles, each with its own model. Without the model in Content/Snaggle the
@@ -39,6 +45,7 @@ public:
 
 private:
 	USkeletalMeshComponent* AddModel();
+	void ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	void ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	bool FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) const;
 

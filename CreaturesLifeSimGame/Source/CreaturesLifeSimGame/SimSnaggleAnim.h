@@ -17,6 +17,12 @@ struct FSnagglePose
 	double Warn = 0.0;
 	double Eat = 0.0;
 	double Charge = 0.0;
+	double Bite = 0.0;      // Share: its mouth is down at the food.
+	double Enjoy = 0.0;     // Share: a scratch from a hand it trusts.
+	double Flinch = 0.0;    // Share: a slap, or a touch it did not expect.
+	double Shake = 0.0;     // Share: shakes itself after a sleep.
+	double FromLeft = 0.0;  // Where that hand is. -1 is its right.
+	double FromFront = 0.0; // -1 is behind it.
 	double Lids = 0.0;      // 0 open, 1 shut.
 	double LookLeft = 0.0;  // Degrees that the head turns from straight ahead.
 	double LookDown = 0.0;
