@@ -6,6 +6,7 @@
 #include "SimOpenValley.h"
 #include "SimWorldKit.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1140,4 +1141,37 @@ SIM_TEST(Breeding_NobodyStandsInsideAPlantOrAToyAndAllCanStillBeReached)
 		}
 		SIM_CHECK(Did == 6);
 	}
+}
+
+SIM_TEST(Breeding_OneThatHasArrivedDoesNotCountAsWalking)
+{
+	// It stopped a rounding error short, and walked on the spot for as long as it stood there.
+	int Still = 0;
+	int Steps = 0;
+	for (int Seed = 0; Seed < 4; ++Seed)
+	{
+		FWorld World(700 + static_cast<std::uint64_t>(Seed));
+		SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		for (int Id = 0; Id < 4; ++Id)
+		{
+			World.AddCreature(Adult(Id % 3, Id % 2 == 0 ? ESex::Female : ESex::Male, static_cast<std::uint64_t>(Id) + 1), Room, FVec2{1.3 * Id - 2.0, 0.7 * (Id % 2)});
+		}
+		for (int Step = 0; Step < 60 * StepsPerMinute; ++Step)
+		{
+			std::array<double, 4> Walked{};
+			for (int Id = 0; Id < 4; ++Id)
+			{
+				Walked[static_cast<std::size_t>(Id)] = World.GetCreatureAt(Id).MetresWalked;
+			}
+			World.Step();
+			for (int Id = 0; Id < 4; ++Id)
+			{
+				const FWorldCreature& Body = World.GetCreatureAt(Id);
+				++Steps;
+				Still += Body.bWalkedLastStep && Body.MetresWalked - Walked[static_cast<std::size_t>(Id)] < 1e-7 ? 1 : 0;
+			}
+		}
+	}
+	SIM_CHECK(Steps > 0 && Still == 0);
 }

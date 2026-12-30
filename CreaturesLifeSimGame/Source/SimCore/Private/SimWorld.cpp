@@ -2400,7 +2400,7 @@ bool FWorld::WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin)
 	{
 		Body.Facing = std::atan2(Dy, Dx);
 	}
-	if (Far <= StopWithin)
+	if (Far <= StopWithin + 1e-6) // A rounding error short is there.
 	{
 		return true;
 	}
