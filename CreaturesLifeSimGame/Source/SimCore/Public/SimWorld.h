@@ -676,6 +676,7 @@ public:
 		int CreatureId = SimWorld::NoCreature;   // NoCreature for an egg.
 	};
 	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
+	bool FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const;   // The same, or for a baby without parents the next older one like it.
 
 	// A frightened or hurt baby and the parent that comforts it: the other one of the
 	// two while they hold each other, or NoCreature.

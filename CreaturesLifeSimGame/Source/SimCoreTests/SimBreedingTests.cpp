@@ -632,6 +632,55 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 	SIM_CHECK(3 * Parents > 4 * StrangerToEgg);   // They only come by now and then.
 }
 
+SIM_TEST(Breeding_BabiesWithoutParentsKeepTogether)
+{
+	int Beside = 0;
+	int Seconds = 0;
+	for (int Seed = 0; Seed < 12; ++Seed)
+	{
+		FWorld World(150 + static_cast<std::uint64_t>(Seed));
+		FAreaSetup Setup;
+		Setup.HalfSize = FVec2{15.0, 15.0};
+		const int Meadow = World.AddArea(Setup);
+		int Ids[3] = {};
+		for (int Index = 0; Index < 3; ++Index)
+		{
+			Ids[Index] = World.AddCreature(SimGenome::MakeStarter(Index), ESex::Female, Meadow, FVec2{10.0 * (Index - 1), 0.0});
+		}
+		// The oldest leads, and each of the others goes by the one before it.
+		FWorld::FDearOne Ahead;
+		SIM_CHECK(!World.FindWhomToFollow(*World.FindCreature(Ids[0]), Ahead));
+		SIM_CHECK(World.FindWhomToFollow(*World.FindCreature(Ids[1]), Ahead) && Ahead.CreatureId == Ids[0]);
+		SIM_CHECK(World.FindWhomToFollow(*World.FindCreature(Ids[2]), Ahead) && Ahead.CreatureId == Ids[1]);
+		SIM_CHECK(!World.FindDearOne(*World.FindCreature(Ids[2]), Ahead));
+		for (int Second = 0; Second < 1800; ++Second)
+		{
+			for (const int Id : Ids)
+			{
+				FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+				Body.Set(EChemical::Energy, 1.0);
+				Body.Set(EChemical::Tiredness, 0.0);
+			}
+			Run(World, 1.0);
+			for (int Index = 1; Index < 3; ++Index)
+			{
+				const FVec2 Mine = World.FindCreature(Ids[Index])->Position;
+				const FVec2 Its = World.FindCreature(Ids[Index - 1])->Position;
+				Beside += std::hypot(Mine.X - Its.X, Mine.Y - Its.Y) < 2.5 ? 1 : 0;
+				++Seconds;
+			}
+		}
+		// A dead one leads nobody, and a grown one follows nobody.
+		World.FindCreature(Ids[1])->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+		Run(World, 1.0);
+		SIM_CHECK(World.FindWhomToFollow(*World.FindCreature(Ids[2]), Ahead) && Ahead.CreatureId == Ids[0]);
+		World.FindCreature(Ids[2])->Creature.GetChemistry().Set(EChemical::Age, 0.3);
+		Run(World, 1.0);
+		SIM_CHECK(!World.FindWhomToFollow(*World.FindCreature(Ids[2]), Ahead));
+	}
+	SIM_CHECK(2 * Beside > Seconds);
+}
+
 SIM_TEST(Breeding_AFrightenedBabyIsHeldByItsMotherAndCalmsDown)
 {
 	// 0: its mother is there. 1: only a stranger is. 2: its mother is afraid herself.

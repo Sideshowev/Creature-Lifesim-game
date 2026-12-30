@@ -2613,6 +2613,37 @@ bool FWorld::FindDearOne(const FWorldCreature& Body, FDearOne& Out) const
 	return bFound;
 }
 
+bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
+{
+	if (FindDearOne(Body, Out))
+	{
+		return true;
+	}
+	if (Body.Creature.GetStage() != ELifeStage::Baby)
+	{
+		return false;
+	}
+	// Nobody looks after it. It tags along with the next older one that is alone as well, and the oldest leads.
+	const FWorldCreature* Ahead = nullptr;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		FDearOne Parent;
+		if (Other.Id < Body.Id && (Ahead == nullptr || Other.Id > Ahead->Id) && Other.Creature.GetStage() == ELifeStage::Baby
+			&& !Other.Creature.IsDead() && !FindDearOne(Other, Parent))
+		{
+			Ahead = &Other;
+		}
+	}
+	if (Ahead == nullptr)
+	{
+		return false;
+	}
+	Out.Area = Ahead->Area;
+	Out.Position = Ahead->Position;
+	Out.CreatureId = Ahead->Id;
+	return true;
+}
+
 void FWorld::KeepApart()
 {
 	const std::size_t Count = Creatures.size();
@@ -3009,7 +3040,7 @@ void FWorld::FollowParent(FWorldCreature& Body)
 	FDearOne Dear;
 	const bool bBaby = Body.Creature.GetStage() == ELifeStage::Baby;
 	if (Body.bWalkedLastStep || bAtSomething || Body.ActWaitSteps > 0
-		|| Action == EAction::Wander || Action == EAction::Sleep || Action == EAction::Run || !FindDearOne(Body, Dear))
+		|| Action == EAction::Wander || Action == EAction::Sleep || Action == EAction::Run || !FindWhomToFollow(Body, Dear))
 	{
 		return;
 	}
@@ -3041,7 +3072,7 @@ void FWorld::FollowParent(FWorldCreature& Body)
 bool FWorld::Wander(FWorldCreature& Body)
 {
 	FDearOne Dear;
-	const bool bDear = FindDearOne(Body, Dear) && (Dear.Area == Body.Area || NextLinkToward(Body.Area, Dear.Area) >= 0);
+	const bool bDear = FindWhomToFollow(Body, Dear) && (Dear.Area == Body.Area || NextLinkToward(Body.Area, Dear.Area) >= 0);
 	if (bDear && Distance(Body.Position, Dear.Position) < BesideDearOne + 0.3 && CanReach(Body.Area, Body.Position, Dear.Area, Dear.Position)
 		&& (StepCount / FSimClock::StepsPerSecond + 5 * static_cast<std::int64_t>(Body.Id)) % DearOneRoundSeconds < DearOneStaysSeconds)
 	{
