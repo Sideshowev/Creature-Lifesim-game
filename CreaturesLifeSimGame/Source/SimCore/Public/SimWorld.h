@@ -777,6 +777,7 @@ private:
 	bool WalkToward(FWorldCreature& Body, int GoalArea, FVec2 Goal, double StopWithin);
 	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
 	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
+	void KeepApart();                        // Nobody stands inside another.
 	int ComforterOf(const FWorldCreature& Baby) const;       // The parent that an upset baby can go to, or NoCreature.
 	const FWorldCreature* UpsetBabyOf(const FWorldCreature& Parent) const;
 	bool Comfort(FWorldCreature& Body);      // True while it seeks or gives comfort, and then it does nothing else.

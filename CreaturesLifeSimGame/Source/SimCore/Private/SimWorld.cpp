@@ -12,6 +12,8 @@ namespace
 
 	// A creature's body is about this wide from the middle. Used for touching a hazard.
 	constexpr double BodyRadius = 0.3;
+	constexpr double StandsApart = 0.2;       // Metres from its middle, at a size of 1. Two keep the sum of theirs.
+	constexpr double StepsAsideSpeed = 0.6;   // Metres a second.
 	constexpr double HandRadius = 0.1;
 
 	// How long one stands by another that has just died, and its family.
@@ -60,6 +62,9 @@ namespace
 	constexpr double BesideDearOne = 1.0;     // Metres.
 	constexpr int DearOneRoundSeconds = 12;   // Beside it, it stands for the first part of every round.
 	constexpr int DearOneStaysSeconds = 6;
+	constexpr int EggRoundSeconds = 90;       // A parent looks in on its egg once in every round,
+	constexpr int EggVisitSeconds = 25;       // for this long, the way there included.
+	constexpr double EggVisitWithin = 15.0;   // Metres.
 
 	// A thing that is sensed at all has at least this nearness.
 	constexpr double FaintestNearness = 0.02;
@@ -1859,6 +1864,7 @@ void FWorld::Step()
 	{
 		StepCreature(Creatures[Index]);
 	}
+	KeepApart();
 	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
 	{
 		StepSnaggle(Snaggles[Idx(Index)]);
@@ -2517,6 +2523,58 @@ bool FWorld::FindDearOne(const FWorldCreature& Body, FDearOne& Out) const
 	return bFound;
 }
 
+void FWorld::KeepApart()
+{
+	const std::size_t Count = Creatures.size();
+	for (std::size_t First = 0; First < Count; ++First)
+	{
+		for (std::size_t Second = First + 1; Second < Count; ++Second)
+		{
+			FWorldCreature& A = Creatures[First];
+			FWorldCreature& B = Creatures[Second];
+			const double Dx = B.Position.X - A.Position.X;
+			const double Dy = B.Position.Y - A.Position.Y;
+			if (std::fabs(Dx) > 1.0 || std::fabs(Dy) > 1.0)
+			{
+				continue;
+			}
+			const double Apart = StandsApart * (A.Creature.GetGenes().Body.Size + B.Creature.GetGenes().Body.Size);
+			const double Far = std::hypot(Dx, Dy);
+			if (Far >= Apart || !CanReach(A.Area, A.Position, B.Area, B.Position))
+			{
+				continue;
+			}
+			// One that sleeps, lies dead or lays stays where it is, and one that is
+			// busy with something stays if the other can go.
+			const auto Stays = [](const FWorldCreature& Body) { return Body.Creature.IsDead() || Body.Creature.IsSleeping() || Body.Creature.IsLaying(); };
+			const auto Busy = [](const FWorldCreature& Body) { return Body.ActWaitSteps > 0; };
+			const bool bMovesA = !Stays(A) && (!Busy(A) || Busy(B) || Stays(B));
+			const bool bMovesB = !Stays(B) && (!Busy(B) || Busy(A) || Stays(A));
+			// On the very same spot, any way will do, as long as it is always the same.
+			const double Way = 2.4 * static_cast<double>(A.Id);
+			const double Ux = Far > 1e-6 ? Dx / Far : std::cos(Way);
+			const double Uy = Far > 1e-6 ? Dy / Far : std::sin(Way);
+			const double Gap = bMovesA && bMovesB ? 0.5 * (Apart - Far) : Apart - Far;
+			const double Move = Gap < StepsAsideSpeed * Dt ? Gap : StepsAsideSpeed * Dt;
+			// One that walks goes past on its right, and does not just push.
+			const auto StepAside = [this, Move](FWorldCreature& Body, double AwayX, double AwayY)
+			{
+				const double Aside = Body.bWalkedLastStep ? 1.0 : 0.0;
+				Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Move * (AwayX + Aside * std::sin(Body.Facing)),
+					Body.Position.Y + Move * (AwayY - Aside * std::cos(Body.Facing))});
+			};
+			if (bMovesA)
+			{
+				StepAside(A, -Ux, -Uy);
+			}
+			if (bMovesB)
+			{
+				StepAside(B, Ux, Uy);
+			}
+		}
+	}
+}
+
 int FWorld::ComforterOf(const FWorldCreature& Baby) const
 {
 	const FCreature& Small = Baby.Creature;
@@ -2756,9 +2814,21 @@ void FWorld::FollowParent(FWorldCreature& Body)
 	const int Focus = Body.Creature.GetFocusKind();
 	const bool bAtSomething = Focus >= 0 && Focus < SimTypes::ObjectKindCount && Body.Sensed[Idx(Focus)].bTouching;
 	FDearOne Dear;
-	if (Body.Creature.GetStage() != ELifeStage::Baby || Body.bWalkedLastStep || bAtSomething || Body.ActWaitSteps > 0
+	const bool bBaby = Body.Creature.GetStage() == ELifeStage::Baby;
+	if (Body.bWalkedLastStep || bAtSomething || Body.ActWaitSteps > 0
 		|| Action == EAction::Wander || Action == EAction::Sleep || Action == EAction::Run || !FindDearOne(Body, Dear))
 	{
+		return;
+	}
+	if (!bBaby)
+	{
+		const FChemistry& Chemistry = Body.Creature.GetChemistry();
+		const bool bVisits = (StepCount / FSimClock::StepsPerSecond + 37 * static_cast<std::int64_t>(Body.Id)) % EggRoundSeconds < EggVisitSeconds;
+		const double Away = Distance(Body.Position, Dear.Position);
+		if (bVisits && Away > BesideDearOne && Away < EggVisitWithin && Chemistry.GetDrive(EDrive::Hunger) < 0.5 && Chemistry.GetDrive(EDrive::Fear) < 0.4)
+		{
+			WalkToward(Body, Dear.Area, Dear.Position, BesideDearOne);
+		}
 		return;
 	}
 	const FLifeRecord* Record = FindRecord(Body.Id);

@@ -579,7 +579,7 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 	int Stranger = 0;
 	int Parents = 0;
 	int StrangerToEgg = 0;
-	for (int Seed = 0; Seed < 8; ++Seed)
+	for (int Seed = 0; Seed < 24; ++Seed) // With only 8, luck decided.
 	{
 		for (int Hatches = 0; Hatches < 2; ++Hatches)
 		{
@@ -997,5 +997,45 @@ SIM_TEST(Breeding_ABabyFindsItsParentUpTheRampAndTwoUpsetOnesAreBothCalmed)
 		}
 		SIM_CHECK(Held == 3);
 		SIM_CHECK(Steps < 40 * StepsPerSecond);
+	}
+}
+
+SIM_TEST(Breeding_NobodyStandsInsideAnother)
+{
+	// 0: both awake, on one spot. 1: one sleeps, and only the other moves.
+	// 2: both by the wall of a corner. 3: two babies, who may stand closer.
+	for (int Case = 0; Case < 4; ++Case)
+	{
+		FWorld World(93);
+		const int Room = AddRoom(World);
+		const FVec2 Spot = Case == 2 ? FVec2{10.0, 10.0} : FVec2{0.0, 0.0};
+		const int A = World.AddCreature(Case == 3 ? FCreature(SimGenome::MakeStarter(0), ESex::Female, 77, 1) : Adult(0, ESex::Female, 1), Room, Spot);
+		const int B = World.AddCreature(Case == 3 ? FCreature(SimGenome::MakeStarter(1), ESex::Male, 77, 2) : Adult(1, ESex::Male, 2), Room, Spot);
+		if (Case == 1)
+		{
+			for (int Step = 0; Step < 60 * StepsPerSecond && !World.FindCreature(A)->Creature.IsSleeping(); ++Step)
+			{
+				World.FindCreature(A)->Creature.GetChemistry().Set(EChemical::Tiredness, 1.0);
+				World.Step();
+			}
+			SIM_CHECK(World.FindCreature(A)->Creature.IsSleeping());
+			World.FindCreature(A)->Position = Spot;
+			World.FindCreature(B)->Position = FVec2{0.05, 0.0};
+		}
+		const double Sizes = World.FindCreature(A)->Creature.GetGenes().Body.Size + World.FindCreature(B)->Creature.GetGenes().Body.Size;
+		double Far = 0.0;
+		for (int Step = 0; Step < 2 * StepsPerSecond; ++Step)
+		{
+			World.Step();
+			const FVec2 Pa = World.FindCreature(A)->Position;
+			const FVec2 Pb = World.FindCreature(B)->Position;
+			Far = std::hypot(Pa.X - Pb.X, Pa.Y - Pb.Y);
+			SIM_CHECK(std::fabs(Pa.X) <= 10.0 && std::fabs(Pa.Y) <= 10.0 && std::fabs(Pb.X) <= 10.0 && std::fabs(Pb.Y) <= 10.0);
+		}
+		SIM_CHECK(Far > 0.18 * Sizes);
+		if (Case == 1 && World.FindCreature(A)->Creature.IsSleeping())
+		{
+			SIM_CHECK(std::fabs(World.FindCreature(A)->Position.X) < 1e-9);
+		}
 	}
 }
