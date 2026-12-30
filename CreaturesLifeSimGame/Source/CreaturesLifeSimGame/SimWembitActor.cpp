@@ -26,9 +26,10 @@ namespace
 	constexpr double ThrowSeconds = 0.45;     // In the air, after a Snaggle ran into it.
 	constexpr double DazedSeconds = 1.3;      // Until it stands as before.
 	constexpr double ThrowHeight = 0.28;      // Metres.
-	constexpr double LieDownSeconds = 0.6;
-	constexpr double BreathSeconds = 3.5;     // One breath of a sleeper.
-	constexpr double BreathSwell = 0.02;
+	constexpr double LieDownSeconds = 1.6;    // It sits first, and then rolls over.
+	constexpr double GetUpSeconds = 0.9;
+	constexpr double StretchSeconds = 1.7;
+	constexpr double SleepBreathSeconds = 4.2;
 	constexpr double GrowsPerSecond = 0.012;  // Of a standard adult's height. From hatchling to child in under half a minute.
 	constexpr double ChangesPerSecond = 0.04; // Of a stage's own shape.
 	constexpr double ChildYouth = 0.5;
@@ -325,16 +326,20 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 
 	// Shut in sleep, nearly shut under a scratch, and squeezed shut at the moment of a slap.
 	const double Squeeze = bAwake && Wembit.FlinchSeconds < 0.45 ? 1.0 : 0.0;
-	const double Held = FMath::Max(bAwake ? 0.0 : 1.0, 0.85 * Pose.Enjoy);
+	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, 0.85 * Pose.Enjoy, Pose.Stretch);
 	Wembit.LidsHeld = FMath::FInterpTo(Wembit.LidsHeld, FMath::Max(Held, Squeeze), Seconds, Squeeze > 0.0 ? 25.0 : 7.0);
 	Pose.Lids = FMath::Max(Blink, Wembit.LidsHeld);
 
-	// Asleep the whole wembit swells, which is done elsewhere.
+	// Not when it has somewhere to be.
+	const bool bStretches = bAwake && Wembit.WokeSeconds < StretchSeconds && Pose.Move < 0.1 && Wembit.Mood != EWembitMood::Scared && Pose.Carry < 0.1 && Pose.Flinch < 0.1;
+	const double Stretched = bStretches ? FMath::Square(FMath::Sin(UE_DOUBLE_PI * Wembit.WokeSeconds / StretchSeconds)) : 0.0;
+	Pose.Stretch = FMath::FInterpTo(Pose.Stretch, Stretched, Seconds, 12.0);
+
 	const bool bPuffed = bAwake && (Pose.Pant > 0.5 || Pose.Scamper * Pose.Move > 0.5 || Wembit.Mood == EWembitMood::Scared);
 	Wembit.OutOfBreath = FMath::FInterpTo(Wembit.OutOfBreath, bPuffed ? 1.0 : 0.0, Seconds, bPuffed ? 1.5 : 0.35);
-	Wembit.BreathRound = FMath::Frac(Wembit.BreathRound + Seconds / FMath::Lerp(CalmBreathSeconds, FastBreathSeconds, Wembit.OutOfBreath));
-	Pose.Deep = Wembit.OutOfBreath;
-	Pose.Breath = FMath::FInterpTo(Pose.Breath, bAwake ? FMath::Sin(UE_DOUBLE_TWO_PI * Wembit.BreathRound) : 0.0, Seconds, 14.0);
+	Wembit.BreathRound = FMath::Frac(Wembit.BreathRound + Seconds / FMath::Lerp(bAwake ? CalmBreathSeconds : SleepBreathSeconds, FastBreathSeconds, Wembit.OutOfBreath));
+	Pose.Deep = bAwake ? Wembit.OutOfBreath : FMath::Max(Wembit.OutOfBreath, 0.5);
+	Pose.Breath = FMath::FInterpTo(Pose.Breath, !Creature.Creature.IsDead() ? FMath::Sin(UE_DOUBLE_TWO_PI * Wembit.BreathRound) : 0.0, Seconds, 14.0);
 }
 
 void ASimWembitActor::ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
@@ -535,9 +540,11 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Grow(Wembit, Creature, DeltaSeconds);
 		const double Size = Wembit.Size;
 		const double Scale = Size * MetresAtSizeOne / ModelMetres;
-		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds : -DeltaSeconds) / LieDownSeconds, 0.0, 1.0);
-		const double Lying = FMath::SmoothStep(0.0, 1.0, Wembit.Lying);
-		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * LyingLift * Size);
+		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / LieDownSeconds : -DeltaSeconds / GetUpSeconds), 0.0, 1.0);
+		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
+		const double Sit = FMath::SmoothStep(0.0, 0.5, Wembit.Lying);
+		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
+		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale);
 
 		// A Snaggle's charge puts it elsewhere at once. On screen it flies there.
 		const int64 HurtUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Critter)];
@@ -573,12 +580,16 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const FQuat Turn = FRotator(0.0, Wembit.Yaw, 0.0).Quaternion()
 			* FRotator(0.0, 0.0, Lying * LyingRoll).Quaternion()
 			* FRotator(0.0, ModelYaw, 0.0).Quaternion();
-		const double Breath = Creature.Creature.IsSleeping() && !Creature.Creature.IsDead() ? BreathSwell * FMath::Sin(UE_DOUBLE_TWO_PI * (GetWorld()->GetTimeSeconds() / BreathSeconds + Creature.Id * 0.618)) : 0.0;
-		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale * (1.0 + Breath))));
+		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale)));
 		ShowMoves(Wembit, Creature, MoodOf(Creature, World->GetStepCount()), Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
 		ShowTouches(Wembit, Creature, DeltaSeconds);
 		ShowEyesAndBreath(Wembit, Creature, DeltaSeconds);
+		if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+		{
+			Anim->Pose.Sit = Sit;
+			Anim->Pose.Curl = Lying;
+		}
 	}
 
 	for (auto It = Shown.CreateIterator(); It; ++It)

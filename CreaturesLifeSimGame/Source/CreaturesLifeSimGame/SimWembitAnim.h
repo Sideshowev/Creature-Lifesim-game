@@ -31,6 +31,9 @@ struct FWembitPose
 	double Trail = 0.0;      // Degrees that ears, feelers and tail lag to the left behind a turn.
 	double Flop = 0.0;       // Degrees that they lag up behind a drop.
 	double Thrown = 0.0;     // Share: knocked off its feet.
+	double Sit = 0.0;        // Share: on its bottom with its legs ahead of it.
+	double Curl = 0.0;       // Share: curled up, on its side.
+	double Stretch = 0.0;    // Share: after a sleep.
 
 	// What it is doing with a thing in reach, as shares.
 	double Eat = 0.0;
@@ -84,6 +87,9 @@ public:
 
 	// How far it gets while each foot goes round once.
 	static double MetresPerRound(double HalfStep, double Scamper);
+
+	// How far its body comes down when it sits, in metres at the model's own size.
+	static double SitsDown(double Sit);
 
 	// Eases into it. Refused, with false, while it is still easing into the last one.
 	bool SetStand(UAnimSequence* InStand, double Start, double InRate);

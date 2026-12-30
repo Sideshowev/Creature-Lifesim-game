@@ -5,6 +5,8 @@
 
 namespace
 {
+	constexpr double SitKick = 75.0; // Degrees that its legs come up when it sits.
+	constexpr double BottomGap = 0.015; // Metres that are left below its bottom then.
 	constexpr double ShutAt = 0.133; // Seconds into the blink, where the eyes are shut.
 	constexpr double StandEaseSeconds = 0.4;
 	constexpr double WembitLegMetres = 0.069;    // From the hip down to the ankle. The foot below it stays flat.
@@ -161,7 +163,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		const double Swung = FMath::Asin(FMath::Clamp((Ahead + AnkleAhead) / Long, -0.95, 0.95)) - FMath::Atan2(AnkleAhead, WembitLegMetres);
 		const double Raised = WembitLegMetres * (1.0 - FMath::Cos(Swung)) + AnkleAhead * FMath::Sin(Swung);
 		// The hip has gone where the body went. The foot has not.
-		const double Kick = Pose.Thrown * (Side == 0 ? 50.0 : 35.0);
+		const double Kick = Pose.Thrown * (Side == 0 ? 50.0 : 35.0) + Pose.Sit * SitKick;
 		const FQuat Leg = Around(X, Kick) * FQuat(X, Swung) * (Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown)).Inverse();
 		Bend(Thighs[Side], Leg, FVector(0.0, 0.0, Up * Pose.Move - Bob - Raised));
 		Bend(Feet[Side], Around(X, Toe * Pose.Move) * FQuat(X, -Swung));
@@ -195,6 +197,22 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		const double Blow = Side == 1 ? Pose.Hit * (20.0 + 100.0 * Pose.Effort) : 0.0;
 		Bend(Arms[Side], Around(Y, -Out * 34.0 * Pose.Carry) * Around(Z, Out * 14.0 * (Pose.Eat + Pose.Grab)) * Around(X, FMath::Lerp(Both + Blow, 140.0, Pose.Carry)));
 		Bend(Hands[Side], Around(X, 38.0 * Pose.Eat + 12.0 * Pose.Talk));
+	}
+
+	// Curled up to sleep, and a good stretch after it.
+	Bend(Spine, Around(X, 10.0 * Pose.Stretch - 20.0 * Pose.Curl + 5.0 * Pose.Sit * (1.0 - Pose.Curl)));
+	Bend(Chest, Around(X, 9.0 * Pose.Stretch - 14.0 * Pose.Curl));
+	Bend(Head, Around(X, 14.0 * Pose.Stretch - 12.0 * Pose.Curl - 16.0 * Pose.Sit * (1.0 - Pose.Curl)));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		Bend(Arms[Side], Around(Y, -Out * 40.0 * Pose.Stretch) * Around(Z, Out * 45.0 * Pose.Curl) * Around(X, 130.0 * Pose.Stretch + 55.0 * Pose.Curl));
+		Bend(Hands[Side], Around(X, 40.0 * Pose.Curl));
+		Bend(Ears[Side], Around(Y, Out * (14.0 * Pose.Curl - 12.0 * Pose.Stretch)));
+	}
+	for (const FName& Part : Tail)
+	{
+		Bend(Part, Around(Z, 16.0 * Pose.Curl) * Around(X, -8.0 * Pose.Stretch));
 	}
 
 	// It rises a little with each breath.
@@ -270,6 +288,11 @@ double USimWembitAnim::MetresPerRound(double HalfStep, double Scamper)
 {
 	// While it is on the ground a foot goes from one end of its step to the other.
 	return 2.0 * HalfStep / StandingShare(Scamper);
+}
+
+double USimWembitAnim::SitsDown(double Sit)
+{
+	return WembitLegMetres * (1.0 - FMath::Cos(FMath::DegreesToRadians(Sit * SitKick))) + BottomGap * Sit * Sit;
 }
 
 bool USimWembitAnim::SetStand(UAnimSequence* InStand, double Start, double InRate)
