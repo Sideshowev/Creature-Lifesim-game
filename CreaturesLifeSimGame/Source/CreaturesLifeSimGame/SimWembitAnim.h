@@ -7,17 +7,25 @@
 
 class UAnimSequence;
 
-// What to show in one frame. Times are in seconds.
+// What to show in one frame. Times are in seconds, metres at the model's own size, and a share is from 0 to 1.
 struct FWembitPose
 {
 	const UAnimSequence* Stand = nullptr;    // How it stands, with its mood.
 	const UAnimSequence* OldStand = nullptr; // What it is easing out of, if anything.
-	const UAnimSequence* Walk = nullptr;
 	double StandTime = 0.0;
 	double OldStandTime = 0.0;
-	double WalkTime = 0.0;
 	float NewShare = 1.0f;                   // Of Stand, against OldStand.
-	float WalkShare = 0.0f;                  // 0 standing, 1 walking.
+
+	// The walk and all below it are worked out in code, on top of the stand.
+	double Round = 0.0;      // Rounds of the two feet so far. It goes with the ground covered, so that no foot slides.
+	double Move = 0.0;       // Share: standing to walking.
+	double Scamper = 0.0;    // Share: walking to scampering, with both feet off the ground between steps.
+	double HalfStep = 0.0;   // Metres a foot is set down ahead of its hip.
+	double LookLeft = 0.0;   // Degrees that the head turns from straight ahead.
+	double LookDown = 0.0;
+	double Trail = 0.0;      // Degrees that ears, feelers and tail lag to the left behind a turn.
+	double Flop = 0.0;       // Degrees that they lag up behind a drop.
+	double Thrown = 0.0;     // Share: knocked off its feet.
 };
 
 // Works out the bones, on Unreal's own threads.
@@ -33,22 +41,22 @@ private:
 	FWembitPose Pose;
 };
 
-// Moves one wembit: a stand with a mood, a walk on top of it, and easing between them.
+// Moves one wembit: a stand with a mood from the model's animations, and steps, looks and lag on top of it.
 UCLASS(Transient, NotBlueprintable)
 class CREATURESLIFESIMGAME_API USimWembitAnim : public UAnimInstance
 {
 	GENERATED_BODY()
 
 public:
-	static constexpr double Stride = 1.8; // How much further than the model's own walk the legs swing.
+	FWembitPose Pose; // The part below the stand is set by whoever shows it, each frame.
 
-	void SetWalk(UAnimSequence* InWalk, double Start);
+	// How far it gets while each foot goes round once.
+	static double MetresPerRound(double HalfStep, double Scamper);
 
 	// Eases into it. Refused, with false, while it is still easing into the last one.
 	bool SetStand(UAnimSequence* InStand, double Start, double InRate);
 
-	void Advance(double Seconds, bool bWalking, double WalkRate);
-	const FWembitPose& GetPose() const { return Pose; }
+	void Advance(double Seconds);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FSimWembitAnimProxy(this); }
@@ -61,10 +69,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> OldStand;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UAnimSequence> Walk;
-
-	FWembitPose Pose;
 	double Rate = 1.0;
 	double OldRate = 1.0;
 };

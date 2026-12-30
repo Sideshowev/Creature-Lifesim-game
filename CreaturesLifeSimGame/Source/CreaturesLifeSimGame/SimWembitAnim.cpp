@@ -6,7 +6,20 @@
 namespace
 {
 	constexpr double StandEaseSeconds = 0.4;
-	constexpr double WalkEaseSeconds = 0.2;
+	constexpr double WembitLegMetres = 0.069;    // From the hip down to the ankle. The foot below it stays flat.
+	constexpr double AnkleAhead = 0.008;         // Metres that the ankle stands ahead of the hip.
+	constexpr double StandingWalking = 0.60;     // The part of a round that a foot is on the ground.
+	constexpr double StandingScampering = 0.27;
+
+	double StandingShare(double Scamper)
+	{
+		return FMath::Lerp(StandingWalking, StandingScampering, Scamper);
+	}
+
+	FQuat Around(const FVector& Axis, double Degrees)
+	{
+		return FQuat(Axis, FMath::DegreesToRadians(Degrees));
+	}
 
 	double Wrap(double Time, const UAnimSequence* Sequence)
 	{
@@ -19,26 +32,12 @@ namespace
 		FAnimationPoseData Data(Out);
 		Sequence.GetAnimationPose(Data, FAnimExtractContext(Time, false, {}, true));
 	}
-
-	// The same turn away from the middle, only further.
-	FQuat Further(const FQuat& Middle, const FQuat& Turn, double Times)
-	{
-		FQuat Away = Middle.Inverse() * Turn;
-		if (Away.W < 0.0)
-		{
-			Away = Away * -1.0;
-		}
-		FVector Axis;
-		double Angle = 0.0;
-		Away.ToAxisAndAngle(Axis, Angle);
-		return (Middle * FQuat(Axis, Angle * Times)).GetNormalized();
-	}
 }
 
 void FSimWembitAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
-	Pose = CastChecked<USimWembitAnim>(Instance)->GetPose();
+	Pose = CastChecked<USimWembitAnim>(Instance)->Pose;
 }
 
 bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
@@ -58,53 +57,112 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(Data, FAnimationPoseData(Old), Pose.NewShare);
 	}
 
-	if (Pose.Walk && Pose.WalkShare > 0.0f)
+	// The model looks along Y with Z up, so X is its left. A turn about X lifts the
+	// nose, one about Y leans it to its left, and one about Z turns it to its right.
+	// The bones have turns of their own, so each turn is made as the whole body sees it.
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	const auto Bend = [&Output, &Bones](const FName& Name, const FQuat& Turn, const FVector& Metres = FVector::ZeroVector)
 	{
-		FPoseContext Walking(Output);
-		FPoseContext OtherFoot(Output); // Half a round later, when each leg is at the other end of its swing.
-		Read(*Pose.Walk, Pose.WalkTime, Walking);
-		Read(*Pose.Walk, Wrap(Pose.WalkTime + 0.5 * Pose.Walk->GetPlayLength(), Pose.Walk), OtherFoot);
-
-		static const FName Legs[] = { "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r" };
-		static const FName Lids[] = { "eyelid_upper_l", "eyelid_upper_r", "eyelid_lower_l", "eyelid_lower_r" };
-		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
-		const auto Find = [&Bones](const FName& Name)
+		const int32 Found = Bones.GetPoseBoneIndexForBoneName(Name);
+		const FCompactPoseBoneIndex Bone = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+		if (Bone == INDEX_NONE)
 		{
-			const int32 Bone = Bones.GetPoseBoneIndexForBoneName(Name);
-			return Bone == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bone));
-		};
-		for (const FName& Name : Legs)
-		{
-			const FCompactPoseBoneIndex Bone = Find(Name);
-			if (Bone != INDEX_NONE)
-			{
-				const FQuat Turn = Walking.Pose[Bone].GetRotation();
-				const FQuat Middle = FQuat::Slerp(Turn, OtherFoot.Pose[Bone].GetRotation(), 0.5);
-				Walking.Pose[Bone].SetRotation(Further(Middle, Turn, USimWembitAnim::Stride));
-			}
+			return;
 		}
-		// The mood stays on the face.
-		for (const FName& Name : Lids)
+		FQuat Above = FQuat::Identity;
+		for (FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone); Parent != INDEX_NONE; Parent = Bones.GetParentBoneIndex(Parent))
 		{
-			const FCompactPoseBoneIndex Bone = Find(Name);
-			if (Bone != INDEX_NONE)
-			{
-				Walking.Pose[Bone] = Output.Pose[Bone];
-			}
+			Above = Output.Pose[Parent].GetRotation() * Above;
 		}
-		Walking.Curve.CopyFrom(Output.Curve);
+		FTransform& At = Output.Pose[Bone];
+		At.SetRotation((Above.Inverse() * Turn * Above * At.GetRotation()).GetNormalized());
+		At.AddToTranslation(Above.UnrotateVector(Metres * 100.0));
+	};
+	static const FName Pelvis("pelvis"), Spine("spine_01"), Chest("spine_02"), Neck("neck_01"), Head("head");
+	static const FName Thighs[] = { "thigh_l", "thigh_r" };
+	static const FName Feet[] = { "foot_l", "foot_r" };
+	static const FName Arms[] = { "upperarm_l", "upperarm_r" };
+	static const FName Hands[] = { "lowerarm_l", "lowerarm_r" };
+	static const FName Ears[] = { "ear_01_l", "ear_01_r", "ear_02_l", "ear_02_r" };
+	static const FName Feelers[] = { "antenna_01_l", "antenna_01_r", "antenna_02_l", "antenna_02_r" };
+	static const FName Tail[] = { "tail_01", "tail_02", "tail_03", "tail_04" };
+	const FVector X = FVector::XAxisVector;
+	const FVector Y = FVector::YAxisVector;
+	const FVector Z = FVector::ZAxisVector;
 
-		FAnimationPoseData Data(Output);
-		FAnimationRuntime::BlendTwoPosesTogetherInPlace(Data, FAnimationPoseData(Walking), 1.0f - Pose.WalkShare);
+	const double Beat = UE_DOUBLE_TWO_PI * Pose.Round;
+	const double Walk = Pose.Move * (1.0 - Pose.Scamper);
+	const double Run = Pose.Move * Pose.Scamper;
+	const double Standing = StandingShare(Pose.Scamper);
+
+	// Each foot lands a half round after the other. While it is up in between, so is the body when it scampers.
+	const double SinceLanding = FMath::Frac(2.0 * Pose.Round) * 0.5;
+	const double InAir = SinceLanding > Standing ? FMath::Sin(UE_DOUBLE_PI * (SinceLanding - Standing) / FMath::Max(0.5 - Standing, 0.01)) : 0.0;
+	const double Hop = 0.022 * Run * InAir;
+	const double Bob = Walk * 0.004 * FMath::Cos(2.0 * Beat) + Hop - Run * 0.006 * (1.0 - InAir);
+	const double Rock = (Walk * 7.0 + Run * 4.0) * FMath::Sin(Beat);
+	const double Sway = (Walk * 6.0 + Run * 9.0) * FMath::Cos(Beat);
+	const double Lean = Walk * 3.0 + Run * 11.0;
+
+	Bend(Pelvis, Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown), FVector(0.0, 0.0, Bob));
+	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean));
+	Bend(Chest, Around(Z, -0.8 * Sway) * Around(Y, -0.6 * Rock));
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double At = FMath::Frac(Pose.Round + 0.5 * Side);
+		double Ahead = Pose.HalfStep;
+		double Up = 0.0;
+		double Toe = 0.0;
+		if (At < Standing)
+		{
+			Ahead *= 1.0 - 2.0 * At / Standing; // Straight back, as fast as the ground goes.
+		}
+		else
+		{
+			const double Swing = (At - Standing) / (1.0 - Standing);
+			Ahead *= -FMath::Cos(UE_DOUBLE_PI * Swing);
+			Up = FMath::Lerp(0.014, 0.024, Pose.Scamper) * FMath::Sin(UE_DOUBLE_PI * Swing);
+			Toe = -30.0 * FMath::Sin(UE_DOUBLE_TWO_PI * Swing);
+		}
+		Ahead *= Pose.Move;
+		// The turn that puts the ankle that far ahead of where it stands, and what that does to its height.
+		const double Long = FMath::Sqrt(FMath::Square(WembitLegMetres) + FMath::Square(AnkleAhead));
+		const double Swung = FMath::Asin(FMath::Clamp((Ahead + AnkleAhead) / Long, -0.95, 0.95)) - FMath::Atan2(AnkleAhead, WembitLegMetres);
+		const double Raised = WembitLegMetres * (1.0 - FMath::Cos(Swung)) + AnkleAhead * FMath::Sin(Swung);
+		// The hip has gone where the body went. The foot has not.
+		const double Kick = Pose.Thrown * (Side == 0 ? 50.0 : 35.0);
+		const FQuat Leg = Around(X, Kick) * FQuat(X, Swung) * (Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown)).Inverse();
+		Bend(Thighs[Side], Leg, FVector(0.0, 0.0, Up * Pose.Move - Bob - Raised));
+		Bend(Feet[Side], Around(X, Toe * Pose.Move) * FQuat(X, -Swung));
+
+		// Each arm goes with the other side's leg, and both fly up when it is thrown.
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Swing = -(Walk * 16.0 + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
+		Bend(Arms[Side], Around(X, Swing + 6.0 * Run) * Around(Y, -Out * (Run * 14.0 + Pose.Thrown * 75.0)));
+		Bend(Hands[Side], Around(X, Run * 22.0));
+	}
+
+	// The head stays level, and looks where its mind is.
+	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean - 0.35 * Pose.LookDown));
+	Bend(Head, Around(Z, -0.65 * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
+
+	// What hangs or stands on it comes after.
+	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		const double Out = Part % 2 == 0 ? 1.0 : -1.0;
+		Bend(Ears[Part], Around(Z, -0.5 * Pose.Trail) * Around(Y, -Out * (0.8 * Bounce + 10.0 * Pose.Thrown)) * Around(X, 6.0 * Run));
+		Bend(Feelers[Part], Around(Y, 0.7 * Pose.Trail) * Around(X, 0.9 * Bounce + 7.0 * Run));
+		Bend(Tail[Part], Around(Z, 0.45 * Pose.Trail + (Walk * 4.0 + Run * 3.0) * FMath::Sin(Beat - 0.7 * Part)) * Around(X, -0.35 * Bounce));
 	}
 	return true;
 }
 
-void USimWembitAnim::SetWalk(UAnimSequence* InWalk, double Start)
+double USimWembitAnim::MetresPerRound(double HalfStep, double Scamper)
 {
-	Walk = InWalk;
-	Pose.Walk = InWalk;
-	Pose.WalkTime = Wrap(Start, InWalk);
+	// While it is on the ground a foot goes from one end of its step to the other.
+	return 2.0 * HalfStep / StandingShare(Scamper);
 }
 
 bool USimWembitAnim::SetStand(UAnimSequence* InStand, double Start, double InRate)
@@ -125,11 +183,9 @@ bool USimWembitAnim::SetStand(UAnimSequence* InStand, double Start, double InRat
 	return true;
 }
 
-void USimWembitAnim::Advance(double Seconds, bool bWalking, double WalkRate)
+void USimWembitAnim::Advance(double Seconds)
 {
 	Pose.StandTime = Wrap(Pose.StandTime + Seconds * Rate, Stand);
 	Pose.OldStandTime = Wrap(Pose.OldStandTime + Seconds * OldRate, OldStand);
-	Pose.WalkTime = Wrap(Pose.WalkTime + Seconds * WalkRate, Walk);
 	Pose.NewShare = FMath::Min(1.0f, Pose.NewShare + static_cast<float>(Seconds / StandEaseSeconds));
-	Pose.WalkShare = FMath::Clamp(Pose.WalkShare + static_cast<float>((bWalking ? Seconds : -Seconds) / WalkEaseSeconds), 0.0f, 1.0f);
 }
