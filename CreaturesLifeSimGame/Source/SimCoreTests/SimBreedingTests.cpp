@@ -467,6 +467,40 @@ SIM_TEST(Breeding_TheEggIsLaidWhereSheStandsAndHatches)
 	SIM_CHECK(World.FindRecord(Female)->MotherId == SimWorld::NoCreature);
 }
 
+SIM_TEST(Breeding_AMotherKeepsStillToLayUnlessSheIsAfraid)
+{
+	// Live, so that only the last seconds before the egg are left to the world.
+	FCreature Mother = Adult(0, ESex::Female, 1);
+	const FCreature Father = Adult(1, ESex::Male, 2);
+	SIM_CHECK(Mother.IsLaying() == false);
+	Mother.Conceive(Father.GetGenome());
+	Live(Mother, 7180.0);
+	SIM_CHECK(Mother.IsLaying() == false);
+
+	for (int Afraid = 0; Afraid < 2; ++Afraid)
+	{
+		FWorld World(36);
+		const int Room = AddRoom(World);
+		const int Id = World.AddCreature(Mother, Room, FVec2{0.0, 0.0});
+		int StepsLaying = 0;
+		int StepsWalked = 0;
+		for (int Step = 0; Step < 40 * StepsPerSecond; ++Step)
+		{
+			FWorldCreature& Body = *World.FindCreature(Id);
+			Body.Creature.GetChemistry().Set(EChemical::Fear, Afraid == 1 ? 0.9 : 0.0);
+			Body.Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+			Body.Creature.GetChemistry().Set(EChemical::Boredom, 0.9);
+			const bool bLaying = Body.Creature.IsLaying();
+			World.Step();
+			StepsLaying += bLaying && World.FindCreature(Id)->Creature.IsLaying() ? 1 : 0;
+			StepsWalked += bLaying && World.FindCreature(Id)->Creature.IsLaying() && World.FindCreature(Id)->bWalkedLastStep ? 1 : 0;
+		}
+		SIM_CHECK(World.GetEggCount() == 1);
+		SIM_CHECK(StepsLaying > 9 * StepsPerSecond && StepsLaying <= 10 * StepsPerSecond);
+		SIM_CHECK(Afraid == 1 ? StepsWalked > 0 : StepsWalked == 0);
+	}
+}
+
 SIM_TEST(Breeding_ACarriedEggHatchesInItsCarriersArms)
 {
 	// Born knowing one thing: pick up eggs.

@@ -32,6 +32,8 @@ namespace
 	constexpr int ShellRings = 14;
 	constexpr int SpotCount = 36;
 
+	constexpr double LaidSize = 0.5;          // Share of its full size.
+	constexpr double GrowsSeconds = 3000.0;   // The quickest egg takes a little longer than this to hatch.
 	constexpr double RocksFrom = 45.0;        // Seconds before it hatches.
 	constexpr double CracksFrom = 6.0;
 	constexpr double WaitsQuietly = 3.0;      // With no room for one more it calms down again after this.
@@ -271,11 +273,13 @@ void ASimEggActor::ShowWhole(FShownEgg& Egg, double SecondsLeft, double Seconds)
 	const double Rocks = 11.0 * Soon * FMath::Lerp(Bout, 1.0, 0.5 * Egg.Crack);
 	const FQuat Turn = FRotator(0.0, Egg.Yaw, 0.0).Quaternion()
 		* FRotator(0.6 * Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 2.3 * Egg.Time), 0.0, Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Egg.Time)).Quaternion();
-	Egg.Cup->SetWorldTransform(FTransform(Turn, Egg.Foot));
+	// It is small when it is laid, and grows with the one inside.
+	const double Grown = FMath::Lerp(LaidSize, 1.0, FMath::SmoothStep(0.0, 1.0, 1.0 - FMath::Clamp((SecondsLeft - RocksFrom) / GrowsSeconds, 0.0, 1.0)));
+	Egg.Cup->SetWorldTransform(FTransform(Turn, Egg.Foot, FVector(Grown)));
 
 	// The one inside pushes the cap up.
 	const double Push = Egg.Crack * (0.6 + 0.4 * FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Egg.Time));
-	Egg.Cap->SetWorldTransform(FTransform(Turn * FRotator(0.0, 0.0, 3.5 * Push).Quaternion(), Egg.Foot + Turn.RotateVector(FVector(0.0, 0.0, 1.3 * Push))));
+	Egg.Cap->SetWorldTransform(FTransform(Turn * FRotator(0.0, 0.0, 3.5 * Push).Quaternion(), Egg.Foot + Turn.RotateVector(FVector(0.0, 0.0, 1.3 * Push)), FVector(Grown)));
 }
 
 bool ASimEggActor::ShowOpen(FShownEgg& Egg, double Seconds) const

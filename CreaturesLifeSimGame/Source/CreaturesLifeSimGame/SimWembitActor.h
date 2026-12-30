@@ -40,6 +40,15 @@ struct FShownWembit
 	double ScratchSeconds = 1000.0; // Since the hand scratched it.
 	double FlinchSeconds = 1000.0;  // Since the hand slapped it or another wembit struck it.
 	FVector TouchedFrom = FVector::ZeroVector;
+	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
+	int CourtsId = -1;
+	double CourtStep = 0.0;    // Share: a step towards the other.
+	int EggsLaid = 0;          // As the wembit had it in the last frame.
+	double LaidSeconds = 1000.0; // Since she laid an egg.
+	FVector LaidAt = FVector::ZeroVector;
+	FVector StepWay = FVector::ZeroVector; // Off her egg.
+	double StepOff = 0.0;      // Share.
+	double Settle = 0.0;       // Share: down on the ground to lay.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
@@ -82,6 +91,7 @@ private:
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
 	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
+	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);

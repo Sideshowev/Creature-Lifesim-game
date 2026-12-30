@@ -242,6 +242,21 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Tail[Part], Around(Z, 13.0 * Pose.Enjoy * FMath::Sin(UE_DOUBLE_TWO_PI * 2.2 * Pose.Clock - 0.6 * Part)));
 	}
 
+	// Two that court hold out their hands and sway together, nose to nose.
+	Bend(Spine, Around(Y, 9.0 * Pose.Court * Pose.CourtSway) * Around(X, -5.0 * Pose.Court));
+	Bend(Head, Around(Y, 12.0 * Pose.Court * Pose.CourtSway) * Around(X, 7.0 * Pose.Court));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		Bend(Arms[Side], Around(X, (1.0 - Pose.Carry) * Pose.Court * (58.0 + 9.0 * Out * Pose.CourtSway)));
+		Bend(Ears[Side], Around(Y, -Out * 12.0 * Pose.Court));
+		Bend(Feelers[Side], Around(X, -20.0 * Pose.Court));
+	}
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		Bend(Tail[Part], Around(Z, 15.0 * Pose.Court * FMath::Sin(UE_DOUBLE_TWO_PI * 2.0 * Pose.Clock - 0.6 * Part)));
+	}
+
 	// What hangs or stands on it comes after.
 	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);
 	for (int32 Part = 0; Part < 4; ++Part)
@@ -270,8 +285,9 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 
 	// The body's own bones stand with their Y up, so this is to the sides and to front and back.
 	// Whatever hangs on the body, but for the legs, keeps its shape.
-	const FVector Wide(Pose.Width, 1.0, Pose.Width);
-	const double Swell = 1.0 + Pose.Breath * FMath::Lerp(0.035, 0.065, Pose.Deep);
+	const double Hips = Pose.Width * (1.0 + 0.07 * Pose.Belly);
+	const FVector Wide(Hips, 1.0, Hips);
+	const double Swell = 1.0 + 0.17 * Pose.Belly + Pose.Breath * FMath::Lerp(0.035, 0.065, Pose.Deep);
 	const FVector Chestful(Swell, 1.0, Swell);
 	const FVector Back = FVector::OneVector / (Wide * Chestful);
 	Grow(Spine, Chestful);

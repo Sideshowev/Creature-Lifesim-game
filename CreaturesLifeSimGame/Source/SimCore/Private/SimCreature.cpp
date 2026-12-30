@@ -483,6 +483,18 @@ bool FCreature::LayEgg(FGenome& OutChild, ESex& OutSex)
 	return true;
 }
 
+bool FCreature::IsLaying() const
+{
+	if (Sex != ESex::Female || Chemistry.IsDead())
+	{
+		return false;
+	}
+	// Her rest may stand still, but the longest it can take always runs down.
+	const FBreedingGenes& Breeding = Genes.Breeding;
+	return bCarryingEgg ? CarrySecondsLeft < SettleToLaySeconds
+		: RestSecondsLeft > 0.0 && RestLongestSecondsLeft > Breeding.RestAfterLayingSeconds * Breeding.RestAtMostTimes - StaysByEggSeconds;
+}
+
 void FCreature::HurtBy(EObjectKind Kind, double Pain)
 {
 	const std::size_t At = static_cast<std::size_t>(Kind);

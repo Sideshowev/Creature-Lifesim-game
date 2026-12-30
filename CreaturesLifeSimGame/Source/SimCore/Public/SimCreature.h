@@ -120,6 +120,11 @@ public:
 	bool HasEggToLay() const;
 	bool LayEgg(FGenome& OutChild, ESex& OutSex);
 
+	// She keeps still for a few seconds before she lays her egg, and for a few after.
+	static constexpr double SettleToLaySeconds = 5.0;
+	static constexpr double StaysByEggSeconds = 5.0;
+	bool IsLaying() const;
+
 	// Wariness (see FReactionGenes). The world tells the creature what hurt
 	// it and what was kind to it. Kinds of thing, not single things: a
 	// creature cannot tell one hand, or one hazard, from another.

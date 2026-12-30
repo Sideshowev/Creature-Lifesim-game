@@ -2250,6 +2250,11 @@ void FWorld::UpdateWeakness(FWorldCreature& Body)
 // as long as it can stands still until it has its breath back.
 bool FWorld::CanWalk(FWorldCreature& Body)
 {
+	// A mother keeps still to lay her egg, unless she is afraid.
+	if (Body.Creature.IsLaying() && Body.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4)
+	{
+		return false;
+	}
 	if (Body.BreathStepsLeft > 0)
 	{
 		return false;
