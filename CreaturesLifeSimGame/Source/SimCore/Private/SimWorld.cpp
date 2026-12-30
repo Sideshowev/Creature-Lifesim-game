@@ -16,6 +16,8 @@ namespace
 	constexpr double StepsAsideSpeed = 0.6;   // Metres a second.
 	constexpr double ThingShare = 0.8;        // Of a thing's radius. All of it, and fruit in the middle of a plant is out of reach.
 	constexpr double BesideThing = 0.15;      // And metres more, at a size of 1.
+	constexpr double BeforeFeet = 0.25;       // The same, for a thing that it eats, picks up or puts down.
+	constexpr double NearerStep = 0.004;      // Metres in a step. With less than that something is in its way.
 	constexpr double RoundThingsSpeed = 1.6;
 	constexpr double AnotherOne = 0.3;        // Metres from where the one it flees was: then this is another one.
 	constexpr double TurnsForNearer = 0.6;    // It turns round for that one when it is this much nearer.
@@ -2136,7 +2138,8 @@ void FWorld::LetGo(FWorldCreature& Body)
 	if (Held != nullptr)
 	{
 		Held->CarriedById = SimWorld::NoCreature;
-		Held->Position = Body.Position;
+		const double Ahead = ThingShare * Types[Idx(Held->Type)].Radius + BeforeFeet * Body.Creature.GetGenes().Body.Size;
+		Held->Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Ahead * std::cos(Body.Facing), Body.Position.Y + Ahead * std::sin(Body.Facing)});
 		Held->Area = Body.Area;
 	}
 	Body.CarryingId = SimWorld::NoObject;
@@ -3233,6 +3236,29 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 	const bool bSmellOnly = bHasFocus && Target.bSmellOnly;
 	const int SmellKind = bHasFocus ? SimWorld::SmellOfKind(static_cast<EObjectKind>(Focus)) : -1;
 
+	// It goes right up to a loose thing before it eats it or picks it up, unless something is in the way.
+	bool bGoesNearer = false;
+	if ((Action == EAction::Eat || Action == EAction::Get) && Target.bTouching && Object != nullptr
+		&& Types[Idx(Object->Type)].bLoose && Object->CarriedById == SimWorld::NoCreature && !Object->bInHand)
+	{
+		const double Far = Distance(Body.Position, Object->Position);
+		const double Close = ThingShare * ThingRadius + BeforeFeet * Body.Creature.GetGenes().Body.Size;
+		if (Far > Body.NearestCame + 0.1)
+		{
+			Body.NearestCame = 1000.0; // Another thing, or it was moved.
+		}
+		bGoesNearer = Far > Close + 0.02 && Far < Body.NearestCame - NearerStep;
+		Body.NearestCame = Far < Body.NearestCame ? Far : Body.NearestCame;
+		if (bGoesNearer)
+		{
+			WalkToward(Body, ThingArea, Object->Position, Close);
+		}
+	}
+	else
+	{
+		Body.NearestCame = 1000.0;
+	}
+
 	switch (Action)
 	{
 	case EAction::Wander:
@@ -3313,7 +3339,7 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 		{
 			if (Target.bTouching)
 			{
-				if (Body.ActWaitSteps <= 0)
+				if (Body.ActWaitSteps <= 0 && !bGoesNearer)
 				{
 					if (Object != nullptr)
 					{

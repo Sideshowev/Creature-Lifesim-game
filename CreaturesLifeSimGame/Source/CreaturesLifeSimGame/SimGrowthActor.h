@@ -26,7 +26,7 @@ protected:
 
 private:
 	void BuildPlants(const FWorld& World);   // Once for each world shown.
-	void DrawLoose(const FWorld& World);     // Every frame.
+	void DrawLoose(const FWorld& World, double Seconds); // Every frame.
 
 	UPROPERTY()
 	TObjectPtr<ASimValleyActor> Valley;
@@ -37,6 +37,16 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> LeafMesh;
+
+	// Where each loose thing was drawn last. One that is taken or let go moves there in a moment.
+	struct FShownThing
+	{
+		FVector Foot = FVector::ZeroVector;
+		FVector From = FVector::ZeroVector;
+		double Seconds = 1000.0; // Since it was taken or let go.
+		int Holder = -1;         // The wembit, or below -1 a Snaggle.
+	};
+	TMap<int, FShownThing> Shown;
 
 	int BuiltFor = 0;       // The valley's count of worlds shown when the plants were built.
 };

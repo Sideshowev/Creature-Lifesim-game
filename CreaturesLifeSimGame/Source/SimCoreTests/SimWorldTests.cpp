@@ -427,6 +427,33 @@ SIM_TEST(World_ACreatureCanCarryALooseThing)
 	SIM_CHECK(World.FindObject(ToyId)->CarriedById == SimWorld::NoCreature);
 }
 
+SIM_TEST(World_GoesRightUpToAThingAndPutsItDownBeforeItsFeet)
+{
+	FWorld World(14);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	const int Room = AddRoom(World);
+	const int ToyId = World.AddObject(Types.Toy, Room, FVec2{3.0, 0.0});
+	const int Id = World.AddCreature(CreatureThatWill(SimBrain::NoDrive, EObjectKind::Toy, EAction::Get, 5), Room, FVec2{0.0, 0.0});
+	World.FindCreature(Id)->Facing = 0.0;
+
+	double Before = 100.0;
+	for (int Step = 0; Step < 20 * StepsPerSecond && World.FindCreature(Id)->CarryingId != ToyId; ++Step)
+	{
+		Before = Gap(World.FindObject(ToyId)->Position, World.FindCreature(Id)->Position);
+		World.Step();
+	}
+	FWorldCreature& Body = *World.FindCreature(Id);
+	SIM_CHECK(Body.CarryingId == ToyId);
+	SIM_CHECK(Before < 0.5); // Its reach alone is 0.8.
+
+	Body.Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	Run(World, 2);
+	const FVec2 Lies = World.FindObject(ToyId)->Position;
+	SIM_CHECK(World.FindObject(ToyId)->CarriedById == SimWorld::NoCreature);
+	SIM_CHECK(Gap(Lies, Body.Position) > 0.3 && Gap(Lies, Body.Position) < 0.5);
+	SIM_CHECK((Lies.X - Body.Position.X) * std::cos(Body.Facing) + (Lies.Y - Body.Position.Y) * std::sin(Body.Facing) > 0.3);
+}
+
 SIM_TEST(World_ABodyStaysAWhileAndThenFades)
 {
 	FWorld World(15);

@@ -103,7 +103,7 @@ struct FSaveFields
 			V.EggFatherId, V.FleeFrom, V.FleeKind, V.FleeUntilStep, V.Danger, V.TouchPainPerSecond, V.TouchHealthPerSecond,
 			V.bHasCompany, V.ActWaitSteps, V.bHasWanderGoal, V.WanderArea, V.WanderGoal, V.LastSensedStep, V.NewUntilStep,
 			V.HurtUntilStep, V.PlayUntilStep, V.PlayWaitUntilStep, V.PlayAgainStep, V.PlaysWithId, V.TimesPlayed, V.TimesCaught,
-			V.bChases, V.UpAtStep);
+			V.bChases, V.UpAtStep, V.NearestCame);
 	}
 
 	template <typename A>
@@ -544,7 +544,7 @@ struct FSaveFields
 	SIM_SAVE_SIZE(FUtterance, 104);
 	SIM_SAVE_SIZE(FSensedKind, 40);
 	SIM_SAVE_SIZE(FWorldHand, 56);
-	SIM_SAVE_SIZE(FWorldCreature, 110816);
+	SIM_SAVE_SIZE(FWorldCreature, 110824);
 	SIM_SAVE_SIZE(FWorldEvent, 80);
 	SIM_SAVE_SIZE(FWorldHourSample, 64);
 	SIM_SAVE_SIZE(FWorldRules, 320);

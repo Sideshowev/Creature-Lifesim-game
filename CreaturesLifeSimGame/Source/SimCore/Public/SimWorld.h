@@ -367,6 +367,7 @@ struct FWorldCreature
 	int TimesCaught = 0;
 	bool bChases = false;
 
+	double NearestCame = 1000.0;      // How near it came to the loose thing it is about to eat or pick up.
 	std::int64_t UpAtStep = -1;      // After a sleep it gets up and stretches until then, and does not walk.
 
 	FWorldCreature(int InId, const FCreature& InCreature);
