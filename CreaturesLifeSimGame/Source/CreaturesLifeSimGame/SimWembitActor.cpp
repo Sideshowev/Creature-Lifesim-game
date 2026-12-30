@@ -108,6 +108,12 @@ namespace
 	constexpr double GreyRichness = 0.6;      // How much of its color an old coat loses.
 	constexpr double GreyLightness = 0.6;     // How far it goes towards silver, from lighter or darker.
 	constexpr double SilverLightness = 0.72;
+	constexpr double DarkLift = 0.7;          // Share of the way, as the eye sees it.
+	constexpr double DarkestCoat = 0.12;      // Brightness, for a material.
+	constexpr double DarkestMark = 0.24;
+	constexpr double DarkCoatBelow = 0.68;    // Lightness. A coat darker than this has dapples that are lighter than it is, not darker,
+	constexpr double DarkCoatFully = 0.55;    // and from here on by all of this:
+	constexpr double DarkCoatMark = 0.2;
 	constexpr double OldLids = 0.22;          // Share: its eyes are never quite open.
 	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
 	constexpr double HoldAhead = 0.9;         // From between its paws to the middle of the food, in radii of the food.
@@ -142,6 +148,14 @@ namespace
 	FLinearColor ColorOf(double Hue, double Richness, double Lightness)
 	{
 		return FLinearColor::FromSRGBColor(FLinearColor(FMath::Frac(Hue) * 360.0, Richness, Lightness).HSVToLinearRGB().ToFColor(false));
+	}
+
+	// A rich dark color is far darker to the eye than a grey as dark by its gene. By night it was black, and the face
+	// was lost in it. This brings what is darker than Least some of the way there. The hue stays.
+	FLinearColor NotBlack(const FLinearColor& Color, double Least)
+	{
+		const double Bright = FMath::Max(Color.GetLuminance(), 0.001f);
+		return Bright < Least ? Color * static_cast<float>(FMath::Pow(Least / Bright, DarkLift)) : Color;
 	}
 
 	// The coat and the dapples as the model was painted, for a material and in richness.
@@ -230,8 +244,10 @@ void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature&
 	const FLooksGenes Standard;
 	const double CoatRichness = SoftRichness(Looks.CoatRichness, Standard.CoatRichness, PaintedCoatRichness);
 	const double MarkRichness = SoftRichness(Looks.MarkingRichness, Standard.MarkingRichness, PaintedMarkRichness);
-	const FLinearColor Coat = Dye(PaintedCoat, ColorOf(Looks.CoatHue, CoatRichness, Looks.CoatLightness));
-	const FLinearColor Mark = Dye(PaintedMark, ColorOf(Looks.MarkingHue, MarkRichness, 0.9 * Looks.CoatLightness));
+	const FLinearColor Coat = Dye(PaintedCoat, NotBlack(ColorOf(Looks.CoatHue, CoatRichness, Looks.CoatLightness), DarkestCoat));
+	const double Dark = 1.0 - FMath::SmoothStep(DarkCoatFully, DarkCoatBelow, Looks.CoatLightness);
+	const double MarkLightness = FMath::Lerp(0.9 * Looks.CoatLightness, Looks.CoatLightness + DarkCoatMark, Dark);
+	const FLinearColor Mark = Dye(PaintedMark, NotBlack(ColorOf(Looks.MarkingHue, MarkRichness, MarkLightness), Dark * DarkestMark));
 	FLinearColor Eye = ColorOf(Looks.EyeHue, 0.8, 0.9);
 	Eye *= 1.0f / FMath::Max(Eye.GetLuminance(), 0.05f);
 	const double OtherEye = FMath::Abs(FMath::Frac(Looks.EyeHue - Standard.EyeHue + 0.5) - 0.5); // How far round the color wheel.
