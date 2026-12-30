@@ -167,6 +167,28 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Hands[Side], Around(X, 38.0 * Pose.Eat + 12.0 * Pose.Talk));
 	}
 
+	// Towards the hand that scratches it, and away from one that slaps.
+	const double Rub = FMath::Sin(UE_DOUBLE_TWO_PI * 1.3 * Pose.Clock);
+	const double Shiver = Pose.Flinch * 2.0 * FMath::Sin(UE_DOUBLE_TWO_PI * 9.0 * Pose.Clock);
+	Bend(Spine, Around(X, Pose.FromFront * (18.0 * Pose.Flinch - 5.0 * Pose.Enjoy)) * Around(Y, Pose.FromLeft * (9.0 * Pose.Enjoy - 12.0 * Pose.Flinch)));
+	Bend(Chest, Around(X, -12.0 * Pose.Flinch) * Around(Y, Pose.FromLeft * (5.0 * Pose.Enjoy - 6.0 * Pose.Flinch) + Shiver));
+	Bend(Head, Around(X, 9.0 * Pose.Enjoy - 20.0 * Pose.Flinch) * Around(Y, (Pose.FromLeft >= 0.0 ? 1.0 : -1.0) * Pose.Enjoy * (13.0 + 5.0 * Rub) + 9.0 * Pose.Listen)
+		* Around(Z, 22.0 * Pose.FromLeft * Pose.Flinch));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		const double Free = 1.0 - Pose.Carry;
+		Bend(Arms[Side], Around(Z, Out * 55.0 * Pose.Flinch * Free) * Around(X, Free * 95.0 * Pose.Flinch));
+		Bend(Hands[Side], Around(X, Free * 45.0 * Pose.Flinch));
+		// Flat against a slap, loose under a scratch, up to listen.
+		Bend(Ears[Side], Around(Y, Out * (48.0 * Pose.Flinch + 12.0 * Pose.Enjoy - 16.0 * Pose.Listen)));
+		Bend(Feelers[Side], Around(X, 28.0 * Pose.Flinch - 10.0 * Pose.Listen));
+	}
+	for (int32 Part = 0; Part < 4; ++Part)
+	{
+		Bend(Tail[Part], Around(Z, 13.0 * Pose.Enjoy * FMath::Sin(UE_DOUBLE_TWO_PI * 2.2 * Pose.Clock - 0.6 * Part)));
+	}
+
 	// What hangs or stands on it comes after.
 	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);
 	for (int32 Part = 0; Part < 4; ++Part)

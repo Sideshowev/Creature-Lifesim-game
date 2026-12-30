@@ -9,6 +9,7 @@ class UAnimSequence;
 class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
+struct FUtterance;
 struct FWorldCreature;
 
 // What a wembit shows on its face and in how it stands.
@@ -32,6 +33,11 @@ struct FShownWembit
 	int64 HurtUntil = 0;       // As the wembit had it in the last frame.
 	int ActWait = 0;           // The same.
 	double EffortSeconds = 1000.0; // Since its last bite, push, pull or blow.
+	int64 TouchedAt = 0;       // As the wembit had them in the last frame.
+	int64 StruckUntil = 0;
+	double ScratchSeconds = 1000.0; // Since the hand scratched it.
+	double FlinchSeconds = 1000.0;  // Since the hand slapped it or another wembit struck it.
+	FVector TouchedFrom = FVector::ZeroVector;
 	EWembitMood Mood = EWembitMood::Count; // None yet.
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
@@ -61,7 +67,9 @@ private:
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
-	bool FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const;
+	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
+	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
+	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
 
 	UPROPERTY()

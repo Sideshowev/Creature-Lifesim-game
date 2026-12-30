@@ -41,6 +41,10 @@ namespace
 	constexpr double GreyLightness = 0.35;    // How far towards white it goes.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
+	constexpr double ListenSeconds = 2.6;     // It looks at a speaker for this long.
+	constexpr double EnjoySeconds = 2.4;      // A little longer than the hand must wait to scratch again.
+	constexpr double FlinchLasts = 1.1;
+	constexpr double TouchShowsWithin = 0.6;
 	constexpr double FeltFrom = 0.4;          // A drive this strong shows. From 0.5 on a wembit speaks of it as well.
 	constexpr int64 TouchSteps = 8 * 20;      // How long a scratch or a slap shows: 8 seconds of 20 steps.
 	constexpr double ShortestMood = 3.0;      // Seconds.
@@ -295,8 +299,79 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
 }
 
-bool ASimWembitActor::FindWhatItLooksAt(const FWorldCreature& Creature, FVector& Out) const
+void ASimWembitActor::ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)
 {
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	const FWorld& World = *Valley->GetSimWorld();
+	const bool bAwake = !Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
+	constexpr std::size_t Others = static_cast<std::size_t>(EObjectKind::Creature);
+
+	Wembit.ScratchSeconds += Seconds;
+	Wembit.FlinchSeconds += Seconds;
+	if (Creature.HandTouchedAtStep > Wembit.TouchedAt)
+	{
+		(Creature.bLastTouchWasSlap ? Wembit.FlinchSeconds : Wembit.ScratchSeconds) = 0.0;
+		Wembit.TouchedFrom = ASimValleyActor::ToUnreal(World.GetHand().Position, 0.0);
+	}
+	else if (Creature.HurtUntilStep[Others] > Wembit.StruckUntil && Creature.Sensed[Others].Nearness > 0.0)
+	{
+		Wembit.FlinchSeconds = 0.0;
+		Wembit.TouchedFrom = ASimValleyActor::ToUnreal(Creature.Sensed[Others].Position, 0.0);
+	}
+	Wembit.TouchedAt = Creature.HandTouchedAtStep;
+	Wembit.StruckUntil = Creature.HurtUntilStep[Others];
+
+	FWembitPose& Pose = Anim->Pose;
+	const bool bFlinches = bAwake && Wembit.FlinchSeconds < FlinchLasts;
+	const bool bEnjoys = bAwake && !bFlinches && Wembit.ScratchSeconds < EnjoySeconds;
+	Pose.Flinch = FMath::FInterpTo(Pose.Flinch, bFlinches ? 1.0 : 0.0, Seconds, bFlinches ? 22.0 : 5.0);
+	Pose.Enjoy = FMath::FInterpTo(Pose.Enjoy, bEnjoys ? 1.0 : 0.0, Seconds, 6.0);
+	Pose.Listen = FMath::FInterpTo(Pose.Listen, bAwake && !bFlinches && !bEnjoys && FindWhatItListensTo(Creature) ? 1.0 : 0.0, Seconds, 8.0);
+	if (bFlinches || bEnjoys)
+	{
+		// From where it stands. Straight above it counts as ahead.
+		const FVector Way = Wembit.TouchedFrom - Wembit.LastPlace;
+		const double Turn = Way.Size2D() > 5.0 ? FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(Wembit.Yaw, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)))) : 0.0;
+		Pose.FromFront = FMath::FInterpTo(Pose.FromFront, FMath::Cos(Turn), Seconds, 12.0);
+		Pose.FromLeft = FMath::FInterpTo(Pose.FromLeft, -FMath::Sin(Turn), Seconds, 12.0);
+	}
+}
+
+// The last thing that another said within its hearing, a moment ago.
+const FUtterance* ASimWembitActor::FindWhatItListensTo(const FWorldCreature& Creature) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const double Range = Creature.Creature.GetGenes().Senses.HearingRange;
+	const FUtterance* Last = nullptr;
+	for (int Index = 0; Index < World.GetUtteranceCount(); ++Index)
+	{
+		const FUtterance& Said = World.GetUtteranceAt(Index);
+		if (Said.SpeakerId != Creature.Id && (World.GetStepCount() - Said.Step) * FSimClock::StepSeconds < ListenSeconds
+			&& FVector2D(Said.Position.X - Creature.Position.X, Said.Position.Y - Creature.Position.Y).Size() <= Range
+			&& (!Last || Said.Step > Last->Step))
+		{
+			Last = &Said;
+		}
+	}
+	return Last;
+}
+
+bool ASimWembitActor::FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	if (!Creature.Creature.IsSleeping() && !Creature.Creature.IsDead() && Wembit.FlinchSeconds >= FlinchLasts && Wembit.ScratchSeconds >= EnjoySeconds)
+	{
+		if (const FUtterance* Said = FindWhatItListensTo(Creature))
+		{
+			const FWorldCreature* Speaker = Said->SpeakerId != SimWorld::NoCreature ? World.FindCreature(Said->SpeakerId) : nullptr;
+			Out = ASimValleyActor::ToUnrealOnFloor(World, Speaker ? Speaker->Area : Said->Area, Speaker ? Speaker->Position : Said->Position, Speaker ? 0.4 : 0.5);
+			return true;
+		}
+	}
 	const int Focus = Creature.Creature.GetFocusKind();
 	if (Focus < 0 || Focus >= SimTypes::ObjectKindCount || Creature.Creature.IsSleeping() || Creature.Creature.IsDead())
 	{
@@ -324,9 +399,10 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 
 	const bool bLying = Mood == EWembitMood::Asleep;
 
-	// Waking, falling asleep and fright show at once. The rest does not flicker.
+	// Waking, falling asleep, fright and a touch of the hand show at once. The rest does not flicker.
 	Wembit.MoodSeconds += Seconds;
-	const bool bAtOnce = bLying || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count;
+	const bool bAtOnce = bLying || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
+		|| FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) < TouchShowsWithin;
 	if (Mood != Wembit.Mood && (bAtOnce || Wembit.MoodSeconds >= ShortestMood))
 	{
 		// A sleeper is held halfway through a blink, with its eyes shut.
@@ -352,7 +428,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 	double Left = 0.0;
 	double Down = 0.0;
 	FVector At;
-	if (FindWhatItLooksAt(Creature, At))
+	if (FindWhatItLooksAt(Wembit, Creature, At))
 	{
 		const FVector Way = At - Wembit.LastPlace;
 		if (Way.Size2D() > 5.0)
@@ -408,6 +484,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Wembit.Model = AddModel();
 			Grow(Wembit, Creature, -1.0);
 			Wembit.ActWait = Creature.ActWaitSteps;
+			Wembit.TouchedAt = Creature.HandTouchedAtStep;
+			Wembit.StruckUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Creature)];
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
 			Wembit.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
@@ -459,6 +537,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale * (1.0 + Breath))));
 		ShowMoves(Wembit, Creature, MoodOf(Creature, World->GetStepCount()), Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);
+		ShowTouches(Wembit, Creature, DeltaSeconds);
 	}
 
 	for (auto It = Shown.CreateIterator(); It; ++It)

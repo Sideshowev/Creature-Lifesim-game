@@ -39,6 +39,13 @@ struct FWembitPose
 	double Effort = 0.0;     // Share: up and down again with each bite, push, pull or blow.
 	double Clock = 0.0;      // Seconds, for chewing, talking and panting.
 
+	// What is done to it, as shares.
+	double Enjoy = 0.0;      // Leans into a scratch.
+	double Flinch = 0.0;     // Shrinks from a slap or a blow.
+	double Listen = 0.0;     // Pricks up its ears at somebody who speaks.
+	double FromFront = 0.0;  // Where the touch comes from: 1 ahead, -1 behind.
+	double FromLeft = 0.0;   // 1 on its left, -1 on its right.
+
 	// How it is made. 1 is the model's own.
 	double EarSize = 1.0;
 	double FeelerSize = 1.0;
