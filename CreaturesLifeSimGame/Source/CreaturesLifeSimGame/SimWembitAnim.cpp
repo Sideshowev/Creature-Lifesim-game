@@ -204,7 +204,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Chat = FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Pose.Clock);
 	const double Puff = FMath::Sin(UE_DOUBLE_TWO_PI * 1.9 * Pose.Clock);
 	const double Down = Pose.Eat * FMath::Lerp(16.0 + 14.0 * Pose.Effort, 3.0, Pose.Holds) + Pose.EatsLow * 12.0 * (1.0 - Pose.Effort) + Pose.Push * (8.0 + 14.0 * Pose.Effort) - Pose.Pull * (4.0 + 18.0 * Pose.Effort)
-		+ Pose.Grab * (26.0 + 14.0 * Pose.Effort) + Pose.Hit * 14.0 * Pose.Effort + Pose.Pant * (14.0 + 3.0 * Puff);
+		+ Pose.Grab * (26.0 + 14.0 * Pose.Effort) + 30.0 * Pose.Crouch + Pose.Hit * 14.0 * Pose.Effort + Pose.Pant * (14.0 + 3.0 * Puff);
 	Bend(Spine, Around(X, -0.6 * Down + 7.0 * Pose.Carry)); // It leans back against what it carries.
 	Bend(Chest, Around(X, -0.4 * Down) * Around(Z, 22.0 * Pose.Hit * Pose.Effort));
 	Bend(Head, Around(X, 0.45 * Down * (1.0 - Pose.Eat) + 3.5 * Pose.Eat * Chew - Pose.Holds * (6.0 + 9.0 * Pose.Effort) + 5.0 * Pose.Talk * Chat + 4.0 * Pose.Pant * Puff) * Around(Y, 4.0 * Pose.Talk * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock)));
@@ -516,8 +516,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	const FVector Up = FVector::ZAxisVector;
 	const FTransform ChestAt = Whole(Chest);
 	const FTransform HeadAt = Whole(Head);
-	const FVector Ahead = ChestAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
-	const FVector Left = FVector::CrossProduct(Ahead, Up);
+	FVector Ahead = ChestAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
 	const double Round = FMath::Max(Pose.GripRound, 1.0);
 	const double Tall = FMath::Max(Pose.GripTall, 1.0);
 
@@ -527,6 +526,15 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	const FVector Lips = HeadAt.GetLocation() + Pose.HeadSize * (MouthAhead * HeadAt.GetUnitAxis(EAxis::Z) - MouthAbove * HeadAt.GetUnitAxis(EAxis::Y));
 	const FVector Eats = Lips + Ahead * 0.72 * Round - Up * (0.62 * Tall + BetweenBites * (1.0 - Pose.Effort));
 	Middle = FMath::Lerp(Middle, Eats, Pose.GripAtMouth);
+	if (Pose.GripAway > 0.0)
+	{
+		// Up first, and then in to the body. It turns to a thing that does not lie straight ahead.
+		const FVector Lies = Pose.GripLies;
+		const double Rise = Pose.GripAway * Pose.GripAway * (3.0 - 2.0 * Pose.GripAway);
+		Middle = FVector(FMath::Lerp(Middle.X, Lies.X, Pose.GripAway), FMath::Lerp(Middle.Y, Lies.Y, Pose.GripAway), FMath::Lerp(Middle.Z, Lies.Z, Rise));
+		Ahead = (Middle - ChestAt.GetLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead);
+	}
+	const FVector Left = FVector::CrossProduct(Ahead, Up);
 
 	struct FReach
 	{

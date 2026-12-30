@@ -42,11 +42,14 @@ struct FWembitPose
 	double Push = 0.0;
 	double Pull = 0.0;
 	double Grab = 0.0;       // Picks it up or puts it down.
+	double Crouch = 0.0;     // Bends deep, for a thing that lies low.
 	double Hit = 0.0;
 	double Carry = 0.0;      // Hugs a thing to its belly.
 	double CarryWide = 0.0;  // Of that thing: 0 is a fruit, 1 a ball.
 	double Grip = 0.0;       // Share: both palms lie on the thing it holds.
 	double GripAtMouth = 0.0; // Share: it holds the thing up to its mouth, against before its belly.
+	double GripAway = 0.0;   // Share: the thing is where it lies on the ground, against in its arms.
+	FVector GripLies = FVector::ZeroVector; // The middle of the thing there, as the model sees it.
 	double GripRound = 6.0;  // Of that thing, from its middle to its side, in the model's own centimetres.
 	double GripTall = 6.0;   // And to its top.
 	double Talk = 0.0;

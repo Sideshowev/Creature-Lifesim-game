@@ -54,6 +54,9 @@ public:
 	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
 	void ClearPaws() { InPaws.Reset(); }
 	bool HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle);
+	// Where the middle of a loose thing was drawn in the last frame.
+	void NoteShownThing(int ObjectId, const FVector& Middle) { ShownThings.Add(ObjectId, Middle); }
+	bool FindShownThing(int ObjectId, FVector& Out) const;
 	void MoveInPaws(int ObjectId, int CreatureId, const FVector& Middle); // Only what that one holds.
 	int FindInPaws(int ObjectId, FVector& OutMiddle) const; // The wembit, or NoCreature.
 	bool FindInMouth(const FWorldObject& Object, FVector& Out) const; // Where a Snaggle's model holds this, if one carries it off.
@@ -70,6 +73,7 @@ private:
 	void DrawThings();
 	void DrawSnaggle(int Id);
 	TMap<int, TPair<int, FVector>> InPaws;
+	TMap<int, FVector> ShownThings;
 	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
 	TArray<double> SnaggleYaws; // In the order of their ids.
 	TArray<FVector> SnagglesBehind;

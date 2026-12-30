@@ -5,6 +5,7 @@
 #include "SimWembitActor.generated.h"
 
 class ASimValleyActor;
+class FWorld;
 class UAnimSequence;
 class UMaterialInterface;
 class USkeletalMesh;
@@ -84,7 +85,14 @@ struct FShownWembit
 	double IdleSeconds = 0.0;  // Until that ends, or until the next one.
 	int FoodId = -1;               // What it eats from its paws, or -1.
 	int InHandsId = -1;            // What its two hands are on, or -1.
-	double LetGoSeconds = 1000.0; // Since it carried something.
+	int HadId = -1;                // What it carried or ate from its hands in the last frame.
+	int PutsId = -1;               // What it puts down now. In the world it lies there already.
+	double FetchSeconds = 1000.0;  // Since it took something up, or began to put it down.
+	double FetchLean = 0.0;        // Share: bent over the thing on the ground.
+	double FetchFree = 0.0;        // Share: the thing still lies, or lies again, whatever the hands do.
+	FVector FetchAt = FVector::ZeroVector;   // The middle of the thing on the ground.
+	FVector PutDownAt = FVector::ZeroVector; // Where the world laid it down, to see whether somebody moves it.
+	FVector FetchStep = FVector::ZeroVector; // How far it steps up to it.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
@@ -127,6 +135,8 @@ private:
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
 	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
 	bool HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
+	void TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const; // With its hands on the thing all the way.
+	static FVector2D GetHalfSize(const FWorld& World, const FWorldObject& Thing); // To its side and to its top, in centimetres, as it is drawn.
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);

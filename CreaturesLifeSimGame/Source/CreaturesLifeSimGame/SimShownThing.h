@@ -48,6 +48,16 @@ struct FShownThing
 		return Foot;
 	}
 
+	// It goes with the hands of a wembit, which take it up and put it down themselves.
+	FVector Hold(const FVector& To, int NewHolder)
+	{
+		Holder = NewHolder;
+		Seconds = 1000.0;
+		bShown = true;
+		Foot = To;
+		return Foot;
+	}
+
 	// Turns a ball by the way it has gone over the floor. Turn is how the ball itself is turned.
 	void Roll(const FVector& Gone, double RadiusCm, const FQuat& Turn)
 	{

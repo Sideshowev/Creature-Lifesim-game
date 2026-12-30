@@ -50,7 +50,6 @@ namespace
 	constexpr double MoodWaitLeast = 3.0;     // The same for one that is hungry or bored: it shows that in between.
 	constexpr double MoodWaitMost = 7.0;
 	constexpr double MoodAfter = 0.5;         // Seconds of standing before its body shows the mood. Not at every short stop.
-	constexpr double LetsGoSeconds = 0.6;
 	constexpr double LaidRests = 0.9;         // Then she gets up,
 	constexpr double StepOffMetres = 0.45;    // steps off it, at a size of 1,
 	constexpr double LaidTurns = 1.9;         // and turns round to look at it.
@@ -132,6 +131,14 @@ namespace
 	constexpr double DarkCoatMark = 0.2;
 	constexpr double OldLids = 0.22;          // Share: its eyes are never quite open.
 	constexpr double HoldsFromSize = 0.65;    // Food is too big for the paws of a baby. It eats from the ground.
+	constexpr double BendsDown = 0.3;         // Seconds until its hands are on a thing on the ground,
+	constexpr double LiftsFrom = 0.34;        // when it begins to lift it,
+	constexpr double LiftsUntil = 0.85;       // and when it has it in its arms.
+	constexpr double LowersUntil = 0.5;       // Seconds until a thing that it puts down is on the ground,
+	constexpr double LetsGoAt = 0.56;
+	constexpr double StandsUpAt = 0.95;       // and until it stands upright again.
+	constexpr double FetchWithin = 110.0;     // Centimetres. What was farther off did not come from the ground before it.
+	constexpr double StandsOff = 13.5;        // From the middle of its feet to the near side of the thing, in the model's own centimetres.
 	constexpr double GripSeconds = 0.3;       // Until its hands are on what it takes, or off again.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
@@ -368,10 +375,22 @@ EWembitMood ASimWembitActor::MoodOf(const FWorldCreature& Creature, int64 Step)
 	return Mood;
 }
 
+FVector2D ASimWembitActor::GetHalfSize(const FWorld& World, const FWorldObject& Thing)
+{
+	const FObjectType& Type = World.GetObjectType(Thing.Type);
+	const double Left = Type.Bites > 0 ? 0.6 + 0.4 * Thing.BitesLeft / Type.Bites : 1.0;
+	switch (Type.Kind)
+	{
+	case EObjectKind::Toy: return FVector2D(16.0, 16.0);
+	case EObjectKind::Fruit: return FVector2D(10.0, 10.0) * Left;
+	case EObjectKind::Food: return FVector2D(10.0, 6.5) * Left;
+	case EObjectKind::Egg: return ASimEggActor::GetHalfSize(World, Thing.Id);
+	default: return FVector2D(100.0 * FMath::Min(Type.Radius, 0.2));
+	}
+}
+
 void ASimWembitActor::TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const
 {
-	const FWorld& World = *Valley->GetSimWorld();
-	const FObjectType& Type = World.GetObjectType(Thing.Type);
 	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
 	const double Scale = Wembit.Model->GetComponentScale().Z;
 	if (!Anim || Scale < 0.01)
@@ -380,19 +399,105 @@ void ASimWembitActor::TakeInHands(FShownWembit& Wembit, const FWorldObject& Thin
 	}
 	Wembit.InHandsId = Thing.Id;
 
-	// As it is drawn, in centimetres.
-	FVector2D Size(100.0 * FMath::Min(Type.Radius, 0.2));
-	const double Left = Type.Bites > 0 ? 0.6 + 0.4 * Thing.BitesLeft / Type.Bites : 1.0;
-	switch (Type.Kind)
-	{
-	case EObjectKind::Toy: Size = FVector2D(16.0, 16.0); break;
-	case EObjectKind::Fruit: Size = FVector2D(10.0, 10.0) * Left; break;
-	case EObjectKind::Food: Size = FVector2D(10.0, 6.5) * Left; break;
-	case EObjectKind::Egg: Size = ASimEggActor::GetHalfSize(World, Thing.Id); break;
-	default: break;
-	}
+	const FVector2D Size = GetHalfSize(*Valley->GetSimWorld(), Thing);
 	Anim->Pose.GripRound = Size.X / Scale;
 	Anim->Pose.GripTall = Size.Y / Scale;
+}
+
+void ASimWembitActor::TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	const FWorld& World = *Valley->GetSimWorld();
+	const FVector Feet = Wembit.Model->GetComponentLocation();
+	const bool bAwake = !Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
+	const int Has = Wembit.InHandsId;
+	Wembit.FetchSeconds += Seconds;
+
+	if (Has != SimWorld::NoObject && Has != Wembit.HadId)
+	{
+		// It takes it from where it was drawn in the last frame.
+		const bool bSame = Has == Wembit.PutsId;
+		Wembit.PutsId = SimWorld::NoObject;
+		FVector From;
+		const bool bFromGround = !bSame && Valley->FindShownThing(Has, From) && FVector::Dist2D(From, Feet) < FetchWithin && FMath::Abs(From.Z - Feet.Z) < 45.0;
+		Wembit.FetchSeconds = bFromGround ? 0.0 : 1000.0;
+		Wembit.FetchAt = bFromGround ? From : Feet;
+	}
+	else if (Has == SimWorld::NoObject && Wembit.HadId != SimWorld::NoObject && bAwake)
+	{
+		Wembit.PutsId = Wembit.HadId;
+		Wembit.FetchSeconds = 0.0;
+	}
+	Wembit.HadId = Has;
+
+	if (Wembit.PutsId != SimWorld::NoObject)
+	{
+		// Nobody else may have it, and it must not have gone.
+		const FWorldObject* Thing = World.FindObject(Wembit.PutsId);
+		FPlaySpot Spot;
+		FVector No;
+		const bool bLies = Thing && !Thing->bRemoved && !Thing->bInHand && Thing->CarriedById == SimWorld::NoCreature && !Valley->FindInMouth(*Thing, No)
+			&& Valley->GetSession()->GetObjectPose(Thing->Id, Spot);
+		bool bPushedAway = false; // By somebody else. The first tenth of a second it is on its way there from the body.
+		if (bLies)
+		{
+			Wembit.FetchAt = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, 0.01 * GetHalfSize(World, *Thing).Y);
+			if (Wembit.FetchSeconds < 0.1)
+			{
+				Wembit.PutDownAt = Wembit.FetchAt;
+			}
+			bPushedAway = FVector::Dist2D(Wembit.PutDownAt, Wembit.FetchAt) > 3.0;
+		}
+		if (!bLies || bPushedAway || !bAwake || FVector::Dist2D(Wembit.FetchAt, Feet) > FetchWithin || Wembit.FetchSeconds > StandsUpAt)
+		{
+			Wembit.PutsId = SimWorld::NoObject;
+			Wembit.FetchSeconds = 1000.0;
+		}
+		else if (Wembit.FetchSeconds < LetsGoAt && Valley->HoldInPaws(Thing->Id, Creature.Id, Wembit.FetchAt))
+		{
+			TakeInHands(Wembit, *Thing);
+		}
+	}
+
+	const double Time = Wembit.FetchSeconds;
+	double Away = 0.0;
+	if (Wembit.PutsId != SimWorld::NoObject)
+	{
+		Away = FMath::SmoothStep(0.0, LowersUntil, Time);
+		Wembit.FetchLean = Away * (1.0 - FMath::SmoothStep(LetsGoAt, StandsUpAt, Time));
+		Wembit.FetchFree = FMath::SmoothStep(LowersUntil - 0.12, LowersUntil, Time);
+	}
+	else if (Time < LiftsUntil && Has != SimWorld::NoObject)
+	{
+		Away = 1.0 - FMath::SmoothStep(LiftsFrom, LiftsUntil, Time);
+		Wembit.FetchLean = FMath::SmoothStep(0.0, BendsDown, Time) * Away;
+		Wembit.FetchFree = 1.0 - FMath::SmoothStep(BendsDown - 0.12, BendsDown, Time);
+	}
+	else
+	{
+		Wembit.FetchLean = FMath::FInterpConstantTo(Wembit.FetchLean, 0.0, Seconds, 4.0);
+		Wembit.FetchFree = 0.0;
+		Away = Has == SimWorld::NoObject ? Anim->Pose.GripAway : 0.0; // The hands come away from where it was put.
+	}
+	Anim->Pose.GripAway = Away;
+	if (Wembit.PutsId != SimWorld::NoObject || Time < LiftsUntil)
+	{
+		Anim->Pose.GripLies = Wembit.Model->GetComponentTransform().InverseTransformPosition(Wembit.FetchAt);
+		Anim->Pose.Crouch = Wembit.FetchLean * FMath::Clamp((14.0 - Anim->Pose.GripLies.Z) / 9.0, 0.0, 1.0);
+		// It steps up until the thing is where its arms can get round it.
+		const FVector Way = Wembit.FetchAt - (Feet - Wembit.FetchStep);
+		const double Off = StandsOff * Wembit.Model->GetComponentScale().Z + Anim->Pose.GripRound * Wembit.Model->GetComponentScale().Z;
+		Wembit.FetchStep = Way.GetSafeNormal2D() * FMath::Clamp(Way.Size2D() - Off, -25.0, 70.0) * Wembit.FetchLean;
+	}
+	else
+	{
+		Wembit.FetchStep = FMath::VInterpConstantTo(Wembit.FetchStep, FVector::ZeroVector, Seconds, 120.0);
+		Anim->Pose.Crouch = FMath::FInterpConstantTo(Anim->Pose.Crouch, 0.0, Seconds, 4.0);
+	}
 }
 
 void ASimWembitActor::PlaceWhatIsHeld() const
@@ -409,7 +514,7 @@ void ASimWembitActor::PlaceWhatIsHeld() const
 			{
 				Middle = 0.5 * (Wembit.Model->GetBoneTransform(TEXT("hand_l")).TransformPosition(Anim->GripFromHands[0]) + Wembit.Model->GetBoneTransform(TEXT("hand_r")).TransformPosition(Anim->GripFromHands[1]));
 			}
-			Valley->MoveInPaws(Wembit.InHandsId, Each.Key, Middle);
+			Valley->MoveInPaws(Wembit.InHandsId, Each.Key, FMath::Lerp(Middle, Wembit.FetchAt, Wembit.FetchFree));
 		}
 	}
 }
@@ -493,7 +598,6 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	}
 	Wembit.ActWait = Creature.ActWaitSteps;
 	Wembit.EffortSeconds += Seconds;
-	Wembit.LetGoSeconds = Creature.CarryingId != SimWorld::NoObject ? 0.0 : Wembit.LetGoSeconds + Seconds;
 
 	bool bTalks = false;
 	for (int Index = 0; Index < World.GetUtteranceCount() && bAwake && !bTalks; ++Index)
@@ -509,15 +613,17 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	};
 	Wembit.InHandsId = SimWorld::NoObject;
 	const bool bEatsFromHands = HoldsFood(Wembit, Creature);
-	const bool bHugs = HugsWhatItCarries(Wembit, Creature);
+	HugsWhatItCarries(Wembit, Creature);
+	TakesUpOrPutsDown(Wembit, Creature, Seconds);
 	Ease(Pose.Holds, bEatsFromHands);
-	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, bEatsFromHands || bHugs ? 1.0 : 0.0, Seconds, 1.0 / GripSeconds);
+	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, Wembit.InHandsId != SimWorld::NoObject ? 1.0 : 0.0, Seconds, 1.0 / GripSeconds);
 	Ease(Pose.GripAtMouth, bEatsFromHands);
 	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
 	Ease(Pose.Push, bTouching && Action == EAction::Push);
 	Ease(Pose.Pull, bTouching && Action == EAction::Pull);
-	Ease(Pose.Grab, (bTouching && Action == EAction::Get) || (bAwake && Action == EAction::Drop && Wembit.LetGoSeconds < LetsGoSeconds)); // With empty hands there is nothing to put down.
+	Ease(Pose.Grab, bTouching && Action == EAction::Get && Creature.CarryingId == SimWorld::NoObject);
+	Pose.Grab = FMath::Max(Pose.Grab, Wembit.FetchLean);
 	Ease(Pose.Hit, bTouching && Action == EAction::Hit);
 	Ease(Pose.Carry, bAwake && Creature.CarryingId != SimWorld::NoObject);
 	Ease(Pose.Talk, bTalks);
@@ -1264,7 +1370,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			HoldTo = Way.GetSafeNormal2D() * FMath::Clamp(0.5 * (Way.Size2D() - 100.0 * HoldApart), 0.0, 30.0);
 		}
 		Wembit.HoldStep = FMath::VInterpTo(Wembit.HoldStep, HoldTo, static_cast<double>(DeltaSeconds), 4.0);
-		Place += Wembit.HoldStep;
+		Place += Wembit.HoldStep + Wembit.FetchStep;
 		// One that falls asleep at the edge of a bed would lie half in it and half beside it.
 		const double Floor = World->GetFloorHeight(Spot.Area, Spot.Position);
 		const bool bSleeps = Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
@@ -1324,7 +1430,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double Most = TurnFastest * DeltaSeconds;
 			const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
 			TurnAside(Wembit, Creature, Facing);
-			const double ToTurn = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
+			// With its hands on a thing on the ground it stays turned to that.
+			const FVector ToThing = Wembit.FetchAt - Place;
+			const bool bAtThing = (Wembit.PutsId != SimWorld::NoObject ? Wembit.FetchSeconds < LetsGoAt : Wembit.InHandsId != SimWorld::NoObject && Wembit.FetchSeconds < LiftsUntil) && ToThing.Size2D() > 8.0;
+			const double ToTurn = FMath::FindDeltaAngleDegrees(Wembit.Yaw, bAtThing ? ToThing.Rotation().Yaw : Facing + Wembit.TurnedAside);
 			// It gets going and comes to rest softly, except in a chase or in fear.
 			const bool bQuick = Creature.PlaysWithId != SimWorld::NoCreature || Creature.Creature.GetChemistry().GetDrive(EDrive::Fear) >= 0.4;
 			Wembit.TurnRate = FMath::FInterpTo(Wembit.TurnRate, FMath::Clamp(9.0 * ToTurn, -TurnFastest, TurnFastest), static_cast<double>(DeltaSeconds), TurnGetsGoing);

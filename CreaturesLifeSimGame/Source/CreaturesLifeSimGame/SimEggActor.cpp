@@ -401,11 +401,10 @@ void ASimEggActor::Tick(float DeltaSeconds)
 		Egg.Foot = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(*World, *Object));
 		const bool bInMouth = Valley->FindInMouth(*Object, Egg.Foot);
 		FVector Hugged;
-		if (!bInMouth && Valley->FindInPaws(Object->Id, Hugged) != SimWorld::NoCreature)
-		{
-			Egg.Foot = Hugged - FVector(0.0, 0.0, 50.0 * EggTall * GrownShare(Inside.SecondsLeft));
-		}
-		Egg.Foot = Egg.Moves.Move(Egg.Foot, bInMouth ? FShownThing::InMouth : Object->CarriedById != SimWorld::NoCreature ? Object->CarriedById : FShownThing::Nobody, DeltaSeconds, 0.5); // Laid down with care.
+		const FVector Tall(0.0, 0.0, 50.0 * EggTall * GrownShare(Inside.SecondsLeft)); // Up to its middle.
+		const int Holder = bInMouth ? SimWorld::NoCreature : Valley->FindInPaws(Object->Id, Hugged);
+		Egg.Foot = Holder != SimWorld::NoCreature ? Egg.Moves.Hold(Hugged - Tall, Holder) : Egg.Moves.Move(Egg.Foot, bInMouth ? FShownThing::InMouth : Object->CarriedById != SimWorld::NoCreature ? Object->CarriedById : FShownThing::Nobody, DeltaSeconds, 0.5); // Laid down with care.
+		Valley->NoteShownThing(Object->Id, Egg.Foot + Tall);
 		Egg.Floor = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0).Z;
 		Egg.Yaw = ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object->Id);
 		ShowWhole(Egg, Inside.SecondsLeft, DeltaSeconds);

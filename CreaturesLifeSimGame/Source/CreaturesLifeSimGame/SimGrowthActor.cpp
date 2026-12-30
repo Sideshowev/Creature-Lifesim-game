@@ -288,16 +288,18 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		}
 		int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
 		FVector Middle;
+		const double Tall = 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : Type.Kind == EObjectKind::Fruit ? 0.10 : 0.065) * Thing.Size; // Centimetres, up to its middle.
 		const int Eater = !bInMouth ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
 		if (Eater != SimWorld::NoCreature)
 		{
 			Holder = Eater;
-			Thing.Foot = Middle - FVector(0.0, 0.0, 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : Type.Kind == EObjectKind::Fruit ? 0.10 : 0.07) * Thing.Size);
+			Thing.Foot = Middle - FVector(0.0, 0.0, Tall);
 		}
 		FShownThing Next = Shown.FindRef(Object.Id);
 		const FVector Was = Next.Foot;
 		const bool bLay = Next.bShown && Next.Holder == FShownThing::Nobody && Holder == FShownThing::Nobody && !Object.bInHand;
-		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds, 0.28, !Object.bInHand);
+		Thing.Foot = Eater != SimWorld::NoCreature ? Next.Hold(Thing.Foot, Holder) : Next.Move(Thing.Foot, Holder, Seconds, 0.28, !Object.bInHand);
+		Valley->NoteShownThing(Object.Id, Thing.Foot + FVector(0.0, 0.0, Tall));
 		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object.Id), 0.0).Quaternion();
 		if (bLay && Type.Kind == EObjectKind::Toy && FVector::Dist(Was, Thing.Foot) < 100.0)
 		{
