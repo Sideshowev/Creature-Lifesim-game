@@ -47,8 +47,10 @@ struct FShownWembit
 	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
 	int CourtsId = -1;
 	double HopSeconds = 0.0;   // In play. 0 when it does not hop.
+	FVector AsideStep = FVector::ZeroVector;  // Round a small thing or another wembit that the world lets it walk through.
 	FVector BedStep = FVector::ZeroVector;    // From the edge of a bed to where it lies in it.
 	FVector BedGoal = FVector::ZeroVector;
+	FVector SleepsAt = FVector::ZeroVector;   // Where the world has it, when that was worked out.
 	bool bWasLying = false;    // In the last frame.
 	FVector HoldStep = FVector::ZeroVector;   // How far it leans in to the one it holds.
 	int ScoldsId = -1;         // The Snaggle it scolds.
@@ -129,6 +131,7 @@ private:
 	void ShowWooing(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowIdling(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Seconds) const; // It never stands about like a statue.
+	FVector FindWayRound(const FShownWembit& Wembit, const FWorldCreature& Creature, const FVector& Place, double Size) const;
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
 	static EWembitMood MoodOf(const FWorldCreature& Creature, int64 Step);
