@@ -449,6 +449,31 @@ FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
 }
 
+void ASimValleyActor::SetSnaggleYaw(int Id, double Yaw)
+{
+	if (!SnaggleYaws.IsValidIndex(Id))
+	{
+		SnaggleYaws.SetNumZeroed(Id + 1);
+	}
+	SnaggleYaws[Id] = Yaw;
+}
+
+bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) const
+{
+	constexpr double MouthMetres = 0.88; // From its middle, as in the world.
+	for (int Id = 0; Id < SimWorld->GetSnaggleCount() && Id < SnaggleYaws.Num(); ++Id)
+	{
+		const FSnaggle& Snaggle = SimWorld->GetSnaggleAt(Id);
+		FPlaySpot Spot;
+		if (Snaggle.Doing == ESnaggleDoing::CarryingOff && Snaggle.FoodId == Object.Id && Session->GetSnagglePose(Id, Spot))
+		{
+			Out = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, CarriedHeight(*SimWorld, Object)) + FRotator(0.0, SnaggleYaws[Id], 0.0).Vector() * MouthMetres * 100.0;
+			return true;
+		}
+	}
+	return false;
+}
+
 double ASimValleyActor::CarriedHeight(const FWorld& World, const FWorldObject& Object)
 {
 	constexpr double HeadTop = 0.62; // Metres, at a size of 1.

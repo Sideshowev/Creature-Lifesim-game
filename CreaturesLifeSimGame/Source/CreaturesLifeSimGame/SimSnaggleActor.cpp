@@ -281,6 +281,7 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 			Shape.Speed = FMath::FInterpTo(Shape.Speed, Walked / Seconds > 10.0 ? 0.0 : Now, Seconds, 14.0);
 		}
 		Shape.LastPlace = Place;
+		Valley->SetSnaggleYaw(Id, Shape.Yaw);
 		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowIdling(Shape, World->GetSnaggleAt(Id), DeltaSeconds);

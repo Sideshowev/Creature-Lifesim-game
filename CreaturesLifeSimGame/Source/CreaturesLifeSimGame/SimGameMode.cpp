@@ -76,6 +76,10 @@ void ASimGameMode::BeginPlay()
 	if (Snaggles)
 	{
 		Snaggles->SetValley(Valley);
+		if (Growth)
+		{
+			Growth->AddTickPrerequisiteActor(Snaggles); // What one carries is drawn at its mouth.
+		}
 	}
 
 	// Position player
