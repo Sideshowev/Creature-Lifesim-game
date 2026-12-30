@@ -85,6 +85,9 @@ namespace
 	constexpr double SleeperWithin = 10.0;    // or then to another one that sleeps.
 	constexpr double BesideSleeper = 0.62;
 	constexpr double AtSleepPlace = 0.15;
+	constexpr double RestsInBedFrom = 0.3;     // Tiredness. One that is less tired rests where it is.
+	constexpr double KeepsToBedSeconds = 20.0; // Since it last wished to rest or sleep,
+	constexpr double KeepsToBedHunger = 0.3;   // and no hungrier than this. Else it may be off to look for food.
 	constexpr double SleepPlaceOff = 0.30;    // From the middle of a bed. It has room for this many:
 	constexpr int SleepPlaces = 3;
 	constexpr double DarkBelow = 0.5;         // Daylight.
@@ -2678,7 +2681,10 @@ bool FWorld::FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& O
 	OutFacing = Body.Facing;
 	const EAction Action = Body.Creature.GetAction();
 	const FChemistry& Chemistry = Body.Creature.GetChemistry();
-	if ((Action != EAction::Sleep && Action != EAction::Rest) || Body.Creature.IsSleeping() || Body.Creature.IsDead() || Body.Creature.IsLaying()
+	const bool bKeepsToIt = StepCount < Body.BedUntilStep && Chemistry.GetDrive(EDrive::Hunger) < KeepsToBedHunger;
+	const bool bWants = Action == EAction::Sleep || (Action == EAction::Rest && (bKeepsToIt || Chemistry.GetDrive(EDrive::Tiredness) >= RestsInBedFrom))
+		|| (Action == EAction::Wander && bKeepsToIt);
+	if (!bWants || Body.Creature.IsSleeping() || Body.Creature.IsDead() || Body.Creature.IsLaying()
 		|| Chemistry.GetDrive(EDrive::Tiredness) < Body.Creature.GetGenes().SleepNeedsTiredness || Chemistry.GetDrive(EDrive::Hunger) > 0.5
 		|| Chemistry.GetDrive(EDrive::Fear) > 0.4 || Chemistry.GetDrive(EDrive::Pain) > 0.4 || Body.PlaysWithId != SimWorld::NoCreature)
 	{
@@ -3611,7 +3617,13 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 
 	FDearOne SleepPlace;
 	double SleepFacing = 0.0;
-	if (FindSleepPlace(Body, SleepPlace, SleepFacing))
+	const bool bOnItsWay = FindSleepPlace(Body, SleepPlace, SleepFacing);
+	const bool bToBed = SleepPlace.Area != SimWorld::NoArea && SleepPlace.CreatureId == SimWorld::NoCreature;
+	if (bToBed && Action != EAction::Wander)
+	{
+		Body.BedUntilStep = StepCount + StepsFor(KeepsToBedSeconds);
+	}
+	if (bOnItsWay)
 	{
 		WalkToward(Body, SleepPlace.Area, SleepPlace.Position, 0.5 * AtSleepPlace);
 		if (Distance(Body.Position, SleepPlace.Position) <= AtSleepPlace)
@@ -3619,6 +3631,10 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 			Body.Facing = SleepFacing;
 		}
 		return;
+	}
+	if (bToBed && Action == EAction::Wander)
+	{
+		return; // It is there, and stays a while.
 	}
 
 	switch (Action)
