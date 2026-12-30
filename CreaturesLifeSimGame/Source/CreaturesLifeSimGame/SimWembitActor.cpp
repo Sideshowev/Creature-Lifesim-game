@@ -85,6 +85,10 @@ namespace
 	constexpr double ShortestMood = 3.0;      // Seconds.
 	constexpr double LyingRoll = 80.0;        // On its side.
 	constexpr double LyingLift = 0.12;        // Metres at a size of 1, so that it lies on the ground and not in it.
+	// How much of the longer fur a gene shows, for longer and for shorter than the standard. The hairs are
+	// about a centimeter, so that the gene by itself can hardly be seen.
+	constexpr double LongFurShows = 2.0;      // At most twice as long.
+	constexpr double ShortFurShows = 1.6;
 	const TCHAR* const CoatParts[] = { TEXT("Body"), TEXT("Fur"), TEXT("Face") };
 
 	// Hue, richness and lightness as the eye sees them, for a material.
@@ -206,6 +210,10 @@ void ASimWembitActor::Dress(USkeletalMeshComponent& Model, const FWorldCreature&
 			Own->SetVectorParameterValue(TEXT("Eye"), Eye);
 		}
 	}
+
+	// A model without this shape (Tools/wembit_fur.py) keeps the fur that it has.
+	const double Longer = Looks.FurLength - Standard.FurLength;
+	Model.SetMorphTarget(TEXT("fur_long"), Longer * (Longer > 0.0 ? LongFurShows : ShortFurShows));
 }
 
 void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
