@@ -615,3 +615,52 @@ SIM_TEST(Snaggle_ASaveInTheMiddleOfARaidCarriesOnExactly)
 		SIM_CHECK(BytesOf(Copy) == BytesOf(M.World));
 	}
 }
+
+SIM_TEST(Snaggle_GoesRoundAPlantAndEatsWhatLiesAtItsFoot)
+{
+	// 0: the plant stands in the way. 1 to 3: the fruit lies before it, in it and behind it.
+	const double FruitAt[4] = { 6.0, 1.6, 2.0, 2.4 };
+	for (int Case = 0; Case < 4; ++Case)
+	{
+		FMeadow M(38);
+		M.World.AddObject(M.Types.FruitPlant, M.Area, FVec2{2.0, 0.0});
+		M.World.AddObject(M.Types.Fruit, M.Area, FVec2{FruitAt[Case], 0.0});
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		double Closest = 100.0;
+		for (int Step = 0; Step < 60 * 20 && S.BitesEaten == 0; ++Step)
+		{
+			M.World.Step();
+			Closest = std::fmin(Closest, std::hypot(S.Position.X - 2.0, S.Position.Y));
+		}
+		SIM_CHECK(S.BitesEaten > 0);
+		SIM_CHECK(Closest > 0.7);
+	}
+}
+
+SIM_TEST(Snaggle_GetsPastAPlantThatSomebodySleepsUnder)
+{
+	// The two are so close together that it does not fit between, at every slant to its way.
+	for (int Case = 0; Case < 12; ++Case)
+	{
+		FMeadow M(39);
+		M.World.AddObject(M.Types.FruitPlant, M.Area, FVec2{2.5, 0.0});
+		M.World.AddObject(M.Types.Fruit, M.Area, FVec2{6.0, 0.0});
+		const double Way = 6.283185307 * Case / 12.0;
+		const FVec2 Bed{2.5 + 0.9 * std::cos(Way), 0.9 * std::sin(Way)};
+		const int Id = M.World.AddCreature(SimGenome::MakeStarter(0), ESex::Female, M.Area, Bed);
+		FSnaggle& S = const_cast<FSnaggle&>(M.World.GetSnaggleAt(0));
+		S.Hunger = 0.7;
+		double Closest = 100.0;
+		for (int Step = 0; Step < 60 * 20 && S.BitesEaten == 0; ++Step)
+		{
+			FWorldCreature& Sleeper = *M.World.FindCreature(Id);
+			Sleeper.Position = Bed;
+			Sleeper.Creature.GetChemistry().Set(EChemical::Health, 0.0); // It lies there for good.
+			M.World.Step();
+			Closest = std::fmin(Closest, std::hypot(S.Position.X - 2.5, S.Position.Y));
+		}
+		SIM_CHECK(S.BitesEaten > 0);
+		SIM_CHECK(Closest > 0.6);
+	}
+}

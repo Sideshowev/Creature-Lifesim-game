@@ -1,6 +1,7 @@
 #include "SimClock.h"
 #include "SimWorld.h"
 
+#include <array>
 #include <cmath>
 
 // The Snaggle's mind and body. What it is like is told at FSnaggle in SimWorld.h.
@@ -59,6 +60,8 @@ namespace
 	constexpr double RaidFright = 0.25;
 	constexpr double CarryOffSeconds = 6.0;     // After that it eats as soon as nobody is near.
 	constexpr double CarryOffAtMostSeconds = 60.0;
+	constexpr double BesideThing = 0.45;        // From 0.8 of a thing's radius to its own middle. More, and food at the foot of a plant is out of its reach.
+	constexpr double RoundSpeed = 3.0;          // Metres a second.
 	constexpr double ShoveApart = 0.9;          // It and a wembit it walks past are at least this far apart,
 	constexpr double ShoveSpeed = 3.0;          // as fast as this can make them.
 	constexpr double ScoldsWithin = 6.0;        // A grown wembit this near scolds the thief,
@@ -581,14 +584,122 @@ void FWorld::SnaggleThinks(FSnaggle& S)
 	SnaggleDo(S, ESnaggleDoing::Roaming, 60.0);
 }
 
-void FWorld::SnaggleShoves(FSnaggle& S)
+void FWorld::SnaggleKeepsOut(FSnaggle& S)
 {
+	const bool bForFood = S.Doing == ESnaggleDoing::Seeking || S.Doing == ESnaggleDoing::Raiding;
 	FVec2 To = S.Goal;
 	if (S.Area != S.GoalArea)
 	{
 		const int Link = NextLinkToward(S.Area, S.GoalArea);
 		To = Link >= 0 ? CrossingPoint(Link, S.Position, S.Goal) : S.Goal;
 	}
+	struct FInTheWay
+	{
+		FVec2 At;
+		double Apart = 0.0;
+		bool bMine = false; // In the group that it goes round now.
+	};
+	std::array<FInTheWay, 24> Near;
+	std::size_t Count = 0;
+	const auto Add = [&](const FVec2& At, double Apart, bool bBesideIsEnough)
+	{
+		// Its mouth is ahead of it, so it can get at food beside a thing. Anywhere else it has to get to the very place.
+		if (Count < Near.size() && SnaggleApart(At, S.Position) < 3.5 && (bBesideIsEnough || SnaggleApart(To, At) >= Apart))
+		{
+			Near[Count++] = FInTheWay{At, Apart, SnaggleApart(At, S.Position) < Apart};
+		}
+	};
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.bRemoved || Object.Area != S.Area || Object.CarriedById != SimWorld::NoCreature)
+		{
+			continue;
+		}
+		const FObjectType& Type = Types[static_cast<std::size_t>(Object.Type)];
+		if (Type.Kind == EObjectKind::Plant || Type.Kind == EObjectKind::Toy || Type.Kind == EObjectKind::Machine
+			|| Type.Kind == EObjectKind::Gadget || Type.Kind == EObjectKind::Egg)
+		{
+			Add(Object.Position, 0.8 * Type.Radius + BesideThing, bForFood && S.Area == S.GoalArea);
+		}
+	}
+	for (const FWorldCreature& Body : Creatures)
+	{
+		if ((Body.Creature.IsDead() || Body.Creature.IsSleeping()) && Body.Area == S.Area)
+		{
+			Add(Body.Position, ShoveApart, false);
+		}
+	}
+	// What stands so close together that it does not fit between is one group, and it goes round
+	// all of it on one side. With a side for each it stood still between a plant and a sleeper.
+	for (bool bMore = true; bMore;)
+	{
+		bMore = false;
+		for (std::size_t One = 0; One < Count; ++One)
+		{
+			for (std::size_t Two = 0; Two < Count && !Near[One].bMine; ++Two)
+			{
+				if (Near[Two].bMine && SnaggleApart(Near[One].At, Near[Two].At) < Near[One].Apart + Near[Two].Apart)
+				{
+					Near[One].bMine = true;
+					bMore = true;
+				}
+			}
+		}
+	}
+	FVec2 Middle;
+	int InGroup = 0;
+	for (std::size_t One = 0; One < Count; ++One)
+	{
+		if (Near[One].bMine)
+		{
+			Middle.X += Near[One].At.X;
+			Middle.Y += Near[One].At.Y;
+			++InGroup;
+		}
+	}
+	if (InGroup == 0)
+	{
+		return;
+	}
+	const double AlongX = std::cos(S.Facing);
+	const double AlongY = std::sin(S.Facing);
+	double Side = (S.Position.Y - Middle.Y / InGroup) * AlongX - (S.Position.X - Middle.X / InGroup) * AlongY >= 0.0 ? 1.0 : -1.0;
+	// Not on a side where the group reaches the edge of the place, if the other side is open.
+	const auto IsOpen = [&](double Way)
+	{
+		for (std::size_t One = 0; One < Count; ++One)
+		{
+			const FVec2 Past{Near[One].At.X - Way * AlongY * Near[One].Apart, Near[One].At.Y + Way * AlongX * Near[One].Apart};
+			if (Near[One].bMine && SnaggleApart(ClampToArea(S.Area, Past), Past) > 0.01)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	if (!IsOpen(Side) && IsOpen(-Side))
+	{
+		Side = -Side;
+	}
+	for (std::size_t One = 0; One < Count; ++One)
+	{
+		const double Dx = S.Position.X - Near[One].At.X;
+		const double Dy = S.Position.Y - Near[One].At.Y;
+		const double Far = std::hypot(Dx, Dy);
+		if (Far >= Near[One].Apart)
+		{
+			continue;
+		}
+		const double Ux = Far > 1e-6 ? Dx / Far : 1.0;
+		const double Uy = Far > 1e-6 ? Dy / Far : 0.0;
+		const double Out = std::fmin(Near[One].Apart - Far, RoundSpeed * StepSeconds);
+		const double Round = Dx * AlongX + Dy * AlongY < 0.0 ? 0.5 * RoundSpeed * StepSeconds * Side : 0.0;
+		S.Position = ClampToArea(S.Area, FVec2{S.Position.X + Out * Ux - Round * AlongY, S.Position.Y + Out * Uy + Round * AlongX});
+	}
+}
+
+void FWorld::SnaggleShoves(FSnaggle& S)
+{
 	for (FWorldCreature& Body : Creatures)
 	{
 		const double Dx = Body.Position.X - S.Position.X;
@@ -606,11 +717,6 @@ void FWorld::SnaggleShoves(FSnaggle& S)
 		if (!Body.Creature.IsDead() && !Body.Creature.IsSleeping())
 		{
 			Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Way * SideX * Move, Body.Position.Y + Way * SideY * Move});
-		}
-		else if (SnaggleApart(Body.Position, To) > ShoveApart)
-		{
-			// Not when the way leads right past it: then it would never get there.
-			S.Position = ClampToArea(S.Area, FVec2{S.Position.X - Way * SideX * Move, S.Position.Y - Way * SideY * Move});
 		}
 	}
 }
@@ -794,5 +900,6 @@ void FWorld::StepSnaggle(FSnaggle& S)
 	if (S.bWalkedLastStep && S.Doing != ESnaggleDoing::Charging)
 	{
 		SnaggleShoves(S);
+		SnaggleKeepsOut(S);
 	}
 }
