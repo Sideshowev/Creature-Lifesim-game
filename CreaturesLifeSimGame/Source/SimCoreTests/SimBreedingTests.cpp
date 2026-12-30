@@ -1175,3 +1175,41 @@ SIM_TEST(Breeding_OneThatHasArrivedDoesNotCountAsWalking)
 	}
 	SIM_CHECK(Steps > 0 && Still == 0);
 }
+
+SIM_TEST(Breeding_NobodyTurnsRoundAtEveryStep)
+{
+	// One that ran from two others, one on either side, turned round twenty times a second.
+	int Longest = 0;
+	for (int Seed = 0; Seed < 3; ++Seed)
+	{
+		FWorld World(4006 + static_cast<std::uint64_t>(Seed));
+		const SimOpenValley::FOpenValley Valley = SimOpenValley::Build(World);
+		const FVec2 Middle = World.GetArea(Valley.SouthMeadow).Setup.Centre;
+		for (int Id = 0; Id < 24; ++Id)
+		{
+			World.AddCreature(Adult(Id % 3, Id % 2 == 0 ? ESex::Female : ESex::Male, static_cast<std::uint64_t>(Id) + 1), Valley.SouthMeadow, Middle);
+		}
+		for (int Egg = 0; Egg < 8; ++Egg)
+		{
+			World.AddEgg(SimGenome::MakeStarter(Egg % 3), Egg % 2 == 0 ? ESex::Female : ESex::Male, Valley.SouthMeadow, Middle, 5.0, 2 * Egg, 2 * Egg + 1);
+		}
+		std::array<double, 64> Facing{};
+		std::array<int, 64> Turns{};
+		for (int Step = 0; Step < 90 * StepsPerMinute; ++Step)
+		{
+			World.Step();
+			for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+			{
+				const FWorldCreature& Body = World.GetCreatureAt(Index);
+				const std::size_t Id = static_cast<std::size_t>(Body.Id);
+				if (Id < Facing.size())
+				{
+					Turns[Id] = std::cos(Body.Facing - Facing[Id]) < -0.5 ? Turns[Id] + 1 : 0;
+					Facing[Id] = Body.Facing;
+					Longest = Turns[Id] > Longest ? Turns[Id] : Longest;
+				}
+			}
+		}
+	}
+	SIM_CHECK(Longest < 2 * FSimClock::StepsPerSecond);
+}

@@ -780,6 +780,7 @@ private:
 	bool WalkStraight(FWorldCreature& Body, FVec2 Goal, double StopWithin);
 	void WalkAwayFrom(FWorldCreature& Body, FVec2 Danger);
 	void KeepApart();                        // Nobody stands inside another,
+	bool IsWedged(const FWorldCreature& Body, const FVec2& Thing) const; // Between it and another, on its way to where it wanders.
 	void KeepOutOfThings(FWorldCreature& Body);   // nor inside a plant, a toy or a machine.
 	int ComforterOf(const FWorldCreature& Baby) const;       // The parent that an upset baby can go to, or NoCreature.
 	const FWorldCreature* UpsetBabyOf(const FWorldCreature& Parent) const;

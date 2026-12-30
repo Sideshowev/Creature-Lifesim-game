@@ -17,6 +17,8 @@ namespace
 	constexpr double ThingShare = 0.8;        // Of a thing's radius. All of it, and fruit in the middle of a plant is out of reach.
 	constexpr double BesideThing = 0.15;      // And metres more, at a size of 1.
 	constexpr double RoundThingsSpeed = 1.6;
+	constexpr double AnotherOne = 0.3;        // Metres from where the one it flees was: then this is another one.
+	constexpr double TurnsForNearer = 0.6;    // It turns round for that one when it is this much nearer.
 	constexpr double HandRadius = 0.1;
 
 	// How long one stands by another that has just died, and its family.
@@ -29,12 +31,15 @@ namespace
 	// A parent and its baby.
 	constexpr double UpsetFrom = 0.3;            // Of fear or pain.
 	constexpr double SoothedAt = 0.08;           // Once they hold each other it takes this little.
+	constexpr double UpsetAgainAt = 0.14;        // Once it has turned away from its parent.
 	constexpr double ComfortWithin = 8.0;        // Metres.
 	constexpr double HoldsWithin = 0.45;
 	constexpr double ComfortFearPerSecond = 0.06;
 	constexpr double ComfortPainPerSecond = 0.03;
 	constexpr double WaitsFrom = 2.5;            // Metres that a baby lags behind.
+	constexpr double WaitsUntil = 1.4;           // While she waits already.
 	constexpr double WaitsUpTo = 9.0;
+	constexpr double WaitsUpToStill = 9.5;       // While she waits already.
 
 	// Tag.
 	constexpr double PlaySeconds = 20.0;
@@ -2592,6 +2597,44 @@ void FWorld::KeepApart()
 	}
 }
 
+bool FWorld::IsWedged(const FWorldCreature& Body, const FVec2& Thing) const
+{
+	const double AlongX = std::cos(Body.Facing);
+	const double AlongY = std::sin(Body.Facing);
+	const auto IsAhead = [&](const FVec2& Of)
+	{
+		return (Of.X - Body.Position.X) * AlongX + (Of.Y - Body.Position.Y) * AlongY > 0.0;
+	};
+	if (!Body.bWalkedLastStep || Body.Creature.GetAction() != EAction::Wander || !IsAhead(Thing))
+	{
+		return false;
+	}
+	constexpr double Touch = 0.05;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		const double Apart = StandsApart * (Body.Creature.GetGenes().Body.Size + Other.Creature.GetGenes().Body.Size) + Touch;
+		if (Other.Id != Body.Id && Other.Area == Body.Area && !Other.bWalkedLastStep && Distance(Other.Position, Body.Position) < Apart && IsAhead(Other.Position))
+		{
+			return true;
+		}
+	}
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.bRemoved || Object.Area != Body.Area || Object.CarriedById != SimWorld::NoCreature || Distance(Object.Position, Thing) < 1e-6)
+		{
+			continue;
+		}
+		const FObjectType& Type = Types[Idx(Object.Type)];
+		const bool bSolid = Type.Kind == EObjectKind::Plant || Type.Kind == EObjectKind::Toy || Type.Kind == EObjectKind::Machine
+			|| Type.Kind == EObjectKind::Switch || Type.Kind == EObjectKind::Gadget || Type.Kind == EObjectKind::Egg;
+		if (bSolid && Distance(Object.Position, Body.Position) < ThingShare * Type.Radius + BesideThing * Body.Creature.GetGenes().Body.Size + Touch && IsAhead(Object.Position))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void FWorld::KeepOutOfThings(FWorldCreature& Body)
 {
 	if (Body.Creature.IsDead() || Body.Creature.IsSleeping() || Body.Creature.IsLaying() || StepCount < Body.UpAtStep)
@@ -2628,7 +2671,7 @@ void FWorld::KeepOutOfThings(FWorldCreature& Body)
 		{
 			continue;
 		}
-		if (Body.bHasWanderGoal && Body.WanderArea == Body.Area && Distance(Body.WanderGoal, Object.Position) < Apart + 0.1)
+		if (Body.bHasWanderGoal && ((Body.WanderArea == Body.Area && Distance(Body.WanderGoal, Object.Position) < Apart + 0.1) || IsWedged(Body, Object.Position)))
 		{
 			Body.bHasWanderGoal = false; // It would never get there.
 		}
@@ -2664,6 +2707,12 @@ int FWorld::ComforterOf(const FWorldCreature& Baby) const
 	const FWorldCreature* Parent = FindCreature(Dear.CreatureId);
 	if (Parent == nullptr || Far > ComfortWithin || ((Fear > Pain ? Fear : Pain) < UpsetFrom && Far > HoldsWithin + 0.05)
 		|| (Parent->Area != Baby.Area && NextLinkToward(Baby.Area, Parent->Area) < 0))
+	{
+		return SimWorld::NoCreature;
+	}
+	// Soothed, it goes its way. It does not turn back at the next step for the first bit of pain.
+	const double Toward = std::atan2(Dear.Position.Y - Baby.Position.Y, Dear.Position.X - Baby.Position.X);
+	if ((Fear > Pain ? Fear : Pain) < UpsetAgainAt && std::cos(Baby.Facing - Toward) < 0.0)
 	{
 		return SimWorld::NoCreature;
 	}
@@ -2746,9 +2795,13 @@ bool FWorld::WaitsForBaby(FWorldCreature& Body) const
 			continue;
 		}
 		const double Far = Distance(Baby.Position, Body.Position);
-		if (Far > WaitsFrom && Far < WaitsUpTo && CanReach(Body.Area, Body.Position, Baby.Area, Baby.Position))
+		// One that looks round at it already waits until it is really there. With one distance for both she
+		// went on and stopped at every step, and turned her head each time.
+		const double Toward = std::atan2(Baby.Position.Y - Body.Position.Y, Baby.Position.X - Body.Position.X);
+		const bool bWaits = std::cos(Body.Facing - Toward) > 0.95;
+		if (Far > (bWaits ? WaitsUntil : WaitsFrom) && Far < (bWaits ? WaitsUpToStill : WaitsUpTo) && CanReach(Body.Area, Body.Position, Baby.Area, Baby.Position))
 		{
-			Body.Facing = std::atan2(Baby.Position.Y - Body.Position.Y, Baby.Position.X - Body.Position.X);
+			Body.Facing = Toward;
 			return true;
 		}
 	}
@@ -3209,9 +3262,14 @@ void FWorld::CarryOutAction(FWorldCreature& Body)
 		}
 		else if (bThing && (!bStillFleeing || Focus == Body.FleeKind))
 		{
-			Body.FleeFrom = Target.Position;
-			Body.FleeKind = Focus;
-			Body.FleeUntilStep = StepCount + StepsFor(Rules.FleeSeconds);
+			// With one on either side it turned round at every step, and got away from neither.
+			const bool bAnother = bStillFleeing && Distance(Target.Position, Body.FleeFrom) > AnotherOne;
+			if (!bAnother || Distance(Body.Position, Target.Position) < TurnsForNearer * Distance(Body.Position, Body.FleeFrom))
+			{
+				Body.FleeFrom = Target.Position;
+				Body.FleeKind = Focus;
+				Body.FleeUntilStep = StepCount + StepsFor(Rules.FleeSeconds);
+			}
 		}
 		if (StepCount < Body.FleeUntilStep)
 		{
