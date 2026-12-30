@@ -13,6 +13,35 @@ you make. Follow these rules exactly.
   unless the brief names them.
 - Never edit files in `briefs/` or `reviews/`.
 
+## Two PCs, one game
+
+Two PCs work on this game. The split keeps them from doing the same work twice.
+
+- GSERVER takes the world: plants, fruit, toys, valley objects, buildings,
+  speed and tests. Its branches start with `gserver/` and its briefs are
+  numbered from 0201.
+- The main PC takes the creatures: the wembit model, animation, moods, and the
+  Snaggle. Its branches start with `job/` and its briefs are numbered from 0101.
+- Whoever sets up a job fetches first, starts from the newest shared work on
+  GitHub, and checks that no branch there already does the job.
+- One branch for each job, and only one PC works on a branch.
+- Each finished job is pushed as its own branch. Nothing is merged into `main`
+  without the developer's yes.
+- The repository is public. Put nothing private in it.
+
+## When to stop
+
+- Check your work only with the commands the brief and this file name. Write
+  no tests, scripts, or programs of your own unless the brief asks for them. A
+  reviewer does further testing.
+- Create nothing outside the repo folder.
+- Do not look for or install compilers or other tools. The test and build
+  commands below find what they need.
+- Once every check under "Done when" has passed, write your report, commit,
+  and finish at once. Do not repeat a check that passed unless you changed
+  code after it.
+- Do not push, merge, or switch branches. The developer does that.
+
 ## Honesty
 
 - Never say something works unless you ran it and saw it work.
@@ -87,6 +116,9 @@ you make. Follow these rules exactly.
   "Unable to build while Live Coding is active", stop and ask the developer
   to close the editor. Do not close it yourself.
 - Build after every meaningful change, not only at the end.
+- To start the editor without a window and have it close by itself, use
+  `-ExecCmds="QUIT_EDITOR"`. The editor ignores `-ExecCmds="Quit"` and never
+  closes.
 
 ## Your report
 

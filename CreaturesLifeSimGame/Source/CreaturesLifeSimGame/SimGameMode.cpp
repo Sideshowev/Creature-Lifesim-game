@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "SimCaretakerPawn.h"
 #include "SimCottageActor.h"
+#include "SimGrowthActor.h"
 #include "SimHud.h"
 #include "SimLampActor.h"
 #include "SimPlayerController.h"
@@ -54,6 +55,11 @@ void ASimGameMode::BeginPlay()
 	if (TreeHouses)
 	{
 		TreeHouses->SetValley(Valley);
+	}
+	ASimGrowthActor* Growth = World->SpawnActor<ASimGrowthActor>(OriginLocation, OriginRotation);
+	if (Growth)
+	{
+		Growth->SetValley(Valley);
 	}
 	ASimWembitActor* Wembits = World->SpawnActor<ASimWembitActor>(OriginLocation, OriginRotation);
 	if (Wembits)
