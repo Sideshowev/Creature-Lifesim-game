@@ -6,7 +6,7 @@ name: Behaviour checks
 
 on:
   push:
-    branches: [main, 'sim/**', 'job/**', 'fix/**']
+    branches: [main, 'sim/**', 'job/**', 'fix/**', 'gserver/**']
     paths:
       - 'CreaturesLifeSimGame/Source/SimCore/**'
       - 'CreaturesLifeSimGame/Source/SimCheck/**'
