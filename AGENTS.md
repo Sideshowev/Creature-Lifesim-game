@@ -100,6 +100,9 @@ you make. Follow these rules exactly.
   "Unable to build while Live Coding is active", stop and ask the developer
   to close the editor. Do not close it yourself.
 - Build after every meaningful change, not only at the end.
+- To start the editor without a window and have it close by itself, use
+  `-ExecCmds="QUIT_EDITOR"`. The editor ignores `-ExecCmds="Quit"` and never
+  closes.
 
 ## Your report
 
