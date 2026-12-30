@@ -11,4 +11,15 @@
 
 #ifndef SIMCORE_API
 #define SIMCORE_API
+#elif !defined(DLLEXPORT)
+// Unreal's build tool spells SIMCORE_API with DLLEXPORT or DLLIMPORT, which
+// come from an Unreal header this code does not include. These lines match
+// Unreal's own exactly, so meeting that header later is no conflict.
+#ifdef _WIN32
+#define DLLEXPORT __declspec(dllexport)
+#define DLLIMPORT __declspec(dllimport)
+#else
+#define DLLEXPORT __attribute__((visibility("default")))
+#define DLLIMPORT __attribute__((visibility("default")))
+#endif
 #endif
