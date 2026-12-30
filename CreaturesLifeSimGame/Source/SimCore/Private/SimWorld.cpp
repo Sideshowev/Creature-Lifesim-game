@@ -31,6 +31,7 @@ namespace
 	// A parent and its baby.
 	constexpr double UpsetFrom = 0.3;            // Of fear or pain.
 	constexpr double SoothedAt = 0.08;           // Once they hold each other it takes this little.
+	constexpr double PlayNeedsHalfSize = 1.5;   // Metres. On a narrower ramp the one that runs has nowhere to dodge, and turns to and fro.
 	constexpr double UpsetAgainAt = 0.14;        // Once it has turned away from its parent.
 	constexpr double ComfortWithin = 8.0;        // Metres.
 	constexpr double HoldsWithin = 0.45;
@@ -2833,7 +2834,8 @@ bool FWorld::MayPlay(const FWorldCreature& Body) const
 void FWorld::BeginPlay(FWorldCreature& Body)
 {
 	if ((StepCount + 7 * static_cast<std::int64_t>(Body.Id)) % FSimClock::StepsPerSecond != 0 || StepCount < Body.PlayAgainStep
-		|| Body.Creature.GetChemistry().GetDrive(EDrive::Boredom) < (IsYoung(Body) ? PlayBoredFromYoung : PlayBoredFrom) || !MayPlay(Body))
+		|| Body.Creature.GetChemistry().GetDrive(EDrive::Boredom) < (IsYoung(Body) ? PlayBoredFromYoung : PlayBoredFrom)
+		|| std::fmin(GetArea(Body.Area).Setup.HalfSize.X, GetArea(Body.Area).Setup.HalfSize.Y) < PlayNeedsHalfSize || !MayPlay(Body))
 	{
 		return;
 	}

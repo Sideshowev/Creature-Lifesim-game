@@ -920,6 +920,26 @@ SIM_TEST(Breeding_PlayWorksInASmallRoomAndASaveInTheMiddleCarriesOnExactly)
 	SIM_CHECK(Bytes == Again);
 }
 
+SIM_TEST(Breeding_NobodyPlaysTagOnANarrowRamp)
+{
+	// The same two children, once with room to run and once on something as narrow as the ramp.
+	for (const double HalfWidth : { 3.0, 1.25 })
+	{
+		FWorld World(81);
+		FAreaSetup Setup;
+		Setup.HalfSize = FVec2{HalfWidth, 3.0};
+		const int Area = World.AddArea(Setup);
+		const int A = World.AddCreature(Child(0, ESex::Female, 1), Area, FVec2{-0.4, 0.0});
+		const int B = World.AddCreature(Child(1, ESex::Male, 2), Area, FVec2{0.4, 0.0});
+		for (int Step = 0; Step < 10 * StepsPerMinute; ++Step)
+		{
+			World.Step();
+		}
+		const int Played = World.FindCreature(A)->TimesPlayed + World.FindCreature(B)->TimesPlayed;
+		SIM_CHECK(HalfWidth > 2.0 ? Played > 0 : Played == 0);
+	}
+}
+
 SIM_TEST(Breeding_ABabyFindsItsParentUpTheRampAndTwoUpsetOnesAreBothCalmed)
 {
 	// 0: its mother is up on the deck. 1: she is dead, and its father is there.
