@@ -257,6 +257,17 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Bend(Tail[Part], Around(Z, 15.0 * Pose.Court * FMath::Sin(UE_DOUBLE_TWO_PI * 2.0 * Pose.Clock - 0.6 * Part)));
 	}
 
+	// Over one that died its ears and feelers hang, and it holds its hands together. Its face still shows.
+	Bend(Spine, Around(X, -4.0 * Pose.Mourn));
+	Bend(Head, Around(X, 6.0 * Pose.Mourn));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const double Out = Side == 0 ? 1.0 : -1.0;
+		Bend(Arms[Side], Around(Z, Out * 38.0 * Pose.Mourn * (1.0 - Pose.Carry)) * Around(X, 34.0 * Pose.Mourn * (1.0 - Pose.Carry)));
+		Bend(Ears[Side], Around(Y, Out * 30.0 * Pose.Mourn));
+		Bend(Feelers[Side], Around(X, 30.0 * Pose.Mourn));
+	}
+
 	// What hangs or stands on it comes after.
 	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);
 	for (int32 Part = 0; Part < 4; ++Part)

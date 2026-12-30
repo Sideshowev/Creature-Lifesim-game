@@ -501,6 +501,63 @@ SIM_TEST(Breeding_AMotherKeepsStillToLayUnlessSheIsAfraid)
 	}
 }
 
+SIM_TEST(Breeding_ADeathIsMournedAndLongerByItsFamily)
+{
+	for (int Afraid = 0; Afraid < 2; ++Afraid)
+	{
+		FWorld World(37);
+		const int Room = AddRoom(World);
+		const int Mother = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+		const int Other = World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{0.0, 1.0});
+		World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Room, FVec2{1.0, 0.0}, 1.0, Mother);
+		Run(World, 3.0);
+		SIM_CHECK(World.GetCreatureCount() == 3);
+		const int Child = World.GetCreatureAt(2).Id;
+		SIM_CHECK(World.AreKin(Mother, Child) && World.AreKin(Child, Mother) && !World.AreKin(Other, Child));
+
+		World.FindCreature(Child)->Position = FVec2{1.0, 0.0};
+		World.FindCreature(Mother)->Position = FVec2{0.0, 0.0};
+		World.FindCreature(Other)->Position = FVec2{0.0, 1.0};
+		SIM_CHECK(World.FindDeathNear(*World.FindCreature(Mother), 8.0, 20.0) == nullptr);
+		World.FindCreature(Child)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+		SIM_CHECK(World.FindDeathNear(*World.FindCreature(Mother), 8.0, 20.0) == World.FindCreature(Child));
+
+		// Steps walked in the first 6 seconds, in the next 12 and in the 40 after that.
+		int Walked[2][3] = {};
+		for (int Step = 0; Step < 60 * StepsPerSecond; ++Step)
+		{
+			const int Ids[2] = { Mother, Other };
+			for (const int Id : Ids)
+			{
+				FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+				Body.Set(EChemical::Fear, Afraid == 1 ? 0.9 : 0.0);
+				Body.Set(EChemical::Tiredness, 0.0);
+				Body.Set(EChemical::Boredom, 0.9);
+			}
+			World.Step();
+			if (Afraid == 0 && Step == 12 * StepsPerSecond)
+			{
+				// By now it is over for one that is no family.
+				SIM_CHECK(World.FindDeathNear(*World.FindCreature(Mother), 8.0, 20.0) != nullptr);
+				World.FindCreature(Other)->Position = FVec2{0.0, 1.0};
+				SIM_CHECK(World.FindDeathNear(*World.FindCreature(Other), 8.0, 20.0) == nullptr);
+			}
+			const int Part = Step < 6 * StepsPerSecond ? 0 : (Step < 18 * StepsPerSecond ? 1 : 2);
+			Walked[0][Part] += World.FindCreature(Mother)->bWalkedLastStep ? 1 : 0;
+			Walked[1][Part] += World.FindCreature(Other)->bWalkedLastStep ? 1 : 0;
+		}
+		if (Afraid == 0)
+		{
+			SIM_CHECK(Walked[0][0] == 0 && Walked[0][1] == 0 && Walked[0][2] > 0);
+			SIM_CHECK(Walked[1][0] == 0 && Walked[1][1] + Walked[1][2] > 0);
+		}
+		else
+		{
+			SIM_CHECK(Walked[0][0] + Walked[1][0] > 0);
+		}
+	}
+}
+
 SIM_TEST(Breeding_ACarriedEggHatchesInItsCarriersArms)
 {
 	// Born knowing one thing: pick up eggs.

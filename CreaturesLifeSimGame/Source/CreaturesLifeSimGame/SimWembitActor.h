@@ -42,6 +42,7 @@ struct FShownWembit
 	FVector TouchedFrom = FVector::ZeroVector;
 	double CourtSeconds = 1000.0;   // Since it last stood close to one it wants to mate with.
 	int CourtsId = -1;
+	int MournsId = -1;         // The one that died, close to it.
 	double CourtStep = 0.0;    // Share: a step towards the other.
 	int EggsLaid = 0;          // As the wembit had it in the last frame.
 	double LaidSeconds = 1000.0; // Since she laid an egg.
@@ -91,6 +92,7 @@ private:
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
 	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
+	void ShowMourning(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;

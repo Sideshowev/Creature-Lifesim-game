@@ -44,6 +44,9 @@ namespace
 	constexpr double DeadSit = 0.45;
 	constexpr double LeavesSeconds = 6.0;     // Before a body is gone from the world it sinks into the ground.
 	constexpr double LeavesMetres = 0.45;
+	constexpr double RaisedFrom = 0.3;        // Metres. Below a floor this high a body would show.
+	constexpr double MournsSeconds = 10.0;    // For this long after a death it is sad to be near the dead,
+	constexpr double MournsKinSeconds = 120.0; // and its own family for this long.
 	constexpr double HatchSitsSeconds = 2.0;  // A hatchling sits in its shell at first,
 	constexpr double HatchGetUpSeconds = 2.6; // and takes its time to stand up.
 	constexpr double HatchLying = 0.35;       // It sits, and is not on its side.
@@ -439,6 +442,11 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		Out = ASimValleyActor::ToUnrealOnFloor(World, Mate->Area, Mate->Position, 0.4);
 		return true;
 	}
+	if (const FWorldCreature* Lost = Wembit.MournsId != SimWorld::NoCreature ? World.FindCreature(Wembit.MournsId) : nullptr)
+	{
+		Out = ASimValleyActor::ToUnrealOnFloor(World, Lost->Area, Lost->Position, 0.3);
+		return true;
+	}
 	if (Wembit.LaidSeconds > LaidTurns && Wembit.LaidSeconds < LaidLooks)
 	{
 		Out = Wembit.LaidAt;
@@ -459,6 +467,19 @@ bool ASimWembitActor::FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCre
 		}
 	}
 	return false;
+}
+
+// Sad, beside one that has just died. Not while it runs for its own life.
+void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	const FCreature& Self = Creature.Creature;
+	const bool bCan = !Self.IsSleeping() && !Self.IsDead() && Self.GetChemistry().GetDrive(EDrive::Fear) < FeltFrom;
+	const FWorldCreature* Lost = bCan ? Valley->GetSimWorld()->FindDeathNear(Creature, MournsSeconds, MournsKinSeconds) : nullptr;
+	Wembit.MournsId = Lost ? Lost->Id : SimWorld::NoCreature;
+	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
+	{
+		Anim->Pose.Mourn = FMath::FInterpTo(Anim->Pose.Mourn, Lost && !Creature.bWalkedLastStep ? 1.0 : 0.0, Seconds, 2.5);
+	}
 }
 
 // Courting, an egg on the way, and the laying of it.
@@ -574,7 +595,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 
 	// Waking, falling asleep, fright and a touch of the hand show at once. The rest does not flicker.
 	Wembit.MoodSeconds += Seconds;
-	const bool bAtOnce = bLying || Wembit.CourtSeconds < CourtLasts || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
+	const bool bAtOnce = bLying || Wembit.MournsId != SimWorld::NoCreature || Wembit.CourtSeconds < CourtLasts || Wembit.Mood == EWembitMood::Asleep || Mood == EWembitMood::Scared || Wembit.Mood == EWembitMood::Count
 		|| FMath::Min(Wembit.ScratchSeconds, Wembit.FlinchSeconds) < TouchShowsWithin;
 	if (Mood != Wembit.Mood && (bAtOnce || Wembit.MoodSeconds >= ShortestMood))
 	{
@@ -690,6 +711,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / (Creature.Creature.IsDead() ? DropSeconds : LieDownSeconds) : -GettingUp), 0.0, 1.0);
 		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
 		Wembit.Dead = FMath::FInterpConstantTo(Wembit.Dead, Creature.Creature.IsDead() ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.0 / DropSeconds);
+		ShowMourning(Wembit, Creature, DeltaSeconds);
 		ShowBreeding(Wembit, Creature, DeltaSeconds);
 		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
@@ -705,12 +727,17 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double Closer = FMath::Clamp(0.5 * (Way.Size2D() - 100.0 * CourtApart * Size), 0.0, 40.0);
 			Place += Way.GetSafeNormal2D() * (Closer * FMath::SmoothStep(0.0, 1.0, Wembit.CourtStep));
 		}
+		double Left = 1.0; // Of its size.
 		if (Creature.Creature.IsDead())
 		{
 			// The world counts in whole seconds.
 			const bool bLeaves = Creature.DeadSeconds >= World->GetRules().BodyStaysSeconds - LeavesSeconds;
 			Wembit.Sunk = FMath::FInterpConstantTo(Wembit.Sunk, bLeaves ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.2 / LeavesSeconds);
-			Place.Z -= 100.0 * LeavesMetres * Size * FMath::SmoothStep(0.0, 1.0, Wembit.Sunk);
+			// Up in a tree house there is nothing to sink into, so it dwindles there.
+			const double Gone = FMath::SmoothStep(0.0, 1.0, Wembit.Sunk);
+			const bool bRaised = World->GetFloorHeight(Spot.Area, Spot.Position) > RaisedFrom;
+			Left = bRaised ? 1.0 - 0.99 * Gone : 1.0;
+			Place.Z -= bRaised ? Lying * Lying * 100.0 * LyingLift * Size * Gone : 100.0 * LeavesMetres * Size * Gone;
 		}
 
 		// A Snaggle's charge puts it elsewhere at once. On screen it flies there.
@@ -734,8 +761,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			const double Most = TurnFastest * DeltaSeconds;
 			const double Facing = ASimValleyActor::ToYaw(Spot.Facing);
 			TurnAside(Wembit, Creature, Facing);
-			const double Left = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
-			const double Turned = bLying ? 0.0 : FMath::Clamp(Left * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most);
+			const double ToTurn = FMath::FindDeltaAngleDegrees(Wembit.Yaw, Facing + Wembit.TurnedAside);
+			const double Turned = bLying ? 0.0 : FMath::Clamp(ToTurn * FMath::Min(1.0, 12.0 * DeltaSeconds), -Most, Most);
 			Wembit.Yaw = FRotator::NormalizeAxis(Wembit.Yaw + Turned);
 			Wembit.TurnSpeed = FMath::FInterpTo(Wembit.TurnSpeed, Turned / DeltaSeconds, static_cast<double>(DeltaSeconds), 12.0);
 			// Carried or put elsewhere is not walking.
@@ -749,11 +776,15 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const FQuat Turn = FRotator(0.0, Wembit.Yaw, 0.0).Quaternion()
 			* FRotator(0.0, 0.0, Lying * LyingRoll).Quaternion()
 			* FRotator(0.0, ModelYaw, 0.0).Quaternion();
-		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale)));
+		Wembit.Model->SetWorldTransform(FTransform(Turn, Place, FVector(Scale * Left)));
 		EWembitMood Mood = MoodOf(Creature, World->GetStepCount());
 		if (Wembit.CourtSeconds < CourtLasts && Mood != EWembitMood::Asleep && Mood != EWembitMood::Scared)
 		{
 			Mood = EWembitMood::Happy;
+		}
+		else if (Wembit.MournsId != SimWorld::NoCreature)
+		{
+			Mood = EWembitMood::Sad;
 		}
 		ShowMoves(Wembit, Creature, Mood, Scale, DeltaSeconds);
 		ShowActs(Wembit, Creature, DeltaSeconds);

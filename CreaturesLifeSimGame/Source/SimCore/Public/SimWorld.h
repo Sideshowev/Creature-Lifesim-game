@@ -634,6 +634,11 @@ public:
 	FWorldCreature* FindCreature(int Id);
 	const FWorldCreature* FindCreature(int Id) const;
 
+	// The nearest body of one that died within so many seconds, if this creature is
+	// close to it with no wall between. Its parents, young, brothers and sisters count for longer.
+	const FWorldCreature* FindDeathNear(const FWorldCreature& Body, double Seconds, double KinSeconds) const;
+	bool AreKin(int IdA, int IdB) const;
+
 	// The caretaker's hand. Each of these returns false, and does nothing, if
 	// the hand cannot do it: it is not in the world, too far away, already
 	// busy, or the thing is not one the hand may touch.

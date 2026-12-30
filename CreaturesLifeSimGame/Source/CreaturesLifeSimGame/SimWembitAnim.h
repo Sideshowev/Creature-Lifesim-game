@@ -51,6 +51,7 @@ struct FWembitPose
 	double Enjoy = 0.0;      // Leans into a scratch.
 	double Flinch = 0.0;     // Shrinks from a slap or a blow.
 	double Listen = 0.0;     // Pricks up its ears at somebody who speaks.
+	double Mourn = 0.0;      // Hangs its head over one that died.
 	double Court = 0.0;      // Sways with the one it wants to mate with.
 	double CourtSway = 0.0;  // From -1 to 1, towards its left. The two of a pair have it the other way round.
 	double Belly = 0.0;      // Share: round with an egg.

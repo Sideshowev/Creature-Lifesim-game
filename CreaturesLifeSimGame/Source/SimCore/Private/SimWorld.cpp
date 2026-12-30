@@ -14,6 +14,11 @@ namespace
 	constexpr double BodyRadius = 0.3;
 	constexpr double HandRadius = 0.1;
 
+	// How long one stands by another that has just died, and its family.
+	constexpr double SeesDeathWithin = 3.5;
+	constexpr double StandsByDeadSeconds = 8.0;
+	constexpr double StandsByKinSeconds = 20.0;
+
 	// A thing that is sensed at all has at least this nearness.
 	constexpr double FaintestNearness = 0.02;
 
@@ -2246,12 +2251,51 @@ void FWorld::UpdateWeakness(FWorldCreature& Body)
 	}
 }
 
+bool FWorld::AreKin(int IdA, int IdB) const
+{
+	const FLifeRecord* A = FindRecord(IdA);
+	const FLifeRecord* B = FindRecord(IdB);
+	if (A == nullptr || B == nullptr)
+	{
+		return false;
+	}
+	const auto Same = [](int One, int Other) { return One != SimWorld::NoCreature && One == Other; };
+	return Same(A->MotherId, IdB) || Same(A->FatherId, IdB) || Same(B->MotherId, IdA) || Same(B->FatherId, IdA)
+		|| Same(A->MotherId, B->MotherId) || Same(A->FatherId, B->FatherId);
+}
+
+const FWorldCreature* FWorld::FindDeathNear(const FWorldCreature& Body, double Seconds, double KinSeconds) const
+{
+	const FWorldCreature* Found = nullptr;
+	double Nearest = SeesDeathWithin;
+	for (const FWorldCreature& Other : Creatures)
+	{
+		if (!Other.Creature.IsDead() || Other.Id == Body.Id || Other.DeadSeconds >= (Seconds > KinSeconds ? Seconds : KinSeconds))
+		{
+			continue;
+		}
+		const double Far = Distance(Body.Position, Other.Position);
+		if (Far <= Nearest && CanReach(Body.Area, Body.Position, Other.Area, Other.Position)
+			&& (Other.DeadSeconds < Seconds || AreKin(Body.Id, Other.Id)))
+		{
+			Nearest = Far;
+			Found = &Other;
+		}
+	}
+	return Found;
+}
+
 // Whether its legs will carry it this step. A weak creature that has walked
 // as long as it can stands still until it has its breath back.
 bool FWorld::CanWalk(FWorldCreature& Body)
 {
 	// A mother keeps still to lay her egg, unless she is afraid.
 	if (Body.Creature.IsLaying() && Body.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4)
+	{
+		return false;
+	}
+	// One that sees another die stands by it for a moment, unless it is afraid.
+	if (Body.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4 && FindDeathNear(Body, StandsByDeadSeconds, StandsByKinSeconds) != nullptr)
 	{
 		return false;
 	}
