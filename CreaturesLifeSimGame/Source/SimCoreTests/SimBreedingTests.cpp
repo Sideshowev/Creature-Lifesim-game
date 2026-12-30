@@ -718,6 +718,36 @@ SIM_TEST(Breeding_AChildLooksForAFriend)
 	SIM_CHECK(100 * Together > 9 * Seconds);   // It was 7 in 100 when they only met by chance, and is 12 now.
 }
 
+SIM_TEST(Breeding_AHungryOldOneKnowsWhereFoodLies)
+{
+	FWorld World(260);
+	const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+	FAreaSetup Setup;
+	Setup.HalfSize = FVec2{50.0, 10.0};
+	const int Meadow = World.AddArea(Setup);
+	const int Old = World.AddCreature(Adult(0, ESex::Female, 1), Meadow, FVec2{-20.0, 0.0});
+	const int Grown = World.AddCreature(Adult(1, ESex::Female, 2), Meadow, FVec2{-20.0, 4.0});
+	World.FindCreature(Old)->Creature.GetChemistry().Set(EChemical::Age, 0.85);
+	const auto Hunger = [&World, Old, Grown](double Level)
+	{
+		for (const int Id : { Old, Grown })
+		{
+			World.FindCreature(Id)->Creature.GetChemistry().Set(EChemical::Hunger, Level);
+		}
+	};
+	Run(World, 1.0);
+	FWorld::FDearOne Food;
+	Hunger(0.8);
+	SIM_CHECK(!World.FindKnownFood(*World.FindCreature(Old), Food)); // There is none.
+	World.AddObject(Types.Fruit, Meadow, FVec2{40.0, 0.0});
+	SIM_CHECK(!World.FindKnownFood(*World.FindCreature(Old), Food)); // Too far off.
+	World.AddObject(Types.Fruit, Meadow, FVec2{8.0, 0.0});
+	SIM_CHECK(World.FindKnownFood(*World.FindCreature(Old), Food) && std::fabs(Food.Position.X - 8.0) < 0.01);
+	SIM_CHECK(!World.FindKnownFood(*World.FindCreature(Grown), Food));
+	Hunger(0.1);
+	SIM_CHECK(!World.FindKnownFood(*World.FindCreature(Old), Food));
+}
+
 SIM_TEST(Breeding_AFrightenedBabyIsHeldByItsMotherAndCalmsDown)
 {
 	// 0: its mother is there. 1: only a stranger is. 2: its mother is afraid herself.

@@ -74,6 +74,8 @@ namespace
 
 	// A baby and its mother, and a parent and its egg.
 	constexpr double GoesToDearOne = 0.7;     // Chance, for each place it wanders to.
+	constexpr double OldOneKnowsWithin = 35.0; // Metres. It has lived here all its life, and knows where food lies this far off,
+	constexpr double OldOneGoesWhen = 0.4;    // when it is this hungry.
 	constexpr double SeeksAFriend = 0.5;      // The same for a child, and the nearest other young one that is awake.
 	constexpr double StaysInShellSeconds = 6.0;
 	constexpr double ExploresWithin = 4.0;    // Metres from its mother.
@@ -2645,6 +2647,34 @@ bool FWorld::FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const
 	return true;
 }
 
+bool FWorld::FindKnownFood(const FWorldCreature& Body, FDearOne& Out) const
+{
+	if (Body.Creature.GetStage() != ELifeStage::Old || Body.Creature.GetChemistry().GetDrive(EDrive::Hunger) < OldOneGoesWhen)
+	{
+		return false;
+	}
+	double Nearest = OldOneKnowsWithin;
+	bool bFound = false;
+	for (const FWorldObject& Object : Objects)
+	{
+		if (Object.bRemoved || Object.bInHand || Object.CarriedById != SimWorld::NoCreature || Object.BitesLeft <= 0)
+		{
+			continue;
+		}
+		const EObjectKind Kind = Types[Idx(Object.Type)].Kind;
+		const double Far = Distance(Body.Position, Object.Position);
+		if ((Kind == EObjectKind::Food || Kind == EObjectKind::Fruit) && Far < Nearest
+			&& (Object.Area == Body.Area || NextLinkToward(Body.Area, Object.Area) >= 0))
+		{
+			bFound = true;
+			Nearest = Far;
+			Out.Area = Object.Area;
+			Out.Position = Object.Position;
+		}
+	}
+	return bFound;
+}
+
 bool FWorld::FindFriend(const FWorldCreature& Body, FDearOne& Out) const
 {
 	double Nearest = 0.0;
@@ -3140,6 +3170,11 @@ bool FWorld::Wander(FWorldCreature& Body)
 			const double Share = Far > BesideDearOne ? BesideDearOne / Far : 1.0;
 			Body.WanderArea = Dear.Area;
 			Body.WanderGoal = KeepOffWalls(Dear.Area, GetArea(Dear.Area).Setup.Centre, FVec2{Dear.Position.X + Share * (Body.Position.X - Dear.Position.X), Dear.Position.Y + Share * (Body.Position.Y - Dear.Position.Y)}, 0.5);
+		}
+		if (FindKnownFood(Body, Dear))
+		{
+			Body.WanderArea = Dear.Area;
+			Body.WanderGoal = Dear.Position;
 		}
 		Body.bHasWanderGoal = true;
 	}
