@@ -776,3 +776,35 @@ SIM_TEST(World_SightAgreesWithTheAngleRightToTheEdge)
 	SIM_CHECK(Wrong == 0);
 	SIM_CHECK(Seen > Tries / 5 && Seen < Tries * 4 / 5);
 }
+
+SIM_TEST(World_APushedToyGoesAwayFromTheBodyAndOutOfACorner)
+{
+	for (int Pass = 0; Pass < 2; ++Pass)
+	{
+		FWorld World(6);
+		const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+		const int Room = AddRoom(World);
+		const FAreaSetup Setup = World.GetArea(Room).Setup;
+		const FVec2 Start = Pass == 0 ? Setup.Centre : FVec2{Setup.Centre.X + Setup.HalfSize.X - 0.3, Setup.Centre.Y + Setup.HalfSize.Y - 0.3};
+		const int ToyId = World.AddObject(Types.Toy, Room, Start);
+		const int Id = World.AddCreature(CreatureThatWill(SimBrain::NoDrive, EObjectKind::Toy, EAction::Push, 2), Room, FVec2{Start.X - 0.5, Start.Y});
+		double Farthest = 0.0;
+		int Pushes = 0;
+		for (int Step = 0; Step < 30 * StepsPerSecond; ++Step)
+		{
+			const FVec2 Before = World.FindObject(ToyId)->Position;
+			World.Step();
+			const FVec2 After = World.FindObject(ToyId)->Position;
+			const FWorldCreature& Body = *World.FindCreature(Id);
+			Farthest = std::fmax(Farthest, Gap(After, Start));
+			if (Gap(Before, After) > 0.45)
+			{
+				++Pushes;
+				// In the middle of the room nothing turns it aside.
+				SIM_CHECK(Pass == 1 || Pushes > 3 || Gap(After, Body.Position) > Gap(Before, Body.Position) + 0.45);
+			}
+		}
+		SIM_CHECK(Pushes > 0);
+		SIM_CHECK(Farthest > 0.4);
+	}
+}

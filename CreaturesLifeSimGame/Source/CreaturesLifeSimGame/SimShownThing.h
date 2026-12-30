@@ -13,12 +13,16 @@ struct FShownThing
 	double Seconds = 1000.0; // Since it was taken or let go.
 	int Holder = Nobody;     // The id of the wembit, or one of the two above.
 	bool bShown = false;
+	FQuat Rolled = FQuat::Identity; // How far a ball has turned by rolling, seen from the ball itself.
 
-	// Gives the place to draw it at in this frame.
-	FVector Move(const FVector& To, int NewHolder, double Passed, double FallSeconds = 0.28)
+	// Gives the place to draw it at in this frame. One that rolls takes a moment to get where a push has sent it.
+	FVector Move(const FVector& To, int NewHolder, double Passed, double FallSeconds = 0.28, bool bRolls = false)
 	{
 		constexpr double LiftSeconds = 0.35;
 		constexpr double FarthestCm = 200.0; // It was put elsewhere, not taken.
+		constexpr double RollPerSecond = 5.0;
+		const FVector Old = Foot;
+		const bool bLay = bShown && Holder == Nobody && NewHolder == Nobody;
 		Seconds += Passed;
 		if (bShown && Holder != NewHolder)
 		{
@@ -37,6 +41,21 @@ struct FShownThing
 			Foot = FMath::Lerp(From, To, In);
 			Foot.Z = FMath::Lerp(From.Z, To.Z, Up);
 		}
+		else if (bRolls && bLay && FVector::Dist(Old, To) < FarthestCm)
+		{
+			Foot = FMath::VInterpTo(Old, To, Passed, RollPerSecond);
+		}
 		return Foot;
+	}
+
+	// Turns a ball by the way it has gone over the floor. Turn is how the ball itself is turned.
+	void Roll(const FVector& Gone, double RadiusCm, const FQuat& Turn)
+	{
+		const double Far = Gone.Size2D();
+		if (Far > 1e-4)
+		{
+			const FVector Axis = Turn.UnrotateVector(FVector(-Gone.Y, Gone.X, 0.0) / Far);
+			Rolled = (FQuat(Axis, Far / RadiusCm) * Rolled).GetNormalized();
+		}
 	}
 };

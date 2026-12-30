@@ -294,9 +294,15 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 			Thing.Foot = Middle - FVector(0.0, 0.0, 100.0 * (Type.Kind == EObjectKind::Fruit ? 0.10 : 0.07) * Thing.Size);
 		}
 		FShownThing Next = Shown.FindRef(Object.Id);
-		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds);
-		Now.Add(Object.Id, Next);
+		const FVector Was = Next.Foot;
+		const bool bLay = Next.bShown && Next.Holder == FShownThing::Nobody && Holder == FShownThing::Nobody && !Object.bInHand;
+		Thing.Foot = Next.Move(Thing.Foot, Holder, Seconds, 0.28, !Object.bInHand);
 		Thing.Turn = FRotator(0.0, ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object.Id), 0.0).Quaternion();
+		if (bLay && Type.Kind == EObjectKind::Toy && FVector::Dist(Was, Thing.Foot) < 100.0)
+		{
+			Next.Roll(Thing.Foot - Was, 16.0, Thing.Turn);
+		}
+		Now.Add(Object.Id, Next);
 
 		if (Type.Kind == EObjectKind::Fruit)
 		{
@@ -315,8 +321,8 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 			const FVector BallMiddle(0.0, 0.0, 0.16);
 			const FVector Ring(0.328, 0.328, 0.05);
 			Placed[Ball].Add(Thing.Put(BallMiddle, FQuat::Identity, FVector(0.32)));
-			Placed[Band].Add(Thing.Put(BallMiddle, FQuat::Identity, Ring));
-			Placed[Band].Add(Thing.Put(BallMiddle, FQuat(FVector::RightVector, UE_DOUBLE_HALF_PI), Ring));
+			Placed[Band].Add(Thing.Put(BallMiddle, Next.Rolled, Ring));
+			Placed[Band].Add(Thing.Put(BallMiddle, Next.Rolled * FQuat(FVector::RightVector, UE_DOUBLE_HALF_PI), Ring));
 		}
 	}
 

@@ -12,6 +12,8 @@ namespace
 
 	// A creature's body is about this wide from the middle. Used for touching a hazard.
 	constexpr double BodyRadius = 0.3;
+	constexpr double SideTurn = 1.5707963267948966;   // A quarter turn.
+	constexpr double PullsUpTo = 0.2;   // Metres between its middle and the edge of a thing it pulls.
 	constexpr double StandsApart = 0.2;       // Metres from its middle, at a size of 1. Two keep the sum of theirs.
 	constexpr double StepsAsideSpeed = 0.6;   // Metres a second.
 	constexpr double ThingShare = 0.8;        // Of a thing's radius. All of it, and fruit in the middle of a plant is out of reach.
@@ -48,6 +50,7 @@ namespace
 
 	// Tag.
 	constexpr double PlaySeconds = 20.0;
+	constexpr double PlaysOnBelowTired = 0.3;    // Less tired than this, the thought of sleep does not end a game.
 	constexpr double PlayInviteSeconds = 1.4;    // They face each other and hop first.
 	constexpr double PlayCaughtSeconds = 1.0;    // The head start of the one that got it.
 	constexpr double PlayAgainSeconds = 90.0;
@@ -2286,7 +2289,9 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	const bool bHeadingForBed = Creature.GetAction() == EAction::Sleep
 		&& Creature.GetFocusKind() == static_cast<int>(EObjectKind::Bed)
 		&& Bed.Nearness > 0.0 && !Bed.bSmellOnly && !Bed.bTouching;
-	Senses.bMaySleep = !bHeadingForBed;
+	// Nor does one fall asleep in the middle of a game without being tired.
+	const bool bPlaysOn = Body.PlaysWithId != SimWorld::NoCreature && Creature.GetChemistry().GetDrive(EDrive::Tiredness) < PlaysOnBelowTired;
+	Senses.bMaySleep = !bHeadingForBed && !bPlaysOn;
 
 	// Touching a hazard hurts.
 	if (Body.TouchPainPerSecond > 0.0 || Body.TouchHealthPerSecond > 0.0)
@@ -2884,7 +2889,7 @@ bool FWorld::MayPlay(const FWorldCreature& Body) const
 	const FChemistry& Chemistry = Creature.GetChemistry();
 	const EAction Action = Creature.GetAction();
 	// It begins only with nothing better to do. After that a passing thought does not end the game, but a need does.
-	const bool bIdle = Body.PlaysWithId != SimWorld::NoCreature ? Action != EAction::Sleep : Action == EAction::Wander || Action == EAction::Rest || Action == EAction::Speak
+	const bool bIdle = Body.PlaysWithId != SimWorld::NoCreature ? Action != EAction::Sleep || Chemistry.GetDrive(EDrive::Tiredness) < PlaysOnBelowTired : Action == EAction::Wander || Action == EAction::Rest || Action == EAction::Speak
 			|| (Action == EAction::Come && Creature.GetFocusKind() == static_cast<int>(EObjectKind::Creature));
 	return bIdle && !Creature.IsDead() && !Creature.IsSleeping() && Creature.GetStage() != ELifeStage::Old && !Creature.IsLaying() && !Creature.IsCarryingEgg()
 		&& Creature.GetWeakness() <= 0.0 && Body.BreathStepsLeft <= 0 && Body.CarryingId == SimWorld::NoObject && !Body.bInTrouble
@@ -3134,6 +3139,33 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 	const FObjectType& Type = Types[Idx(Object.Type)];
 	FChemistry& Chemistry = Body.Creature.GetChemistry();
 	const bool bGateIsShut = Type.bGate && Object.GateLink >= 0 && GetLink(Object.GateLink).bShut;
+	// Moves a loose thing straight away from the body, or towards it with less than nothing, and never into it. The body turns to it.
+	const auto Shove = [&](double Metres)
+	{
+		const double Far = Distance(Body.Position, Object.Position);
+		if (Far > 0.05)
+		{
+			Body.Facing = std::atan2(Object.Position.Y - Body.Position.Y, Object.Position.X - Body.Position.X);
+		}
+		const double Room = std::fmax(0.0, Far - Type.Radius - PullsUpTo);
+		const double Goes = std::fmax(Metres, -Room);
+		const auto Towards = [&](double Angle)
+		{
+			const FVec2 Next{Object.Position.X + std::cos(Angle) * Goes, Object.Position.Y + std::sin(Angle) * Goes};
+			return KeepOffWalls(Object.Area, Object.Position, Next, HalfWall + ThingShare * Type.Radius);
+		};
+		FVec2 To = Towards(Body.Facing);
+		if (Goes > 0.0 && Distance(To, Object.Position) < 0.5 * Goes)
+		{
+			// A wall stops it, so it rolls off sideways, to the side with more room. Otherwise it would stay in the corner for good.
+			const FVec2 Middle = GetArea(Object.Area).Setup.Centre;
+			const FVec2 Left = Towards(Body.Facing + SideTurn);
+			const FVec2 Right = Towards(Body.Facing - SideTurn);
+			To = Distance(Left, Middle) < Distance(Right, Middle) ? Left : Right;
+		}
+		Object.Position = To;
+		Object.MovedAtStep = StepCount;
+	};
 
 	switch (Action)
 	{
@@ -3164,12 +3196,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 			Chemistry.Add(EChemical::Boredom, -Body.Creature.GetGenes().Reactions.PlayBoredomRelief * Type.PlayValue);
 			if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand)
 			{
-				const double Shove = Action == EAction::Push ? 0.5 : -0.3;
-				FVec2 Next = Object.Position;
-				Next.X += std::cos(Body.Facing) * Shove;
-				Next.Y += std::sin(Body.Facing) * Shove;
-				Object.Position = KeepOffWalls(Object.Area, Object.Position, Next, HalfWall + ThingShare * Type.Radius);
-				Object.MovedAtStep = StepCount;
+				Shove(Action == EAction::Push ? 0.5 : -0.3);
 			}
 			Body.ActWaitSteps = StepsFor(Rules.PushSeconds);
 			// Play is only fun while there is boredom to chase off. With none
@@ -3242,11 +3269,7 @@ void FWorld::ActOnObject(FWorldCreature& Body, EAction Action, FWorldObject& Obj
 	case EAction::Hit:
 		if (Type.bLoose && Object.CarriedById == SimWorld::NoCreature && !Object.bInHand)
 		{
-			FVec2 Next = Object.Position;
-			Next.X += std::cos(Body.Facing) * 0.5;
-			Next.Y += std::sin(Body.Facing) * 0.5;
-			Object.Position = KeepOffWalls(Object.Area, Object.Position, Next, HalfWall + ThingShare * Type.Radius);
-			Object.MovedAtStep = StepCount;
+			Shove(0.5);
 			Body.ActWaitSteps = StepsFor(Rules.HitSeconds);
 		}
 		else
