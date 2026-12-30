@@ -453,12 +453,14 @@ SIM_TEST(Breeding_TheEggIsLaidWhereSheStandsAndHatches)
 	Run(World, 3300.0);
 	SIM_CHECK(World.GetEggCount() == 1);
 	FVec2 Nest;
+	bool bCarried = false;
 	for (int Step = 0; Step < 400 * StepsPerSecond && World.GetEggCount() == 1; ++Step)
 	{
 		const FWorldObject* Shell = World.FindObject(Egg.ObjectId);
 		if (Shell != nullptr)
 		{
 			Nest = Shell->Position;
+			bCarried = Shell->CarriedById != SimWorld::NoCreature;
 		}
 		World.Step();
 	}
@@ -470,7 +472,9 @@ SIM_TEST(Breeding_TheEggIsLaidWhereSheStandsAndHatches)
 	SIM_CHECK(Baby.Creature.GetSex() == Egg.Sex);
 	SIM_CHECK(SimGenome::AreSame(Baby.Creature.GetGenome(), Egg.Genome));
 	SIM_CHECK(Baby.Creature.GetChemistry().Get(EChemical::Health) > 0.9);
-	SIM_CHECK(std::fabs(Baby.Position.X - Nest.X) < 0.01 && std::fabs(Baby.Position.Y - Nest.Y) < 0.01);
+	// A parent may be carrying it, and then it has moved on by a step.
+	const double Moved = bCarried ? 0.1 : 0.01;
+	SIM_CHECK(std::fabs(Baby.Position.X - Nest.X) < Moved && std::fabs(Baby.Position.Y - Nest.Y) < Moved);
 
 	// The record knows its parents, and theirs know they have a child.
 	const FLifeRecord* Record = World.FindRecord(Baby.Id);
@@ -1076,4 +1080,64 @@ SIM_TEST(Breeding_OneThatWakesGetsUpBeforeItWalks)
 	}
 	SIM_CHECK(Soonest[0] >= 26 * StepsPerSecond / 10 && Soonest[0] < 5 * StepsPerSecond);
 	SIM_CHECK(Soonest[1] >= 4 * StepsPerSecond / 10 && Soonest[1] < 26 * StepsPerSecond / 10);
+}
+
+SIM_TEST(Breeding_NobodyStandsInsideAPlantOrAToyAndAllCanStillBeReached)
+{
+	// 0: put in the middle of a plant. 1: walks to its parent, with a plant right in the way.
+	// 2: fruit lies in the middle of the plant, and it is hungry.
+	for (int Case = 0; Case < 3; ++Case)
+	{
+		int Did = 0;
+		for (int Seed = 0; Seed < 6; ++Seed)
+		{
+			FWorld World(600 + static_cast<std::uint64_t>(Seed));
+			const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+			const int Room = AddRoom(World);
+			const int Mother = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{0.0, 0.0});
+			if (Case == 0)
+			{
+				World.AddObject(Seed % 2 == 0 ? Types.FruitPlant : Types.Toy, Room, FVec2{0.0, 0.0});
+				const double Radius = World.GetObjectType(Seed % 2 == 0 ? Types.FruitPlant : Types.Toy).Radius;
+				Run(World, 2.0);
+				const FVec2 At = World.FindCreature(Mother)->Position;
+				Did += std::hypot(At.X, At.Y) > 0.8 * Radius ? 1 : 0;
+			}
+			else if (Case == 1)
+			{
+				World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Room, FVec2{5.0, 0.0}, 1.0, Mother);
+				Run(World, 10.0);
+				SIM_CHECK(World.GetCreatureCount() == 2);
+				const int Baby = World.GetCreatureAt(1).Id;
+				World.FindCreature(Baby)->Position = FVec2{5.0, 0.0};
+				World.AddObject(Types.FruitPlant, Room, FVec2{2.5, 0.0});
+				double Closest = 100.0;
+				bool bThere = false;
+				for (int Step = 0; Step < 60 * StepsPerSecond && !bThere; ++Step)
+				{
+					World.FindCreature(Mother)->Position = FVec2{0.0, 0.0};
+					World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Fear, 0.0);
+					World.FindCreature(Baby)->Creature.GetChemistry().Set(EChemical::Fear, 0.8);
+					World.Step();
+					const FVec2 At = World.FindCreature(Baby)->Position;
+					Closest = std::fmin(Closest, std::hypot(At.X - 2.5, At.Y));
+					bThere = World.GetHeldId(*World.FindCreature(Baby)) == Mother;
+				}
+				Did += bThere && Closest > 0.3 ? 1 : 0;
+			}
+			else
+			{
+				World.AddObject(Types.FruitPlant, Room, FVec2{3.0, 0.0});
+				World.AddObject(Types.Fruit, Room, FVec2{3.0, 0.0});
+				for (int Step = 0; Step < 10 * StepsPerMinute && World.FindCreature(Mother)->BitesEaten == 0; ++Step)
+				{
+					World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Energy, 0.2);
+					World.FindCreature(Mother)->Creature.GetChemistry().Set(EChemical::Tiredness, 0.0);
+					World.Step();
+				}
+				Did += World.FindCreature(Mother)->BitesEaten > 0 ? 1 : 0;
+			}
+		}
+		SIM_CHECK(Did == 6);
+	}
 }

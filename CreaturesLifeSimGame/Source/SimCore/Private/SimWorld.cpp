@@ -14,6 +14,9 @@ namespace
 	constexpr double BodyRadius = 0.3;
 	constexpr double StandsApart = 0.2;       // Metres from its middle, at a size of 1. Two keep the sum of theirs.
 	constexpr double StepsAsideSpeed = 0.6;   // Metres a second.
+	constexpr double ThingShare = 0.8;        // Of a thing's radius. All of it, and fruit in the middle of a plant is out of reach.
+	constexpr double BesideThing = 0.15;      // And metres more, at a size of 1.
+	constexpr double RoundThingsSpeed = 1.6;
 	constexpr double HandRadius = 0.1;
 
 	// How long one stands by another that has just died, and its family.
@@ -1867,6 +1870,10 @@ void FWorld::Step()
 		StepCreature(Creatures[Index]);
 	}
 	KeepApart();
+	for (FWorldCreature& Body : Creatures)
+	{
+		KeepOutOfThings(Body);
+	}
 	for (int Index = 0; Index < GetSnaggleCount(); ++Index)
 	{
 		StepSnaggle(Snaggles[Idx(Index)]);
@@ -2582,6 +2589,60 @@ void FWorld::KeepApart()
 				StepAside(B, Ux, Uy);
 			}
 		}
+	}
+}
+
+void FWorld::KeepOutOfThings(FWorldCreature& Body)
+{
+	if (Body.Creature.IsDead() || Body.Creature.IsSleeping() || Body.Creature.IsLaying() || StepCount < Body.UpAtStep)
+	{
+		return;
+	}
+	for (const FWorldObject& Object : Objects)
+	{
+		const double Dx = Body.Position.X - Object.Position.X;
+		const double Dy = Body.Position.Y - Object.Position.Y;
+		if (std::fabs(Dx) > 1.5 || std::fabs(Dy) > 1.5 || Object.bRemoved || Object.Area != Body.Area || Object.CarriedById != SimWorld::NoCreature)
+		{
+			continue;
+		}
+		const FObjectType& Type = Types[Idx(Object.Type)];
+		if (Type.Kind != EObjectKind::Plant && Type.Kind != EObjectKind::Toy && Type.Kind != EObjectKind::Machine
+			&& Type.Kind != EObjectKind::Switch && Type.Kind != EObjectKind::Gadget && Type.Kind != EObjectKind::Egg)
+		{
+			continue; // It lies on a bed, goes through a door, and steps over food. A hazard is meant to hurt.
+		}
+		const double Apart = ThingShare * Type.Radius + BesideThing * Body.Creature.GetGenes().Body.Size;
+		const double Far = std::hypot(Dx, Dy);
+		if (Far >= Apart)
+		{
+			continue;
+		}
+		// Where a thing stands in a narrow opening it does not bar the way.
+		bool bInOpening = false;
+		for (const FAreaLink& Join : Links)
+		{
+			bInOpening = bInOpening || (Join.HalfWidth < 1.5 && (Join.AreaA == Body.Area || Join.AreaB == Body.Area) && Distance(Join.Point, Object.Position) < Apart + Join.HalfWidth);
+		}
+		if (bInOpening)
+		{
+			continue;
+		}
+		if (Body.bHasWanderGoal && Body.WanderArea == Body.Area && Distance(Body.WanderGoal, Object.Position) < Apart + 0.1)
+		{
+			Body.bHasWanderGoal = false; // It would never get there.
+		}
+		const double Way = 2.4 * static_cast<double>(Body.Id);
+		const double Ux = Far > 1e-6 ? Dx / Far : std::cos(Way);
+		const double Uy = Far > 1e-6 ? Dy / Far : std::sin(Way);
+		const double Most = (Body.bWalkedLastStep ? RoundThingsSpeed : StepsAsideSpeed) * Dt;
+		const double Move = Apart - Far < Most ? Apart - Far : Most;
+		// One that walks goes round on the side that it is on already.
+		const double AlongX = std::cos(Body.Facing);
+		const double AlongY = std::sin(Body.Facing);
+		const double Side = Dx * -AlongY + Dy * AlongX >= 0.0 ? 1.0 : -1.0;
+		const double Round = Body.bWalkedLastStep && Dx * AlongX + Dy * AlongY < 0.0 ? 0.5 * RoundThingsSpeed * Dt * Side : 0.0;
+		Body.Position = ClampToArea(Body.Area, FVec2{Body.Position.X + Move * Ux - Round * AlongY, Body.Position.Y + Move * Uy + Round * AlongX});
 	}
 }
 
