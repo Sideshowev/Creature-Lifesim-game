@@ -29,6 +29,13 @@ namespace
 	constexpr double LieDownSeconds = 1.6;    // It sits first, and then rolls over.
 	constexpr double GetUpSeconds = 0.9;
 	constexpr double StretchSeconds = 1.7;
+	constexpr double HatchSitsSeconds = 2.0;  // A hatchling sits in its shell at first,
+	constexpr double HatchGetUpSeconds = 2.6; // and takes its time to stand up.
+	constexpr double HatchLying = 0.35;       // It sits, and is not on its side.
+	constexpr double HatchPopSeconds = 0.5;
+	constexpr double HatchShellSeconds = 9.0; // The shell is taken away then.
+	constexpr double HatchSnug = 0.80;        // How small it makes itself in there.
+	constexpr double HatchLift = 0.055;       // Metres that the bottom of the shell holds it up.
 	constexpr double SleepBreathSeconds = 4.2;
 	constexpr double GrowsPerSecond = 0.012;  // Of a standard adult's height. From hatchling to child in under half a minute.
 	constexpr double ChangesPerSecond = 0.04; // Of a stage's own shape.
@@ -533,18 +540,32 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Wembit.StruckUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Creature)];
 			Wembit.LastPlace = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 			Wembit.Lying = bLying ? 1.0 : 0.0;
+			const FLifeRecord* Record = World->FindRecord(Creature.Id);
+			if (Record && World->GetSeconds() > 0.0 && World->GetSeconds() - Record->HatchedAtSeconds < 2.0)
+			{
+				Wembit.HatchedSeconds = 0.0;
+				Wembit.Lying = HatchLying;
+				Wembit.Perch = 1.0;
+			}
 			Wembit.Yaw = ASimValleyActor::ToYaw(Spot.Facing);
 			Wembit.HurtUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Critter)];
 		}
 		Wembit.bSeen = true;
 		Grow(Wembit, Creature, DeltaSeconds);
 		const double Size = Wembit.Size;
-		const double Scale = Size * MetresAtSizeOne / ModelMetres;
-		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / LieDownSeconds : -DeltaSeconds / GetUpSeconds), 0.0, 1.0);
+		Wembit.HatchedSeconds += DeltaSeconds;
+		const bool bLeft = Wembit.Speed >= MovesFrom || Wembit.HatchedSeconds > HatchShellSeconds;
+		Wembit.Perch = bLeft || Wembit.Perch < 1.0 ? FMath::Max(0.0, Wembit.Perch - 5.0 * DeltaSeconds) : 1.0;
+		const double Pop = FMath::Min(1.0, Wembit.HatchedSeconds / HatchPopSeconds);
+		const double InShell = Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? FMath::Clamp(Wembit.Lying / HatchLying, 0.0, 1.0) : 0.0;
+		const double Scale = Size * MetresAtSizeOne / ModelMetres * FMath::Lerp(1.0, HatchSnug, InShell) * (0.75 + 0.25 * FMath::Sin(0.75 * UE_DOUBLE_PI * Pop) / FMath::Sin(0.75 * UE_DOUBLE_PI)); // A little too far, and back.
+		const bool bSitsInShell = Wembit.HatchedSeconds < HatchSitsSeconds && Wembit.Speed < MovesFrom;
+		const double GettingUp = bSitsInShell ? 0.0 : DeltaSeconds / (Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? HatchGetUpSeconds : GetUpSeconds);
+		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / LieDownSeconds : -GettingUp), 0.0, 1.0);
 		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
 		const double Sit = FMath::SmoothStep(0.0, 0.5, Wembit.Lying);
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
-		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale);
+		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
 
 		// A Snaggle's charge puts it elsewhere at once. On screen it flies there.
 		const int64 HurtUntil = Creature.HurtUntilStep[static_cast<std::size_t>(EObjectKind::Critter)];

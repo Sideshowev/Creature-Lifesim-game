@@ -47,6 +47,7 @@ public:
 	bool DidLastSaveFail() const { return bSaveFailed; }
 	void HidePlainWembits() { bPlainWembits = false; } // Something else draws them.
 	void HidePlainSnaggles() { bPlainSnaggles = false; }
+	void HidePlainEggs() { bPlainEggs = false; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -69,6 +70,7 @@ private:
 	bool bSaveFailed = false;
 	bool bPlainWembits = true;   // Drawn here, as a ball and a cone.
 	bool bPlainSnaggles = true;  // Drawn here too, from plain shapes.
+	bool bPlainEggs = true;      // As a ball.
 	bool bShotRun = false;       // Started with -SimShot: the same world each time, never saved.
 
 	// One for each row of the table.

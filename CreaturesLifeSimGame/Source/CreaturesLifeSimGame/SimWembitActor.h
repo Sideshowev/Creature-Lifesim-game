@@ -46,6 +46,8 @@ struct FShownWembit
 	double MoodSeconds = 0.0;  // How long it has had it.
 	double Lying = 0.0;        // 0 on its feet, 1 on its side.
 	double WokeSeconds = 1000.0; // Since it got back on its feet.
+	double HatchedSeconds = 1000.0; // Since it came out of its egg.
+	double Perch = 0.0;        // Share: it still stands in its shell, which holds it up.
 	double Size = 0.0;         // It grows on screen over a while, where the wembit itself grows at once.
 	double Youth = 0.0;        // Share: a hatchling's shape.
 	double Age = 0.0;          // Share: bent and grey.

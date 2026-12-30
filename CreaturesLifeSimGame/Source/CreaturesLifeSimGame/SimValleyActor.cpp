@@ -349,6 +349,10 @@ void ASimValleyActor::DrawThings()
 		{
 			continue; // The growth actor draws these.
 		}
+		if (Row == EggLook && !bPlainEggs)
+		{
+			continue;
+		}
 
 		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height + CarriedHeight(*SimWorld, Object));
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
