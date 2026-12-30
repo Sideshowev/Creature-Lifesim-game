@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "SimWorld.h"
+#include "SimGrowthActor.generated.h"
+
+class ASimValleyActor;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+
+// Draws the fruit bushes, the fruit, the made food and the toys.
+UCLASS()
+class CREATURESLIFESIMGAME_API ASimGrowthActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASimGrowthActor();
+	virtual void Tick(float DeltaSeconds) override;
+
+	void SetValley(ASimValleyActor* InValley) { Valley = InValley; }
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	void BuildPlants(const FWorld& World);   // Once for each world shown.
+	void DrawLoose(const FWorld& World);     // Every frame.
+
+	UPROPERTY()
+	TObjectPtr<ASimValleyActor> Valley;
+
+	// One for each row of the part table.
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> LeafMesh;
+
+	int BuiltFor = 0;       // The valley's count of worlds shown when the plants were built.
+};

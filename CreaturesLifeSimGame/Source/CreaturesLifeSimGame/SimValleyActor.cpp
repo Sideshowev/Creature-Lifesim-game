@@ -333,6 +333,10 @@ void ASimValleyActor::DrawThings()
 		}
 
 		const ELook Row = LookOf(SimWorld->GetObjectType(Object.Type).Kind);
+		if (Row == FoodLook || Row == PlantLook || Row == ToyLook)
+		{
+			continue; // The growth actor draws these.
+		}
 
 		FVector PlaceUnreal = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, Table[Row].Height);
 		Looks[Row]->AddInstance(FTransform(FRotator(0.0f, ToYaw(Spot.Facing), 0.0f), PlaceUnreal, Table[Row].Size), true);
