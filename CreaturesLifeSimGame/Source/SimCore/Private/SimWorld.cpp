@@ -19,6 +19,8 @@ namespace
 	// How long one stands by another that has just died, and its family.
 	constexpr double SeesDeathWithin = 3.5;
 	constexpr double StandsByDeadSeconds = 8.0;
+	constexpr double WakesSeconds = 2.6;       // Getting up and a stretch, before it walks.
+	constexpr double WakesAfraidSeconds = 0.4;
 	constexpr double StandsByKinSeconds = 20.0;
 
 	// A parent and its baby.
@@ -2243,6 +2245,10 @@ void FWorld::StepCreature(FWorldCreature& Body)
 		--Body.SpeakWaitSteps;
 	}
 	UpdateWeakness(Body);
+	if (Creature.IsSleeping())
+	{
+		Body.UpAtStep = StepCount + StepsFor(WakesSeconds);
+	}
 	if (!Creature.IsSleeping())
 	{
 		if (!Comfort(Body) && !Scold(Body) && !Play(Body))
@@ -2352,6 +2358,10 @@ bool FWorld::CanWalk(FWorldCreature& Body)
 	}
 	// One that sees another die stands by it for a moment, unless it is afraid.
 	if (Body.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4 && FindDeathNear(Body, StandsByDeadSeconds, StandsByKinSeconds) != nullptr)
+	{
+		return false;
+	}
+	if (StepCount < Body.UpAtStep - (Body.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4 ? 0 : StepsFor(WakesSeconds - WakesAfraidSeconds)))
 	{
 		return false;
 	}
@@ -2544,9 +2554,9 @@ void FWorld::KeepApart()
 			{
 				continue;
 			}
-			// One that sleeps, lies dead or lays stays where it is, and one that is
+			// One that sleeps, gets up, lies dead or lays stays where it is, and one that is
 			// busy with something stays if the other can go.
-			const auto Stays = [](const FWorldCreature& Body) { return Body.Creature.IsDead() || Body.Creature.IsSleeping() || Body.Creature.IsLaying(); };
+			const auto Stays = [this](const FWorldCreature& Body) { return StepCount < Body.UpAtStep || Body.Creature.IsDead() || Body.Creature.IsSleeping() || Body.Creature.IsLaying(); };
 			const auto Busy = [](const FWorldCreature& Body) { return Body.ActWaitSteps > 0; };
 			const bool bMovesA = !Stays(A) && (!Busy(A) || Busy(B) || Stays(B));
 			const bool bMovesB = !Stays(B) && (!Busy(B) || Busy(A) || Stays(A));

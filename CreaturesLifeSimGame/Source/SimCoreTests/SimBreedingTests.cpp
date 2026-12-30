@@ -1039,3 +1039,41 @@ SIM_TEST(Breeding_NobodyStandsInsideAnother)
 		}
 	}
 }
+
+SIM_TEST(Breeding_OneThatWakesGetsUpBeforeItWalks)
+{
+	// The soonest that any of them walks, after it wakes calm (0) or afraid (1).
+	int Soonest[2] = { 1000, 1000 };
+	for (int Afraid = 0; Afraid < 2; ++Afraid)
+	{
+		for (int Seed = 0; Seed < 20; ++Seed)
+		{
+			FWorld World(400 + static_cast<std::uint64_t>(Seed));
+			const int Room = AddRoom(World);
+			const int Id = World.AddCreature(Adult(Seed % 3, ESex::Female, static_cast<std::uint64_t>(Seed) + 1), Room, FVec2{0.0, 0.0});
+			FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+			for (int Step = 0; Step < 60 * StepsPerSecond && !World.FindCreature(Id)->Creature.IsSleeping(); ++Step)
+			{
+				Body.Set(EChemical::Tiredness, 1.0);
+				World.Step();
+			}
+			SIM_CHECK(World.FindCreature(Id)->Creature.IsSleeping());
+			Body.Set(EChemical::Tiredness, 0.0);
+			if (Afraid == 1)
+			{
+				World.FindCreature(Id)->FleeFrom = FVec2{0.5, 0.0};   // Something frightful was there.
+				World.FindCreature(Id)->FleeUntilStep = World.GetStepCount() + 60 * StepsPerSecond;
+			}
+			int Awake = 0;
+			for (int Step = 0; Step < 10 * StepsPerSecond && !World.FindCreature(Id)->bWalkedLastStep; ++Step)
+			{
+				Body.Set(EChemical::Fear, Afraid == 1 ? 0.8 : 0.0);
+				World.Step();
+				Awake += World.FindCreature(Id)->Creature.IsSleeping() ? 0 : 1;
+			}
+			Soonest[Afraid] = World.FindCreature(Id)->bWalkedLastStep && Awake < Soonest[Afraid] ? Awake : Soonest[Afraid];
+		}
+	}
+	SIM_CHECK(Soonest[0] >= 26 * StepsPerSecond / 10 && Soonest[0] < 5 * StepsPerSecond);
+	SIM_CHECK(Soonest[1] >= 4 * StepsPerSecond / 10 && Soonest[1] < 26 * StepsPerSecond / 10);
+}

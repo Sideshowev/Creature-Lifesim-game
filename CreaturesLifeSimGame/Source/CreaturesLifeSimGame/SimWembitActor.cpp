@@ -27,7 +27,8 @@ namespace
 	constexpr double DazedSeconds = 1.3;      // Until it stands as before.
 	constexpr double ThrowHeight = 0.28;      // Metres.
 	constexpr double LieDownSeconds = 1.6;    // It sits first, and then rolls over.
-	constexpr double GetUpSeconds = 0.9;
+	constexpr double GetUpSeconds = 0.9;      // The world lets it walk after this and the stretch.
+	constexpr double JumpUpSeconds = 0.35;    // When it is afraid.
 	constexpr double StretchSeconds = 1.7;
 	constexpr double LooksRoundSeconds = 3.0; // At the one that touched it.
 	constexpr double TurnsRoundFrom = 70.0;   // Degrees. Nearer ahead than this it only turns its head.
@@ -760,7 +761,8 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const double InShell = Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? FMath::Clamp(Wembit.Lying / HatchLying, 0.0, 1.0) : 0.0;
 		const double Scale = Size * MetresAtSizeOne / ModelMetres * FMath::Lerp(1.0, HatchSnug, InShell) * (0.75 + 0.25 * FMath::Sin(0.75 * UE_DOUBLE_PI * Pop) / FMath::Sin(0.75 * UE_DOUBLE_PI)); // A little too far, and back.
 		const bool bSitsInShell = Wembit.HatchedSeconds < HatchSitsSeconds && Wembit.Speed < MovesFrom;
-		const double GettingUp = bSitsInShell ? 0.0 : DeltaSeconds / (Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? HatchGetUpSeconds : GetUpSeconds);
+		const double GettingUp = bSitsInShell ? 0.0 : DeltaSeconds / (Wembit.HatchedSeconds < HatchSitsSeconds + HatchGetUpSeconds ? HatchGetUpSeconds
+			: Creature.Creature.GetChemistry().GetDrive(EDrive::Fear) < 0.4 ? GetUpSeconds : JumpUpSeconds);
 		Wembit.Lying = FMath::Clamp(Wembit.Lying + (bLying ? DeltaSeconds / (Creature.Creature.IsDead() ? DropSeconds : LieDownSeconds) : -GettingUp), 0.0, 1.0);
 		Wembit.WokeSeconds = Wembit.Lying > 0.0 ? 0.0 : Wembit.WokeSeconds + DeltaSeconds;
 		Wembit.Dead = FMath::FInterpConstantTo(Wembit.Dead, Creature.Creature.IsDead() ? 1.0 : 0.0, static_cast<double>(DeltaSeconds), 1.0 / DropSeconds);

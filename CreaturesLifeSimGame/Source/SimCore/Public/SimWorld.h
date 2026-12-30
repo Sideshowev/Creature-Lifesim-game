@@ -367,6 +367,8 @@ struct FWorldCreature
 	int TimesCaught = 0;
 	bool bChases = false;
 
+	std::int64_t UpAtStep = -1;      // After a sleep it gets up and stretches until then, and does not walk.
+
 	FWorldCreature(int InId, const FCreature& InCreature);
 };
 
