@@ -428,6 +428,13 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Bend(Spine, Around(X, Pose.Nod * (26.0 - 12.0 * Sunk)));
 	Bend(Head, Around(X, Pose.Nod * (42.0 - 30.0 * Sunk)) * Around(Y, 9.0 * Pose.Nod * Sunk));
 
+	Bend(Spine, Around(X, 5.0 * Pose.Yawn));
+	Bend(Head, Around(X, 17.0 * Pose.Yawn));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		Bend(Ears[Side], Around(Y, (Side == 0 ? -12.0 : 12.0) * Pose.Yawn));
+	}
+
 	// Hurt it holds its left side.
 	Bend(Spine, Around(Y, 17.0 * Pose.Nurse));
 	Bend(Chest, Around(Y, 9.0 * Pose.Nurse));

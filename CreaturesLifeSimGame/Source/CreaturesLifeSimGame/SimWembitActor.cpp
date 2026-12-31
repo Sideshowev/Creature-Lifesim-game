@@ -76,6 +76,7 @@ namespace
 	constexpr double PartsFrom = 5.0;         // once they were this far apart,
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
+	constexpr double YawnLasts = 2.6;         // Seconds.
 	constexpr double BedFrom = 0.35;          // Metres. One that falls asleep as far as this from a bed's edge gets right into it,
 	constexpr double BedLiesAt = 0.2;         // the middle of its body this far from the middle of the bed,
 	constexpr double BedRoom = 0.38;          // unless another sleeps as near as this to that place.
@@ -1258,7 +1259,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	// The mouth of the old one cannot open, so it goes small and wide. At zero the mood has the mouth again.
 	const double Chews = Pose.Eat * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock));
 	const double Talks = Pose.Talk * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 4.3 * Pose.Clock));
-	const double Mouth = FMath::Max(Chews, Talks);
+	const double Mouth = FMath::Max3(Chews, Talks, Pose.Yawn);
 	if (Wembit.Fur)
 	{
 		// The new ones open it: between two bites of the teeth, for each word, to pant, to shout and to yawn.
@@ -1266,7 +1267,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		const double Words = 0.65 * Talks * (0.7 + 0.3 * FMath::Sin(UE_DOUBLE_TWO_PI * 1.3 * Pose.Clock));
 		const double Pants = Pose.Pant * (0.45 + 0.2 * FMath::Sin(UE_DOUBLE_TWO_PI * 1.9 * Pose.Clock));
 		const double Shouts = FMath::Max(0.85 * Pose.Cheer, Pose.Scold * (0.45 + 0.25 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.2 * Pose.Clock)));
-		ShowFace(Wembit, 0.4 * Mouth, bAwake ? FMath::Max(FMath::Max3(Bites, Words, Pants), FMath::Max(Shouts, Pose.Stretch)) : 0.0, Seconds);
+		ShowFace(Wembit, 0.4 * Mouth, bAwake ? FMath::Max(FMath::Max3(Bites, Words, Pants), FMath::Max3(Shouts, Pose.Stretch, Pose.Yawn)) : 0.0, Seconds);
 		return;
 	}
 	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
@@ -1294,9 +1295,19 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 
 	// Shut in sleep, nearly shut under a scratch, and squeezed shut at the moment of a slap.
 	const double Squeeze = bAwake && (Wembit.FlinchSeconds < 0.45 || (Wembit.Settle > 0.9 && Wembit.LaidSeconds > LaidRests) || Wembit.LaidSeconds < 0.3) ? 1.0 : 0.0;
-	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, FMath::Max(0.85 * Pose.Enjoy, 0.9 * Pose.Wash), FMath::Max(Pose.Stretch, 0.5 * Pose.ScratchEar));
+	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, FMath::Max(0.85 * Pose.Enjoy, 0.9 * Pose.Wash), FMath::Max3(Pose.Stretch, Pose.Yawn, 0.5 * Pose.ScratchEar));
 	Wembit.LidsHeld = FMath::FInterpTo(Wembit.LidsHeld, FMath::Max(Held, Squeeze), Seconds, Squeeze > 0.0 ? 25.0 : 7.0);
 	Pose.Lids = FMath::Max3(Blink, Wembit.LidsHeld, Wembit.Mood == EWembitMood::Scared ? 0.0 : OldLids * Wembit.Age);
+
+	// Sleepy it yawns now and then, unless its mouth is at something.
+	const bool bCanYawn = bAwake && Wembit.Mood == EWembitMood::Sleepy && FMath::Max3(Pose.Eat, Pose.Talk, Pose.Pant) < 0.1 && FMath::Max3(Pose.Flinch, Pose.GripAtMouth, Pose.Wash) < 0.1;
+	Wembit.YawnIn -= Seconds;
+	if (Wembit.YawnIn < -YawnLasts || (Wembit.YawnIn < 0.0 && !bCanYawn))
+	{
+		Wembit.YawnIn = bCanYawn ? FMath::FRandRange(11.0, 26.0) : FMath::FRandRange(2.0, 9.0);
+	}
+	const double Yawned = FMath::Clamp(-Wembit.YawnIn / YawnLasts, 0.0, 1.0);
+	Pose.Yawn = FMath::FInterpTo(Pose.Yawn, FMath::SmoothStep(0.0, 0.4, Yawned) - FMath::SmoothStep(0.72, 1.0, Yawned), Seconds, 12.0);
 
 	// Not when it has somewhere to be.
 	const bool bStretches = bAwake && Wembit.WokeSeconds < StretchSeconds && Pose.Move < 0.1 && Wembit.Mood != EWembitMood::Scared && Pose.Carry < 0.1 && Pose.Flinch < 0.1;

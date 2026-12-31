@@ -72,6 +72,7 @@ struct FShownWembit
 	int32 Body = 0; // Which of the bodies it has.
 	float FurShare = 1.0f; // Of its full length.
 	double FurGlow = -1.0;
+	double YawnIn = 6.0; // Seconds. Below zero it yawns.
 	double Face[8] = {}; // Shares of the shapes of its face, for the new ones. The old one has them in its animations.
 
 	FVector LastPlace = FVector::ZeroVector;

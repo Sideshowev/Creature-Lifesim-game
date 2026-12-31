@@ -25,7 +25,8 @@ Output in `0325.txt`.
 - 287 tests, 0 failed.
 - Close pictures of both coats at 3840 x 2160, shut and open to different shares, from ahead and from the side.
 - The film of nine ordinary moments: opened to at most 0.99 in a yawn, 0.50 talking, 0.56 eating, 0.77 otherwise.
-- Panting, cheering and scolding were not seen with an open mouth: the close-up film could not hold those poses.
+- Panting, cheering, scolding, fear, talking and eating were seen with an open mouth on both coats after this job was
+  pushed, in close pictures made for 0326. At most 0.64, 0.83, 0.76, 0.31, 0.58 and 0.59.
 - The card's time for the changed bodies was not measured. They have about as many points as before.
 - The model files were checked for user names and folder paths. They loaded in the game after that.
 - The behavior checks were not run. Nothing in the simulation changed.
