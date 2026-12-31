@@ -371,6 +371,10 @@ struct FWorldCreature
 	std::int64_t UpAtStep = -1;      // After a sleep it gets up and stretches until then, and does not walk.
 	std::int64_t BedUntilStep = -1;  // It has set its mind on a bed: until then the wish to walk about does not call it away.
 
+	int PartnerId = SimWorld::NoCreature;  // The one it stays with for life. It may be dead: ask FWorld::GetPartner.
+	int LonelySteps = 0;                   // A male: how long it has been ready to mate and found nobody.
+	std::int64_t NoUrgeUntilStep = -1;     // It has given up looking, until then.
+
 	FWorldCreature(int InId, const FCreature& InCreature);
 };
 
@@ -678,6 +682,12 @@ public:
 		int CreatureId = SimWorld::NoCreature;   // NoCreature for an egg.
 	};
 	bool FindDearOne(const FWorldCreature& Body, FDearOne& Out) const;
+
+	// The living one that it has mated with and stays with, or null.
+	const FWorldCreature* GetPartner(const FWorldCreature& Body) const;
+
+	// The partner that it has its arms round now, or NoCreature.
+	int GetEmbracedId(const FWorldCreature& Body) const;
 	bool FindWhomToFollow(const FWorldCreature& Body, FDearOne& Out) const;   // The same, or for a baby without parents the next older one like it.
 	const FWorldCreature* FindCompany(const FWorldCreature& Body) const;      // For a child, the old one it visits now. For an old one, the child that comes.
 	bool FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& OutFacing) const;     // Where a tired one goes to sleep: a bed with room, or at night beside another sleeper. False if it may as well sleep where it is.
@@ -853,6 +863,10 @@ private:
 	void UpdateEggsOneSecond();
 	void NoteDeaths();
 	bool WantsToMate(const FWorldCreature& Body) const;
+	bool IsFreeFor(const FWorldCreature& Body, const FWorldCreature& Other) const;
+	void GiveUpLooking(FWorldCreature& Body);
+	const FWorldCreature* WhomToEmbrace(const FWorldCreature& Body) const;
+	bool Embrace(FWorldCreature& Body);
 	int EggType();
 	FLifeRecord* FindRecordMutable(int CreatureId);
 	FVec2 CrossingPoint(int Link, FVec2 From, FVec2 To) const;

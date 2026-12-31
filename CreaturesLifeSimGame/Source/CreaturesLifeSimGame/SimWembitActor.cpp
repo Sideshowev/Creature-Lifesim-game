@@ -1408,6 +1408,12 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 		const FWorldCreature* Parent = World.FindCreature(Dear.CreatureId);
 		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Dear.Area, Dear.Position, Parent && !Parent->Creature.IsSleeping() ? 0.5 : 0.2);
 	}
+	else if (const FWorldCreature* Partner = bCan && !Lost && !Creature.bWalkedLastStep && CanGreet(Creature) && Creature.ActWaitSteps == 0 ? World.GetPartner(Creature) : nullptr;
+		Partner && FMath::Square(Partner->Position.X - Creature.Position.X) + FMath::Square(Partner->Position.Y - Creature.Position.Y) < FMath::Square(FondWithin))
+	{
+		Wembit.bFond = true;
+		Wembit.FondAt = ASimValleyActor::ToUnrealOnFloor(World, Partner->Area, Partner->Position, Partner->Creature.IsSleeping() ? 0.2 : 0.5);
+	}
 	else if (const FWorldCreature* Other = bCan && !Lost && !Creature.bWalkedLastStep && Self.GetAction() == EAction::Wander ? World.FindCompany(Creature) : nullptr)
 	{
 		// A child and an old one that keep each other company.
@@ -1437,6 +1443,8 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 	const double Hopped = Wembit.HopSeconds + Seconds;
 	const bool bLands = FMath::FloorToInt(Hopped / HopLasts) != FMath::FloorToInt(Wembit.HopSeconds / HopLasts);
 	Wembit.HoldsId = bCan || Self.GetStage() == ELifeStage::Baby ? World.GetHeldId(Creature) : SimWorld::NoCreature;
+	const int Embraced = bCan && !Lost && Wembit.HoldsId == SimWorld::NoCreature ? World.GetEmbracedId(Creature) : SimWorld::NoCreature;
+	Wembit.HoldsId = Embraced != SimWorld::NoCreature ? Embraced : Wembit.HoldsId;
 	Wembit.ScoldsId = World.GetScoldedId(Creature);
 	Wembit.HopSeconds = bHops || (Wembit.HopSeconds > 0.0 && !bLands) ? Hopped : 0.0;
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
@@ -1446,7 +1454,7 @@ void ASimWembitActor::ShowMourning(FShownWembit& Wembit, const FWorldCreature& C
 		Anim->Pose.Hug = FMath::FInterpTo(Anim->Pose.Hug, bHolds ? 1.0 : 0.0, Seconds, 5.0);
 		if (bHolds)
 		{
-			Anim->Pose.HugDown = Self.GetStage() == ELifeStage::Baby ? 0.0 : 1.0;
+			Anim->Pose.HugDown = Self.GetStage() == ELifeStage::Baby ? 0.0 : Embraced != SimWorld::NoCreature ? 0.5 : 1.0;
 		}
 		Anim->Pose.Cheer = FMath::FInterpTo(Anim->Pose.Cheer, Wembit.HopSeconds > 0.0 ? 1.0 : 0.0, Seconds, 12.0);
 		Anim->Pose.Mourn = FMath::FInterpTo(Anim->Pose.Mourn, Lost && !Creature.bWalkedLastStep ? 1.0 : 0.0, Seconds, 2.5);

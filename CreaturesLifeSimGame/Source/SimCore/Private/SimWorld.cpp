@@ -2,6 +2,7 @@
 
 #include "SimClock.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 
@@ -108,6 +109,14 @@ namespace
 	constexpr double ExploresWithin = 4.0;    // Metres from its mother.
 	constexpr double LagsBehind = 2.5;        // Metres. Further from its mother than this a baby follows.
 	constexpr double BesideDearOne = 1.0;     // Metres.
+	constexpr int PartnerRoundSeconds = 60;   // With nothing better to do, it keeps to its partner for the first part of every round.
+	constexpr int PartnerSeconds = 35;
+	constexpr int EmbraceRoundSeconds = 180;
+	constexpr int EmbraceSeconds = 10;        // With the way there.
+	constexpr double EmbraceWithin = 4.0;     // Metres.
+	constexpr double PartnerWithin = 25.0;    // Metres.
+	constexpr double LooksForMateSeconds = 7200.0;  // A male that finds nobody for so long
+	constexpr double GivesUpMateSeconds = 7200.0;   // has no urge for so long.
 	constexpr int DearOneRoundSeconds = 12;   // Beside it, it stands for the first part of every round.
 	constexpr int DearOneStaysSeconds = 6;
 	constexpr int EggRoundSeconds = 90;       // A parent looks in on its egg once in every round,
@@ -1782,6 +1791,90 @@ bool FWorld::WantsToMate(const FWorldCreature& Body) const
 		&& Body.Creature.GetFocusKind() == static_cast<int>(EObjectKind::Creature);
 }
 
+const FWorldCreature* FWorld::GetPartner(const FWorldCreature& Body) const
+{
+	const FWorldCreature* Partner = Body.PartnerId != SimWorld::NoCreature ? FindCreature(Body.PartnerId) : nullptr;
+	return Partner != nullptr && !Partner->Creature.IsDead() && Partner->PartnerId == Body.Id ? Partner : nullptr;
+}
+
+// Every few minutes two partners that are at ease and near come to each other and put their arms round each other.
+const FWorldCreature* FWorld::WhomToEmbrace(const FWorldCreature& Body) const
+{
+	const FWorldCreature* const Partner = GetPartner(Body);
+	const auto Can = [](const FWorldCreature& One)
+	{
+		const EAction Action = One.Creature.GetAction();
+		return IsAtEase(One) && One.CarryingId == SimWorld::NoObject && !One.Creature.IsLaying() && Action != EAction::Eat
+			&& One.Creature.GetChemistry().GetDrive(EDrive::Tiredness) < 0.4; // At ease, a wish to sleep or to run off is only a whim.
+	};
+	if (Partner == nullptr || Distance(Body.Position, Partner->Position) > EmbraceWithin || !Can(Body) || !Can(*Partner) || !CanReach(Body.Area, Body.Position, Partner->Area, Partner->Position))
+	{
+		return nullptr;
+	}
+	const std::int64_t Second = (StepCount / FSimClock::StepsPerSecond + 7 * static_cast<std::int64_t>(std::min(Body.Id, Partner->Id))) % EmbraceRoundSeconds;
+	return Second < EmbraceSeconds ? Partner : nullptr;
+}
+
+int FWorld::GetEmbracedId(const FWorldCreature& Body) const
+{
+	const FWorldCreature* const Partner = WhomToEmbrace(Body);
+	return Partner != nullptr && Distance(Body.Position, Partner->Position) <= HoldsWithin + 0.05 ? Partner->Id : SimWorld::NoCreature;
+}
+
+bool FWorld::Embrace(FWorldCreature& Body)
+{
+	const FWorldCreature* const Partner = WhomToEmbrace(Body);
+	if (Partner == nullptr)
+	{
+		return false;
+	}
+	if (!WalkToward(Body, Partner->Area, Partner->Position, HoldsWithin))
+	{
+		return true;
+	}
+	Body.Facing = Distance(Body.Position, Partner->Position) > 0.05 ? std::atan2(Partner->Position.Y - Body.Position.Y, Partner->Position.X - Body.Position.X) : Body.Facing;
+	return true;
+}
+
+bool FWorld::IsFreeFor(const FWorldCreature& Body, const FWorldCreature& Other) const
+{
+	const FWorldCreature* Partner = GetPartner(Body);
+	return Partner == nullptr || Partner->Id == Other.Id || !Partner->Creature.IsBreedingAge();
+}
+
+// A male that wants to mate for hours, while there is nobody for him, loses the urge for a while.
+void FWorld::GiveUpLooking(FWorldCreature& Body)
+{
+	if (Body.Creature.GetSex() != ESex::Male || Body.Creature.IsDead())
+	{
+		return;
+	}
+	if (StepCount % FSimClock::StepsPerSecond == 0)
+	{
+		const bool bWants = Body.Creature.GetChemistry().GetDrive(EDrive::UrgeToMate) >= Body.Creature.GetGenes().Breeding.MateUrgeNeeded;
+		bool bSomebody = GetPartner(Body) != nullptr; // He waits for her.
+		for (std::size_t Index = 0; !bSomebody && (bWants || StepCount < Body.NoUrgeUntilStep) && Index < Creatures.size(); ++Index)
+		{
+			const FWorldCreature& Other = Creatures[Index];
+			bSomebody = Other.Creature.GetSex() == ESex::Female && !Other.Creature.IsDead() && Other.Creature.IsBreedingAge() && IsFreeFor(Other, Body);
+		}
+		Body.LonelySteps = bWants && !bSomebody ? Body.LonelySteps + FSimClock::StepsPerSecond : 0;
+		if (bSomebody)
+		{
+			Body.NoUrgeUntilStep = -1;
+		}
+		else if (Body.LonelySteps >= StepsFor(LooksForMateSeconds))
+		{
+			Body.LonelySteps = 0;
+			Body.NoUrgeUntilStep = StepCount + StepsFor(GivesUpMateSeconds);
+		}
+	}
+	if (StepCount < Body.NoUrgeUntilStep)
+	{
+		Body.Creature.GetChemistry().Set(EChemical::UrgeToMate, 0.0);
+	}
+}
+
 double FWorld::ChanceOfADaughter() const
 {
 	int Females = 0;
@@ -1806,6 +1899,7 @@ void FWorld::UpdateBreeding()
 	for (std::size_t Index = 0; Index < Count; ++Index)
 	{
 		FWorldCreature& Body = Creatures[Index];
+		GiveUpLooking(Body);
 		if (Body.Creature.GetSex() != ESex::Female)
 		{
 			continue;
@@ -1831,7 +1925,7 @@ void FWorld::UpdateBreeding()
 		{
 			const FSensedKind& Seen = Body.Sensed[Idx(static_cast<int>(EObjectKind::Creature))];
 			const FWorldCreature* Male = Seen.bTouching ? FindCreature(Seen.CreatureId) : nullptr;
-			if (Male != nullptr && Male->Creature.GetSex() == ESex::Male && WantsToMate(*Male))
+			if (Male != nullptr && Male->Creature.GetSex() == ESex::Male && WantsToMate(*Male) && IsFreeFor(Body, *Male) && IsFreeFor(*Male, Body))
 			{
 				const FSensedKind& SeenByHim = Male->Sensed[Idx(static_cast<int>(EObjectKind::Creature))];
 				if (SeenByHim.bTouching && SeenByHim.CreatureId == Body.Id)
@@ -1859,6 +1953,11 @@ void FWorld::UpdateBreeding()
 				Body.EggFatherId = Partner;
 				Body.Creature.Mated();
 				Male->Creature.Mated();
+				if (GetPartner(Body) == nullptr && GetPartner(*Male) == nullptr)
+				{
+					Body.PartnerId = Partner;
+					Male->PartnerId = Body.Id;
+				}
 				Note(EWorldEvent::Mated, false, Body.Id, Partner, SimWorld::NoObject, Body.Area, Body.Position, 0.0);
 			}
 			Body.MatePartnerId = SimWorld::NoCreature;
@@ -2065,7 +2164,10 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		}
 	}
 
-	// Other creatures.
+	// Other creatures. One that would like to mate has eyes only for its partner, if that is near and would like to as well.
+	const FWorldCreature* const Partner = GetPartner(Body);
+	const bool bOnlyPartner = Partner != nullptr && Body.Creature.IsReadyToMate() && Partner->Creature.IsReadyToMate()
+		&& Distance(Body.Position, Partner->Position) <= SightRange && CanSee(Body.Area, Body.Position, Body.Facing, Partner->Area, Partner->Position, SightRange, Pi);
 	for (const FWorldCreature& Other : Creatures)
 	{
 		if (Other.Id == Body.Id || Other.Creature.IsDead())
@@ -2076,7 +2178,7 @@ void FWorld::UpdateSenses(FWorldCreature& Body)
 		const bool bNextDoor = Far <= SightRange && CanReach(Body.Area, Body.Position, Other.Area, Other.Position);
 		const bool bTouching = bNextDoor && Far <= Reach + BodyRadius;
 		const bool bSeen = !bAsleep && bNextDoor && InCone(Cone, Body.Position, Other.Position, Far);
-		if (bTouching || bSeen)
+		if ((bTouching || bSeen) && (!bOnlyPartner || Other.Id == Partner->Id))
 		{
 			Notice(EObjectKind::Creature, Far, bTouching, SimWorld::NoObject, Other.Id, Other.Position);
 		}
@@ -2362,7 +2464,7 @@ void FWorld::StepCreature(FWorldCreature& Body)
 	}
 	if (!Creature.IsSleeping())
 	{
-		if (!Comfort(Body) && !Scold(Body) && !Play(Body))
+		if (!Comfort(Body) && !Scold(Body) && !Embrace(Body) && !Play(Body))
 		{
 			CarryOutAction(Body);
 			FollowParent(Body);
@@ -2449,7 +2551,7 @@ const FWorldCreature* FWorld::FindDeathNear(const FWorldCreature& Body, double S
 		}
 		const double Far = Distance(Body.Position, Other.Position);
 		if (Far <= Nearest && CanReach(Body.Area, Body.Position, Other.Area, Other.Position)
-			&& (Other.DeadSeconds < Seconds || AreKin(Body.Id, Other.Id)))
+			&& (Other.DeadSeconds < Seconds || AreKin(Body.Id, Other.Id) || Body.PartnerId == Other.Id))
 		{
 			Nearest = Far;
 			Found = &Other;
@@ -2704,9 +2806,13 @@ bool FWorld::FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& O
 	};
 	double Nearest = bDark ? BedWithinByNight : BedWithinByDay;
 	bool bFound = false;
+	const FWorldCreature* const Partner = GetPartner(Body);
+	const bool bPartner = Partner != nullptr && Partner->Creature.IsSleeping() && Distance(Body.Position, Partner->Position) < Nearest && IsWay(Partner->Area, Partner->Position);
+	const auto IsWithPartner = [&](FVec2 Place) { return bPartner && Distance(Place, Partner->Position) < 0.8; };
+	bool bWithPartner = false;
 	for (const FWorldObject& Object : Objects)
 	{
-		if (Object.bRemoved || Object.bInHand || Types[Idx(Object.Type)].Kind != EObjectKind::Bed || Distance(Body.Position, Object.Position) >= Nearest || !IsWay(Object.Area, Object.Position))
+		if (Object.bRemoved || Object.bInHand || Types[Idx(Object.Type)].Kind != EObjectKind::Bed || (bWithPartner || (!IsWithPartner(Object.Position) && Distance(Body.Position, Object.Position) >= Nearest)) || !IsWay(Object.Area, Object.Position))
 		{
 			continue;
 		}
@@ -2730,6 +2836,7 @@ bool FWorld::FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& O
 				OutFacing = WrapAngle(Way + Pi); // To the middle. One that lies on its side then lies along the rim, and no head hangs over it.
 				Out.CreatureId = SimWorld::NoCreature;
 				bFound = true;
+				bWithPartner = IsWithPartner(Object.Position);
 			}
 		}
 	}
@@ -2747,7 +2854,7 @@ bool FWorld::FindSleepPlace(const FWorldCreature& Body, FDearOne& Out, double& O
 		const double Far = Distance(Body.Position, Other.Position);
 		if (Other.Id != Body.Id && Far < Nearest && Other.Creature.IsSleeping() && !Other.Creature.IsDead() && IsWay(Other.Area, Other.Position))
 		{
-			Nearest = Far;
+			Nearest = bPartner && Other.Id == Partner->Id ? 0.0 : Far; // Nobody is nearer to it than its partner.
 			const double Share = Far > BesideSleeper ? BesideSleeper / Far : 1.0;
 			Out.Area = Other.Area;
 			Out.Position = FVec2{Other.Position.X + Share * (Body.Position.X - Other.Position.X), Other.Position.Y + Share * (Body.Position.Y - Other.Position.Y)};
@@ -3296,11 +3403,18 @@ bool FWorld::Wander(FWorldCreature& Body)
 	{
 		return false;
 	}
-	if (const FWorldCreature* Other = bDear ? nullptr : FindCompany(Body))
+	const bool bPartnerTime = !bDear && Body.PartnerId != SimWorld::NoCreature && IsAtEase(Body) // Both at the same time.
+		&& (StepCount / FSimClock::StepsPerSecond + 7 * static_cast<std::int64_t>(std::min(Body.Id, Body.PartnerId))) % PartnerRoundSeconds < PartnerSeconds;
+	const FWorldCreature* Partner = bPartnerTime ? GetPartner(Body) : nullptr;
+	if (Partner != nullptr && (Distance(Body.Position, Partner->Position) > PartnerWithin || (Partner->Area != Body.Area && NextLinkToward(Body.Area, Partner->Area) < 0)))
 	{
-		// The child goes there and stays for a while. The old one waits for it.
+		Partner = nullptr;
+	}
+	if (const FWorldCreature* Other = bDear ? nullptr : (Partner != nullptr ? Partner : FindCompany(Body)))
+	{
+		// The child, or the partner, goes there and stays for a while. The old one waits for a child.
 		const double Far = Distance(Body.Position, Other->Position);
-		if (Far < BesideDearOne + 0.3 || Body.Creature.GetStage() == ELifeStage::Old)
+		if (Far < BesideDearOne + 0.3 || (Partner == nullptr && Body.Creature.GetStage() == ELifeStage::Old))
 		{
 			Body.Facing = Far > 0.05 ? std::atan2(Other->Position.Y - Body.Position.Y, Other->Position.X - Body.Position.X) : Body.Facing;
 			Body.bHasWanderGoal = false;

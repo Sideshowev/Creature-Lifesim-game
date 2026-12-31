@@ -395,6 +395,167 @@ SIM_TEST(Breeding_AReadyPairMatesAndBothFeelBetterForIt)
 	SIM_CHECK(World.GetEggCount() == 0);   // She carries it. Nothing is laid yet.
 }
 
+SIM_TEST(Breeding_TwoThatMateStayPartnersForLife)
+{
+	FWorld World(31);
+	const int Room = AddRoom(World);
+	int Male = SimWorld::NoCreature;
+	const int Female = AddPair(World, Room, Male);
+	const int Rival = World.AddCreature(Adult(2, ESex::Male, 3), Room, FVec2{-8.0, 8.0});
+	SIM_CHECK(World.GetPartner(*World.FindCreature(Female)) == nullptr);
+	SetUrge(World, Female, 1.0);
+	SetUrge(World, Male, 1.0);
+	bool bConceived = false;
+	for (int Step = 0; Step < 3 * StepsPerMinute && !bConceived; ++Step)
+	{
+		SetUrge(World, Rival, 0.0);
+		World.Step();
+		bConceived = World.FindCreature(Female)->Creature.IsCarryingEgg();
+	}
+	SIM_CHECK(bConceived);
+	SIM_CHECK(World.GetPartner(*World.FindCreature(Female)) == World.FindCreature(Male));
+	SIM_CHECK(World.GetPartner(*World.FindCreature(Male)) == World.FindCreature(Female));
+	SIM_CHECK(World.GetPartner(*World.FindCreature(Rival)) == nullptr);
+
+	// It is saved with the world.
+	std::vector<std::uint8_t> Bytes;
+	World.Save(Bytes);
+	FWorld Copy;
+	SIM_CHECK(Copy.Load(Bytes.data(), Bytes.size()) == ELoadResult::Ok);
+	SIM_CHECK(Copy.GetPartner(*Copy.FindCreature(Female)) == Copy.FindCreature(Male));
+
+	// It ends with a death, and both see it so.
+	World.FindCreature(Male)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+	World.Step();
+	SIM_CHECK(World.GetPartner(*World.FindCreature(Female)) == nullptr);
+}
+
+SIM_TEST(Breeding_APartnerMatesWithNobodyElse)
+{
+	// A ready stranger stands beside her. Her partner feels no urge. Alone, or with a partner past breeding, she takes the stranger.
+	for (int Case = 0; Case < 3; ++Case)
+	{
+		FWorld World(31);
+		const int Room = AddRoom(World);
+		int Stranger = SimWorld::NoCreature;
+		const int Female = AddPair(World, Room, Stranger);
+		const int Partner = World.AddCreature(Adult(2, ESex::Male, 3), Room, FVec2{8.0, 8.0});
+		if (Case != 1)
+		{
+			World.FindCreature(Female)->PartnerId = Partner;
+			World.FindCreature(Partner)->PartnerId = Female;
+		}
+		if (Case == 2)
+		{
+			World.FindCreature(Partner)->Creature.GetChemistry().Set(EChemical::Age, 0.9);
+		}
+		bool bConceived = false;
+		for (int Step = 0; Step < 4 * StepsPerMinute && !bConceived; ++Step)
+		{
+			SetUrge(World, Female, 1.0);
+			SetUrge(World, Stranger, 1.0);
+			SetUrge(World, Partner, 0.0);
+			World.Step();
+			bConceived = World.FindCreature(Female)->Creature.IsCarryingEgg();
+		}
+		SIM_CHECK(bConceived == (Case != 0));
+		SIM_CHECK(World.FindCreature(Female)->PartnerId == (Case == 1 ? Stranger : Partner));
+	}
+}
+
+SIM_TEST(Breeding_PartnersKeepNearEachOther)
+{
+	double Apart[2] = {};
+	for (int Together = 0; Together < 2; ++Together)
+	{
+		FWorld World(52);
+		const int Room = AddRoom(World);
+		int Male = SimWorld::NoCreature;
+		const int Female = AddPair(World, Room, Male);
+		if (Together == 1)
+		{
+			World.FindCreature(Female)->PartnerId = Male;
+			World.FindCreature(Male)->PartnerId = Female;
+		}
+		constexpr int Minutes = 20;
+		for (int Second = 0; Second < 60 * Minutes; ++Second)
+		{
+			SetUrge(World, Female, 0.0);
+			SetUrge(World, Male, 0.0);
+			Run(World, 1.0);
+			const FVec2 A = World.FindCreature(Female)->Position;
+			const FVec2 B = World.FindCreature(Male)->Position;
+			Apart[Together] += std::hypot(A.X - B.X, A.Y - B.Y) / (60.0 * Minutes);
+		}
+	}
+	SIM_CHECK(Apart[1] < 0.75 * Apart[0]);
+}
+
+SIM_TEST(Breeding_PartnersEmbraceNowAndThen)
+{
+	for (int Case = 0; Case < 3; ++Case) // At ease, one of them hungry, and two that are no partners.
+	{
+		FWorld World(54);
+		const int Room = AddRoom(World);
+		int Male = SimWorld::NoCreature;
+		const int Female = AddPair(World, Room, Male);
+		if (Case != 2)
+		{
+			World.FindCreature(Female)->PartnerId = Male;
+			World.FindCreature(Male)->PartnerId = Female;
+		}
+		int Steps = 0;
+		for (int Step = 0; Step < 30 * StepsPerMinute; ++Step)
+		{
+			for (const int Id : {Female, Male})
+			{
+				SetUrge(World, Id, 0.0);
+				FChemistry& Body = World.FindCreature(Id)->Creature.GetChemistry();
+				Body.Set(EChemical::Energy, 1.0);
+				Body.Set(EChemical::Tiredness, 0.0);
+				Body.Set(EChemical::Boredom, 0.0);
+				Body.Set(EChemical::Hunger, Case == 1 && Id == Male ? 0.8 : 0.0);
+			}
+			World.Step();
+			const int Hers = World.GetEmbracedId(*World.FindCreature(Female));
+			SIM_CHECK((Hers == Male) == (World.GetEmbracedId(*World.FindCreature(Male)) == Female));
+			Steps += Hers == Male ? 1 : 0;
+		}
+		SIM_CHECK(Case == 0 ? Steps > 10 * StepsPerSecond && Steps < 100 * StepsPerSecond : Steps == 0);
+	}
+}
+
+SIM_TEST(Breeding_AMaleWithNobodyForHimGivesUpForAWhile)
+{
+	// Hers is the only heart, and it is given away. With a free one about, he does not give up.
+	for (int Free = 0; Free < 2; ++Free)
+	{
+		FWorld World(53);
+		const int Room = AddRoom(World);
+		const int Male = World.AddCreature(Adult(1, ESex::Male, 2), Room, FVec2{0.0, 0.0});
+		const int Female = World.AddCreature(Adult(0, ESex::Female, 1), Room, FVec2{8.0, 8.0});
+		const int Partner = World.AddCreature(Adult(2, ESex::Male, 3), Room, FVec2{8.0, 7.0});
+		World.FindCreature(Partner)->PartnerId = Female;
+		World.FindCreature(Female)->PartnerId = Free == 1 ? SimWorld::NoCreature : Partner;
+		const auto Urge = [&](int Id) { return World.FindCreature(Id)->Creature.GetChemistry().GetDrive(EDrive::UrgeToMate); };
+		SetUrge(World, Male, 1.0);
+		World.FindCreature(Male)->LonelySteps = Free == 1 ? 0 : 7200 * StepsPerSecond - 2 * StepsPerSecond;
+		Run(World, 0.5);
+		SIM_CHECK(Urge(Male) > 0.9);
+		Run(World, 3.0);
+		SIM_CHECK(Free == 1 ? Urge(Male) > 0.9 : Urge(Male) == 0.0);
+		SIM_CHECK(Free == 0 || World.FindCreature(Male)->LonelySteps == 0);
+		if (Free == 0)
+		{
+			Run(World, 600.0);
+			SIM_CHECK(Urge(Male) == 0.0);
+			World.FindCreature(Partner)->Creature.GetChemistry().Set(EChemical::Health, 0.0);
+			Run(World, 600.0);
+			SIM_CHECK(Urge(Male) > 0.1);   // Now she is alone too.
+		}
+	}
+}
+
 SIM_TEST(Breeding_NoMatingUnlessBothAreReady)
 {
 	// The male is ready and comes to her. She feels no urge.
@@ -596,6 +757,8 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 			const int Father = World.AddCreature(Adult(1, ESex::Male, 2), Meadow, FVec2{3.0, 3.0});
 			const int Other = World.AddCreature(Adult(1, ESex::Male, 3), Meadow, FVec2{-3.0, 3.0});
 			World.AddEgg(SimGenome::MakeStarter(1), ESex::Male, Meadow, FVec2{-6.0, -6.0}, Hatches == 1 ? 1.0 : 9000.0, Mother, Father);
+			World.FindCreature(Mother)->PartnerId = Father; // So she takes up with nobody else.
+			World.FindCreature(Father)->PartnerId = Mother;
 			FWorld::FDearOne Dear;
 			SIM_CHECK(World.FindDearOne(*World.FindCreature(Father), Dear) && Dear.CreatureId == SimWorld::NoCreature);
 			SIM_CHECK(!World.FindDearOne(*World.FindCreature(Other), Dear));
@@ -628,7 +791,8 @@ SIM_TEST(Breeding_ABabyKeepsToItsMotherAndParentsToTheirEgg)
 			}
 		}
 	}
-	SIM_CHECK(Baby > 2 * Stranger);
+	SIM_CHECK(2 * Baby > 3 * Stranger);     // Her partner stands with her, and that draws others.
+	SIM_CHECK(Baby > 24 * 3600 / 2);        // More than half of the time.
 	SIM_CHECK(3 * Parents > 4 * StrangerToEgg);   // They only come by now and then.
 }
 
