@@ -22,6 +22,11 @@ namespace
 	constexpr double LongStep = 0.19;
 	constexpr double GallopFrom = 1.5;           // Metres per second.
 	constexpr double GallopAt = 2.2;
+	constexpr double PawStepsFrom = 3.5;         // Centimetres. Standing, it moves a paw that is farther off than this.
+	constexpr double PawTurnsFrom = 14.0;        // Degrees, likewise.
+	constexpr double PawFarthest = 25.0;         // Centimetres. As far as a leg can stay behind.
+	constexpr double PawStepSeconds = 0.24;
+	constexpr double PawJumps = 90.0;            // Centimetres in one frame. It was put somewhere else.
 	constexpr double MostLook = 55.0;            // Degrees to either side.
 	constexpr double LookMetres = 6.0;
 	constexpr double SnaggleBatSeconds = 0.35;
@@ -79,6 +84,7 @@ USkeletalMeshComponent* ASimSnaggleActor::AddModel()
 	Model->SetAnimInstanceClass(USimSnaggleAnim::StaticClass());
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->RegisterComponent();
+	Model->AddTickPrerequisiteActor(this); // The bones move after it has been told how.
 	return Model;
 }
 
@@ -268,6 +274,76 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	}
 }
 
+void ASimSnaggleActor::PlacePaws(FShownSnaggle& Shape, double Seconds)
+{
+	USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
+	if (!Anim || Seconds <= 0.0)
+	{
+		return;
+	}
+	FSnagglePose& Pose = Anim->Pose;
+	const FTransform& Body = Shape.Model->GetComponentTransform();
+	const double Scale = FMath::Max(Body.GetScale3D().Z, 0.01);
+	const double HalfStep = 100.0 * Pose.HalfStep * Scale;
+	const double Down = 2.0 * Pose.HalfStep / FMath::Max(USimSnaggleAnim::MetresPerRound(Pose.HalfStep, Pose.Gallop), 0.001); // Share of a round.
+	const bool bMoves = Shape.Speed > 0.06;
+	const FVector Looks = FRotator(0.0, Shape.Yaw, 0.0).Vector();
+	for (int32 Leg = 0; Leg < 4; ++Leg)
+	{
+		FShownPaw& Paw = Shape.Paws[Leg];
+		const FVector Rests = USimSnaggleAnim::PawRests(Leg);
+		const FVector Home = Body.TransformPosition(Rests + USimSnaggleAnim::PawWants(Pose, Leg));
+		if (!Shape.bPawsKnown || FVector::Dist2D(Home, Paw.Home) > PawJumps)
+		{
+			Paw = FShownPaw();
+			Paw.At = Home;
+			Paw.Home = Home;
+			Paw.Yaw = Shape.Yaw;
+		}
+		Paw.Speed = FMath::VInterpTo(Paw.Speed, (Home - Paw.Home) / Seconds, Seconds, 14.0);
+		Paw.Home = Home;
+		const FVector Lead = bMoves ? Paw.Speed * (HalfStep / FMath::Max3(100.0 * Shape.Speed, Paw.Speed.Size2D(), 1.0)) : FVector::ZeroVector;
+		const double Round = FMath::Frac(Pose.Round - USimSnaggleAnim::PawSetDownAt(Leg, Pose.Gallop));
+		if (Paw.bDown)
+		{
+			const double Off = FVector::Dist2D(Paw.At, Home);
+			const double Turned = FMath::Abs(FRotator::NormalizeAxis(Shape.Yaw - Paw.Yaw));
+			const bool bNeighboursStand = Shape.Paws[(Leg + 1) % 4].bDown && Shape.Paws[(Leg + 3) % 4].bDown && Shape.Paws[(Leg + 2) % 4].bDown;
+			const bool bItsTurn = bMoves ? Round >= Down : bNeighboursStand && (Off > PawStepsFrom * Scale || Turned > PawTurnsFrom);
+			if (bItsTurn || Off > PawFarthest * Scale)
+			{
+				Paw.bDown = false;
+				Paw.bOnTheSpot = !bMoves || Round < Down;
+				Paw.From = Paw.At;
+				Paw.FromYaw = Paw.Yaw;
+				Paw.Part = 0.0;
+			}
+		}
+		double Up = 0.0;
+		double Toes = 0.0;
+		if (!Paw.bDown)
+		{
+			Paw.bOnTheSpot = Paw.bOnTheSpot || !bMoves;
+			const double Goes = Paw.bOnTheSpot ? Paw.Part + Seconds / PawStepSeconds : Round < Down ? 1.0 : (Round - Down) / FMath::Max(1.0 - Down, 0.01);
+			Paw.Part = FMath::Clamp(Goes, Paw.Part, FMath::Min(1.0, Paw.Part + Seconds / 0.08));
+			const FVector To = Home + Lead;
+			const double Way = 0.5 - 0.5 * FMath::Cos(UE_DOUBLE_PI * Paw.Part);
+			Paw.At = FMath::Lerp(Paw.From, To, Way);
+			Paw.Yaw = Paw.FromYaw + FRotator::NormalizeAxis(Shape.Yaw - Paw.FromYaw) * Way;
+			const double Long = FMath::Clamp(0.4 + FVector::Dist2D(Paw.From, To) / FMath::Max(2.0 * HalfStep, 0.1), 0.0, 1.0);
+			Up = Long * FMath::Lerp(5.5, 10.0, Pose.Gallop) * FMath::Sin(UE_DOUBLE_PI * Paw.Part);
+			// The heel comes first off the ground, and the toes are up before it is set down.
+			Toes = -22.0 * FMath::Clamp((Lead | Looks) / FMath::Max(HalfStep, 0.1), 0.0, 1.0) * FMath::Sin(UE_DOUBLE_TWO_PI * Paw.Part);
+			Paw.bDown = Paw.Part >= 1.0;
+		}
+		Pose.PawGoes[Leg] = Body.InverseTransformPosition(FVector(Paw.At.X, Paw.At.Y, Home.Z)) - Rests;
+		Pose.PawGoes[Leg].Z = Paw.bDown ? 0.0 : Up;
+		Pose.PawPitch[Leg] = Paw.bDown ? 0.0 : Toes;
+		Pose.PawTurn[Leg] = FMath::Clamp(FRotator::NormalizeAxis(Paw.Yaw - Shape.Yaw), -45.0, 45.0);
+	}
+	Shape.bPawsKnown = true;
+}
+
 void ASimSnaggleActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -342,5 +418,6 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowIdling(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowMoves(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
+		PlacePaws(Shape, DeltaSeconds);
 	}
 }

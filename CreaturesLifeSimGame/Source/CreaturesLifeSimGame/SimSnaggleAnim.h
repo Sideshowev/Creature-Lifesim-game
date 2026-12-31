@@ -13,6 +13,9 @@ struct FSnagglePose
 	double Move = 0.0;      // Share: standing to walking.
 	double Gallop = 0.0;    // Share: walking to galloping.
 	double HalfStep = 0.0;  // Metres a foot is set down ahead of its shoulder, at the model's own size.
+	FVector PawGoes[4];     // Centimetres each paw is from where it stands at rest. In the order of PawRests.
+	double PawPitch[4] = {}; // Degrees its toes are up.
+	double PawTurn[4] = {};  // Degrees it is turned from the way the body faces.
 	double Sleep = 0.0;
 	double Warn = 0.0;
 	double WarnTime = 0.0;  // Seconds since it began to warn.
@@ -56,6 +59,8 @@ struct FSimSnaggleAnimProxy : public FAnimInstanceProxy
 	virtual bool Evaluate(FPoseContext& Output) override;
 
 private:
+	void SetPaws(FPoseContext& Output) const; // Bends every leg at the hip and the knee, so that its paw is where it should be.
+
 	FSnagglePose Pose;
 };
 
@@ -70,6 +75,11 @@ public:
 
 	// How far it gets, at the model's own size, while each foot goes round once.
 	static double MetresPerRound(double HalfStep, double Gallop);
+
+	// The four legs: hind left, front left, hind right, front right.
+	static FVector PawRests(int32 Leg);                       // Where the ankle is when it stands, in the model.
+	static double PawSetDownAt(int32 Leg, double Gallop);     // Where in the round of its feet.
+	static FVector PawWants(const FSnagglePose& Pose, int32 Leg); // Centimetres from there, for what it does now with all four on the ground.
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FSimSnaggleAnimProxy(this); }

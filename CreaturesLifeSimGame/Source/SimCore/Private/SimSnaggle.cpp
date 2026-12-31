@@ -960,7 +960,7 @@ void FWorld::StepSnaggle(FSnaggle& S)
 		break;
 
 	case ESnaggleDoing::Seeking:
-		if (SnaggleWalk(S, RoamSpeed, SnaggleReach + SimWorld::SnaggleRadius))
+		if (SnaggleWalk(S, RoamSpeed, MouthAhead))
 		{
 			const bool bFood = S.FoodId != SimWorld::NoObject && FindObject(S.FoodId) != nullptr;
 			SnaggleDo(S, bFood ? ESnaggleDoing::Eating : ESnaggleDoing::Resting, bFood ? 60.0 : 2.0);

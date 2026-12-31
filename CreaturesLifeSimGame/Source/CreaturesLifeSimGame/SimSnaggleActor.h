@@ -10,6 +10,23 @@ class USkeletalMesh;
 class USkeletalMeshComponent;
 struct FSnaggle;
 
+// One paw of a Snaggle on screen.
+USTRUCT()
+struct FShownPaw
+{
+	GENERATED_BODY()
+
+	FVector At = FVector::ZeroVector;    // Where it is in the world.
+	FVector Home = FVector::ZeroVector;  // Where it would stand under the body now.
+	FVector Speed = FVector::ZeroVector; // Of that place, in centimetres per second.
+	FVector From = FVector::ZeroVector;  // Where this step began.
+	double Yaw = 0.0;
+	double FromYaw = 0.0;
+	double Part = 1.0;                   // Of the step. 1 is done.
+	bool bDown = true;
+	bool bOnTheSpot = false;             // A step that does not belong to its walk.
+};
+
 // One Snaggle on screen.
 USTRUCT()
 struct FShownSnaggle
@@ -37,6 +54,8 @@ struct FShownSnaggle
 	int IdleAct = 0;                 // 0 none, 1 sniffs the air, 2 the ground, 3 scratches itself, 4 stretches, 5 shakes its coat.
 	double IdleSeconds = 2.0;        // Until that ends, or until the next one.
 	double IdleLasts = 1.0;
+	FShownPaw Paws[4];
+	bool bPawsKnown = false;
 };
 
 // The Snaggles, each with its own model. Without the model in Content/Snaggle the
@@ -57,6 +76,7 @@ private:
 	void ShowTouches(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	void ShowIdling(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
 	void ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds);
+	static void PlacePaws(FShownSnaggle& Shape, double Seconds); // One that is on the ground stays there until it takes a step.
 	bool FindWhatItLooksAt(const FSnaggle& Snaggle, FVector& Out) const;
 
 	UPROPERTY()
