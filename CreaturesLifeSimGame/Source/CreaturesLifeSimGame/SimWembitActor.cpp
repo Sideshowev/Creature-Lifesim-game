@@ -163,7 +163,8 @@ namespace
 	constexpr double PalePartsTaken = 0.11;
 	constexpr double PalePartsDarken = 0.35;  // Share of the color of its coat.
 	constexpr double LeansToGenes = 0.55;     // How far the painted coat goes to the color in the genes.
-	constexpr double GrayWhenOld = 0.75;
+	constexpr double FurGrayWhenOld[] = { 0.62, 0.5 };  // Russet, cream. Not all of it: under a blue sky plain gray looks cold.
+	constexpr double SkinGrayWhenOld = 0.92;            // The fur painted on the skin is yellower. Its material leaves the nose pink.
 	constexpr double FacesPerSecond = 7.0;
 
 	// Light goes on from hair to hair, and pale fur is bright in the shade. The engine leaves that out, so the fur gets a share of
@@ -396,14 +397,14 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	// A dark coat makes the russet one's pale face and belly only a little darker.
 	const FLinearColor PaleTint = FMath::Lerp(FLinearColor::White, Tint, static_cast<float>(PalePartsDarken));
 
-	const auto Stain = [&Tint, &PaleTint, &Mark, Shows, Grey](UMaterialInstanceDynamic* Look)
+	const auto Stain = [&Tint, &PaleTint, &Mark, Shows](UMaterialInstanceDynamic* Look, double Gray)
 	{
 		FLinearColor Base = FLinearColor::White;
 		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Base))
 		{
 			Look->SetVectorParameterValue(TEXT("Tint"), Base * Tint);
 			Look->SetVectorParameterValue(TEXT("PaleTint"), Base * PaleTint);
-			Look->SetScalarParameterValue(TEXT("Gray"), static_cast<float>(GrayWhenOld * Grey));
+			Look->SetScalarParameterValue(TEXT("Gray"), static_cast<float>(Gray));
 			Look->SetVectorParameterValue(TEXT("Mark"), Mark);
 			Look->SetScalarParameterValue(TEXT("MarkStrength"), static_cast<float>(Shows));
 		}
@@ -413,11 +414,11 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 		UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Part.GetMaterial(Slot));
 		return Look ? Look : Part.CreateDynamicMaterialInstance(Slot);
 	};
-	Stain(OwnLook(*Wembit.Fur, 0));
+	Stain(OwnLook(*Wembit.Fur, 0), FurGrayWhenOld[Wembit.Body] * Grey);
 	const int32 Skin = Wembit.Model->GetMaterialIndex(TEXT("skin"));
 	if (Skin != INDEX_NONE)
 	{
-		Stain(OwnLook(*Wembit.Model, Skin));
+		Stain(OwnLook(*Wembit.Model, Skin), SkinGrayWhenOld * Grey);
 	}
 	// The eyelids go with the fur around the eyes. The russet one's face stays pale, whatever its coat.
 	const FLinearColor LidTint = FMath::Lerp(FLinearColor::White, Tint, bCream ? 0.6f : 0.2f);
@@ -429,7 +430,7 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Base))
 		{
 			Base *= LidTint;
-			Look->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Base, FLinearColor(Base.GetLuminance(), Base.GetLuminance(), Base.GetLuminance()), static_cast<float>(GrayWhenOld * Grey)));
+			Look->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Base, FLinearColor(Base.GetLuminance(), Base.GetLuminance(), Base.GetLuminance()), static_cast<float>(SkinGrayWhenOld * Grey)));
 		}
 	}
 	const int32 Eyes = Wembit.Model->GetMaterialIndex(TEXT("eye"));
