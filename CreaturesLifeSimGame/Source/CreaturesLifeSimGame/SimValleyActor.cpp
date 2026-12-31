@@ -455,17 +455,6 @@ FVector ASimValleyActor::ToUnreal(FVec2 Place, double HeightMetres)
 	return FVector(Place.X * 100.0, -Place.Y * 100.0, HeightMetres * 100.0);
 }
 
-void ASimValleyActor::SetSnaggleYaw(int Id, double Yaw, const FVector& Behind)
-{
-	if (!SnaggleYaws.IsValidIndex(Id))
-	{
-		SnaggleYaws.SetNumZeroed(Id + 1);
-		SnagglesBehind.SetNumZeroed(Id + 1);
-	}
-	SnaggleYaws[Id] = Yaw;
-	SnagglesBehind[Id] = Behind;
-}
-
 bool ASimValleyActor::HoldInPaws(int ObjectId, int CreatureId, const FVector& Middle)
 {
 	return InPaws.FindOrAdd(ObjectId, TPair<int, FVector>(CreatureId, Middle)).Key == CreatureId;
@@ -497,20 +486,29 @@ int ASimValleyActor::FindInPaws(int ObjectId, FVector& OutMiddle) const
 	return Found->Key;
 }
 
-bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& Out) const
+bool ASimValleyActor::FindInMouth(const FWorldObject& Object, FVector& OutJaws, FVector& OutWay) const
 {
-	constexpr double MouthMetres = 0.88; // From its middle, as in the world.
-	for (int Id = 0; Id < SimWorld->GetSnaggleCount() && Id < SnaggleYaws.Num(); ++Id)
+	for (int Id = 0; Id < SimWorld->GetSnaggleCount() && Id < SnaggleJaws.Num(); ++Id)
 	{
-		const FSnaggle& Snaggle = SimWorld->GetSnaggleAt(Id);
-		FPlaySpot Spot;
-		if (Snaggle.HasInMouth(Object.Id) && Session->GetSnagglePose(Id, Spot))
+		if (SimWorld->GetSnaggleAt(Id).HasInMouth(Object.Id))
 		{
-			Out = ToUnrealOnFloor(*SimWorld, Spot.Area, Spot.Position, CarriedHeight(*SimWorld, Object)) + SnagglesBehind[Id] + FRotator(0.0, SnaggleYaws[Id], 0.0).Vector() * MouthMetres * 100.0;
+			OutJaws = SnaggleJaws[Id];
+			OutWay = SnaggleMouthWays[Id];
 			return true;
 		}
 	}
 	return false;
+}
+
+void ASimValleyActor::SetSnaggleMouth(int Id, const FVector& Jaws, const FVector& Way)
+{
+	if (!SnaggleJaws.IsValidIndex(Id))
+	{
+		SnaggleJaws.SetNumZeroed(Id + 1);
+		SnaggleMouthWays.SetNumZeroed(Id + 1);
+	}
+	SnaggleJaws[Id] = Jaws;
+	SnaggleMouthWays[Id] = Way;
 }
 
 bool ASimValleyActor::FindBox(const FWorldObject& Object, const FPlaySpot& Spot, FBox3& Out) const

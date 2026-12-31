@@ -714,7 +714,7 @@ void ASimWembitActor::TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreatu
 		const FWorldObject* Thing = World.FindObject(Wembit.PutsId);
 		FPlaySpot Spot;
 		FVector No;
-		const bool bLies = Thing && !Thing->bRemoved && !Thing->bInHand && Thing->CarriedById == SimWorld::NoCreature && !Valley->FindInMouth(*Thing, No)
+		const bool bLies = Thing && !Thing->bRemoved && !Thing->bInHand && Thing->CarriedById == SimWorld::NoCreature && !Valley->FindInMouth(*Thing, No, No)
 			&& Valley->GetSession()->GetObjectPose(Thing->Id, Spot);
 		bool bPushedAway = false; // By somebody else. The first tenth of a second it is on its way there from the body.
 		if (bLies)

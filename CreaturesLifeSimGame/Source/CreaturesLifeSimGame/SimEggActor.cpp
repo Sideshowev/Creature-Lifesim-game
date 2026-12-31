@@ -33,6 +33,8 @@ namespace
 	constexpr int ShellRings = 14;
 	constexpr int SpotCount = 36;
 
+	constexpr double BittenSeconds = 0.3;
+	constexpr double BittenDeep = 0.07;       // Metres of its thin end that are in the mouth, at full size.
 	constexpr double LaidSize = 0.5;          // Share of its full size.
 	constexpr double GrowsSeconds = 3000.0;   // The quickest egg takes a little longer than this to hatch.
 	constexpr double RocksFrom = 45.0;        // Seconds before it hatches.
@@ -293,7 +295,7 @@ void ASimEggActor::ShowWhole(FShownEgg& Egg, double SecondsLeft, double Seconds)
 	// It rocks in bouts, that come sooner and grow stronger.
 	const double Bout = FMath::Square(FMath::Max(0.0, FMath::Sin(UE_DOUBLE_TWO_PI * Egg.Time / 2.6)));
 	const double Rocks = 11.0 * Soon * FMath::Lerp(Bout, 1.0, 0.5 * Egg.Crack);
-	const FQuat Turn = FRotator(0.0, Egg.Yaw, 0.0).Quaternion()
+	const FQuat Turn = FQuat::Slerp(FQuat::Identity, Egg.Lies, FMath::SmoothStep(0.0, 1.0, Egg.Bitten)) * FRotator(0.0, Egg.Yaw, 0.0).Quaternion()
 		* FRotator(0.6 * Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 2.3 * Egg.Time), 0.0, Rocks * FMath::Sin(UE_DOUBLE_TWO_PI * 3.1 * Egg.Time)).Quaternion();
 	// It is small when it is laid, and grows with the one inside.
 	const double Grown = GrownShare(SecondsLeft);
@@ -399,12 +401,19 @@ void ASimEggActor::Tick(float DeltaSeconds)
 		}
 		Egg.bSeen = true;
 		Egg.Foot = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(*World, *Object));
-		const bool bInMouth = Valley->FindInMouth(*Object, Egg.Foot);
+		FVector Jaws, Way;
+		const bool bInMouth = Valley->FindInMouth(*Object, Jaws, Way);
 		FVector Hugged;
 		const FVector Tall(0.0, 0.0, 50.0 * EggTall * GrownShare(Inside.SecondsLeft)); // Up to its middle.
+		Egg.Bitten = FMath::FInterpConstantTo(Egg.Bitten, bInMouth ? 1.0 : 0.0, DeltaSeconds, 1.0 / BittenSeconds);
+		if (bInMouth)
+		{
+			Egg.Lies = FQuat::FindBetweenNormals(FVector::UpVector, -Way);
+			Egg.Foot = Jaws + Way * (2.0 * Tall.Z - 100.0 * BittenDeep * GrownShare(Inside.SecondsLeft));
+		}
 		const int Holder = bInMouth ? SimWorld::NoCreature : Valley->FindInPaws(Object->Id, Hugged);
 		Egg.Foot = Holder != SimWorld::NoCreature ? Egg.Moves.Hold(Hugged - Tall, Valley->IsOnGround(Object->Id) ? FShownThing::Nobody : Holder) : Egg.Moves.Move(Egg.Foot, bInMouth ? FShownThing::InMouth : Object->CarriedById != SimWorld::NoCreature ? Object->CarriedById : FShownThing::Nobody, DeltaSeconds, 0.5); // Laid down with care.
-		Valley->NoteShownThing(Object->Id, Egg.Foot + Tall);
+		Valley->NoteShownThing(Object->Id, Egg.Foot + FQuat::Slerp(FQuat::Identity, Egg.Lies, FMath::SmoothStep(0.0, 1.0, Egg.Bitten)).RotateVector(Tall));
 		Egg.Floor = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, 0.0).Z;
 		Egg.Yaw = ASimValleyActor::ToYaw(Spot.Facing) + Valley->GetThingYaw(Object->Id);
 		ShowWhole(Egg, Inside.SecondsLeft, DeltaSeconds);

@@ -45,6 +45,15 @@ namespace
 	constexpr double SnaggleWaitLeast = 1.0;     // From one small thing it does to the next.
 	constexpr double SnaggleWaitMost = 4.5;
 
+	constexpr double MouthSnaps = 0.85;          // How far its mouth opens, as a share.
+	constexpr double MouthChews = 0.3;
+	constexpr double MouthGrowls = 0.6;
+	constexpr double MouthRoars = 0.95;
+	constexpr double MouthPants = 0.3;
+	constexpr double MouthHoldsEgg = 0.85;
+	const FVector SnaggleJawsRest(0.0, 77.0, 33.5); // Between its open jaws, in the model at rest.
+	const FVector SnaggleMouthRest(0.0, 0.98, -0.2); // The way out of its mouth.
+
 	double Toward(double Share, bool bOn, double Seconds, double PerSecond)
 	{
 		return FMath::FInterpTo(Share, bOn ? 1.0 : 0.0, Seconds, PerSecond);
@@ -274,6 +283,42 @@ void ASimSnaggleActor::ShowMoves(FShownSnaggle& Shape, const FSnaggle& Snaggle, 
 	}
 }
 
+void ASimSnaggleActor::ShowMouth(FShownSnaggle& Shape, const FSnaggle& Snaggle, double Seconds)
+{
+	const USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	const FSnagglePose& Pose = Anim->Pose;
+	const double Meal = FMath::Frac(Pose.Time / SnaggleBiteSeconds);
+	// Open on the way down, shut on the food, and then it chews.
+	const double Snaps = FMath::SmoothStep(0.0, 0.12, Meal) * (1.0 - FMath::SmoothStep(0.2, 0.28, Meal));
+	const double Chews = Meal > 0.5 ? FMath::Square(FMath::Sin(UE_DOUBLE_PI * 3.0 * (Meal - 0.5) / 0.5)) : 0.0;
+	const double Eats = Pose.Eat * FMath::Max(MouthSnaps * Snaps, MouthChews * Chews);
+	const double Growls = Pose.Warn * (MouthGrowls + 0.22 * FMath::Sin(Pose.WarnTime * 2.6) + 0.05 * FMath::Sin(Pose.WarnTime * 31.0));
+	const double Pants = Pose.Gallop * (MouthPants + 0.12 * FMath::Sin(Pose.Time * 15.0));
+	const double Egg = FMath::Max(Pose.Loot, Snaggle.Doing == ESnaggleDoing::Eating ? 0.0 : Pose.Bite); // It holds it by its thin end.
+	const double Dreams = 0.16 * Pose.Dream * FMath::Square(FMath::Sin(Pose.Time * 6.0));
+	const double Opens = FMath::Max(FMath::Max3(Growls, MouthRoars * Pose.Charge, Eats), FMath::Max3(MouthHoldsEgg * Egg, Pose.Bow, FMath::Max3(Pants, 0.35 * Pose.Flinch, Dreams))); // It yawns when it stretches.
+	Shape.Mouth = FMath::FInterpTo(Shape.Mouth, FMath::Clamp(Opens, 0.0, 1.0), Seconds, 16.0);
+	Shape.Model->SetMorphTarget(TEXT("mouth_open"), Shape.Mouth > 0.01 ? static_cast<float>(Shape.Mouth) : 0.0f);
+}
+
+void ASimSnaggleActor::SayWhereItsJawsAre(int Id, const FShownSnaggle& Shape) const
+{
+	static const FName Head("head");
+	const FReferenceSkeleton& Bones = Mesh->GetRefSkeleton();
+	FTransform Rest = FTransform::Identity;
+	for (int32 Bone = Bones.FindBoneIndex(Head); Bone != INDEX_NONE; Bone = Bones.GetParentIndex(Bone))
+	{
+		Rest = Rest * Bones.GetRefBonePose()[Bone];
+	}
+	// The head as it was a frame ago, on the body as it is now.
+	const FTransform Now = Rest.Inverse() * Shape.Model->GetSocketTransform(Head, RTS_Component) * Shape.Model->GetComponentTransform();
+	Valley->SetSnaggleMouth(Id, Now.TransformPosition(SnaggleJawsRest), Now.TransformVectorNoScale(SnaggleMouthRest).GetSafeNormal());
+}
+
 void ASimSnaggleActor::PlacePaws(FShownSnaggle& Shape, double Seconds)
 {
 	USimSnaggleAnim* Anim = Cast<USimSnaggleAnim>(Shape.Model->GetAnimInstance());
@@ -413,11 +458,12 @@ void ASimSnaggleActor::Tick(float DeltaSeconds)
 		}
 		Shape.LastPlace = Place;
 		Place.Z += 100.0 * Valley->FindBedUnder(Place, World->GetFloorHeight(Spot.Area, Spot.Position), 0.45);
-		Valley->SetSnaggleYaw(Id, Shape.Yaw, Shape.Behind);
 		Shape.Model->SetWorldLocationAndRotation(Place, FRotator(0.0, Shape.Yaw + SnaggleModelYaw, 0.0));
 		ShowTouches(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowIdling(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
 		ShowMoves(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
+		ShowMouth(Shape, World->GetSnaggleAt(Id), DeltaSeconds);
+		SayWhereItsJawsAre(Id, Shape);
 		PlacePaws(Shape, DeltaSeconds);
 	}
 }

@@ -297,7 +297,8 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 
 		FBase Thing;
 		Thing.Foot = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, ASimValleyActor::CarriedHeight(World, Object));
-		const bool bInMouth = Valley->FindInMouth(Object, Thing.Foot);
+		FVector Jaws, Way;
+		const bool bInMouth = Valley->FindInMouth(Object, Jaws, Way);
 		if (Type.Kind != EObjectKind::Toy && Type.Bites > 0)
 		{
 			Thing.Size = 0.6 + 0.4 * Object.BitesLeft / Type.Bites;
@@ -305,6 +306,10 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 		int Holder = bInMouth ? FShownThing::InMouth : Object.CarriedById != SimWorld::NoCreature ? Object.CarriedById : FShownThing::Nobody;
 		FVector Middle;
 		const double Tall = 100.0 * (Type.Kind == EObjectKind::Toy ? 0.16 : Type.Kind == EObjectKind::Fruit ? 0.10 : 0.065) * Thing.Size; // Centimetres, up to its middle.
+		if (bInMouth)
+		{
+			Thing.Foot = Jaws + Way * (0.55 * Tall) - FVector(0.0, 0.0, Tall);
+		}
 		const int Eater = !bInMouth ? Valley->FindInPaws(Object.Id, Middle) : SimWorld::NoCreature;
 		if (Eater != SimWorld::NoCreature)
 		{

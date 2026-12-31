@@ -27,6 +27,8 @@ struct FShownEgg
 	FShownThing Moves;                      // When it is taken and let go.
 	double Floor = 0.0;                     // The height of the ground there.
 	double Yaw = 0.0;
+	double Bitten = 0.0;                    // Share: a Snaggle has it by its thin end.
+	FQuat Lies = FQuat::Identity;           // How it lies in that mouth.
 	double Time = 0.0;                      // Seconds. Each egg starts elsewhere in its rocking.
 	double WaitedSeconds = 0.0;             // Ready to hatch, but there was no room for one more.
 	double Crack = 0.0;                     // Share.

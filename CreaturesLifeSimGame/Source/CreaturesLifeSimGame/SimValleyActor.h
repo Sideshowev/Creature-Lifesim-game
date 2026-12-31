@@ -56,7 +56,6 @@ public:
 	bool DidLastSaveFail() const { return bSaveFailed; }
 	void HidePlainWembits() { bPlainWembits = false; } // Something else draws them.
 	void HidePlainSnaggles() { bPlainSnaggles = false; }
-	void SetSnaggleYaw(int Id, double Yaw, const FVector& Behind); // The way its model faces, and how far it is behind. It turns more slowly than the Snaggle in the world does.
 	void TurnThing(int ObjectId, double Degrees) { ThingYaws.FindOrAdd(ObjectId) += Degrees; } // It turns with the wembit that carries it, and stays so when put down.
 	double GetThingYaw(int ObjectId) const { return ThingYaws.FindRef(ObjectId); }
 	// What a wembit eats from its paws. The wembits say so anew in each frame. False if another holds it.
@@ -69,7 +68,9 @@ public:
 	bool FindShownThing(int ObjectId, FVector& Out) const;
 	void MoveInPaws(int ObjectId, int CreatureId, const FVector& Middle); // Only what that one holds.
 	int FindInPaws(int ObjectId, FVector& OutMiddle) const; // The wembit, or NoCreature.
-	bool FindInMouth(const FWorldObject& Object, FVector& Out) const; // Where a Snaggle's model holds this, if one carries it off.
+	// Where a Snaggle's model holds this, if one carries it off: a point between its jaws, and the way out of its mouth.
+	bool FindInMouth(const FWorldObject& Object, FVector& OutJaws, FVector& OutWay) const;
+	void SetSnaggleMouth(int Id, const FVector& Jaws, const FVector& Way);
 	void HidePlainEggs() { bPlainEggs = false; }
 
 protected:
@@ -86,8 +87,8 @@ private:
 	TSet<int> OnGround;
 	TMap<int, FVector> ShownThings;
 	TMap<int, double> ThingYaws; // Only of things that were carried. Not saved.
-	TArray<double> SnaggleYaws; // In the order of their ids.
-	TArray<FVector> SnagglesBehind;
+	TArray<FVector> SnaggleJaws; // In the order of their ids.
+	TArray<FVector> SnaggleMouthWays;
 
 	// In this order, so the session is destroyed first.
 	TUniquePtr<FWorld> SimWorld;
