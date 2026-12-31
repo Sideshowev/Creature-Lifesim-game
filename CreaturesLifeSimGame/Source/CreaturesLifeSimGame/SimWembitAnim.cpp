@@ -28,8 +28,8 @@ namespace
 	constexpr double PushRound = 20.0;           // The same for one that it only pushes.
 	constexpr double FlatApart = 3.6;            // From the middle to each hand on a flat side.
 	constexpr double UnderIt = 0.22;             // The hands are a little below the middle.
-	constexpr double TorsoTall = 11.0;           // Of its own body, from the middle to the top of that part,
-	constexpr double TorsoBelow = 2.4;           // and its middle below the chest bone.
+	constexpr double OwnTorsoTall = 11.0;           // Of its own body, from the middle to the top of that part,
+	constexpr double OwnTorsoBelow = 2.4;           // and its middle below the chest bone.
 	constexpr double ArmNearlyStraight = 0.985;
 	constexpr double WristEasy = 26.0;           // Degrees: a wrist that bends so far costs as much as
 	constexpr double TwistEasy = 60.0;           // an arm that twists so far,
@@ -577,7 +577,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Pose.GripLeft = 1.0;
 		Pose.GripShape = EWembitGripShape::Belly;
 		Pose.GripRound = Pose.Build->BellyRound;
-		Pose.GripTall = TorsoTall;
+		Pose.GripTall = OwnTorsoTall;
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
 			const double Goes = Rubs + (Side == 0 ? 0.0 : UE_DOUBLE_PI);
@@ -742,7 +742,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		// Its own body leans, and the hands go with it.
 		Up = -ChestAt.GetUnitAxis(EAxis::Y);
 		Ahead = ChestAt.GetUnitAxis(EAxis::Z);
-		Middle = ChestAt.GetLocation() - Up * TorsoBelow + Ahead * Pose.Build->TorsoAhead * Swells;
+		Middle = ChestAt.GetLocation() - Up * OwnTorsoBelow + Ahead * Pose.Build->TorsoAhead * Swells;
 	}
 	const FVector Left = FVector::CrossProduct(Ahead, Up);
 	if (bBelly)
