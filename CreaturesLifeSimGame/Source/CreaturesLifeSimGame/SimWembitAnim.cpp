@@ -283,7 +283,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 			{
 				Open = FQuat::Slerp(LidAt(*Pose.OldStand, 0.0, Lid), Open, Pose.NewShare);
 			}
-			Output.Pose[Bone].SetRotation(FQuat::Slerp(Open, LidAt(*Pose.Blink, ShutAt, Lid), Pose.Lids).GetNormalized());
+			const double Past = Name == Eyelids[0] || Name == Eyelids[1] ? Pose.Build->LidsPast.X : Pose.Build->LidsPast.Y;
+			Output.Pose[Bone].SetRotation(FQuat::Slerp(Open, LidAt(*Pose.Blink, ShutAt, Lid), Pose.Lids * (1.0 + Past * FMath::Pow(Pose.Lids, 6.0))).GetNormalized());
 		}
 	}
 
@@ -1187,7 +1188,7 @@ const FWembitBuild& FWembitBuild::Russet()
 		FVector(0.0, -4.9, 4.2), 7.56, 0.0, FVector2D(5.67, 4.2), 2.0, 3.0, 0.6,
 		9.312, 1, 5.671, 11.25, 3.696, 11.259, 8, 5.155,
 		{ FVector(1.208, -2.379, 0.227), FVector(-1.208, -2.379, 0.227) }, { FVector(0.959, -0.22, 0.18), FVector(-0.959, -0.22, 0.18) }, { FVector(0.026, -0.989, -0.144), FVector(-0.026, -0.989, -0.144) },
-		0.771, 8.6, 0.35, 8.7, 2.2, 2.2, 1.1, 1.3, 9.0, 10.0
+		0.771, 8.6, 0.35, 8.7, 2.2, 2.2, 1.1, 1.3, 9.0, 10.0, FVector2D(-0.06, 0.32)
 	};
 	return Build;
 }
@@ -1198,7 +1199,7 @@ const FWembitBuild& FWembitBuild::Cream()
 		FVector(0.0, -4.9, 4.2), 7.35, -0.63, FVector2D(5.25, 2.94), 2.0, 3.0, 0.6,
 		8.723, 1, 3.782, 10.269, 2.079, 10.448, 8, 3.769,
 		{ FVector(1.221, -2.021, 0.031), FVector(-1.221, -2.021, 0.031) }, { FVector(0.969, -0.245, 0.025), FVector(-0.969, -0.245, 0.025) }, { FVector(0.026, -1.0, 0.01), FVector(-0.026, -1.0, 0.01) },
-		0.75, 9.25, -0.6, 9.65, 4.2, 0.6, 1.35, 0.2, 6.0, -36.0
+		0.75, 9.25, -0.6, 9.65, 4.2, 0.6, 1.35, 0.2, 6.0, -36.0, FVector2D(-0.15, 0.55)
 	};
 	return Build;
 }

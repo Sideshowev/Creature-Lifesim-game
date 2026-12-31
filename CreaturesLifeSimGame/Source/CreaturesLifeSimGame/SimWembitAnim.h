@@ -44,6 +44,7 @@ struct FWembitBuild
 	double LiesLower = 1.2;      // Asleep on its side it lies so much lower than LyingLift has it,
 	double HeadRests = 4.0;      // and its head leans so many degrees more to that side, until it rests on the ground.
 	double TailCurls = 16.0;     // Degrees that each part of its tail turns aside then. Below 0 is towards the ground.
+	FVector2D LidsPast = FVector2D::ZeroVector; // Shut, its upper and its lower lids turn so much farther than in the blink, as a share. Then no eye shows.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
