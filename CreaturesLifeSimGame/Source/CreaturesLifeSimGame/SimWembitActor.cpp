@@ -155,6 +155,10 @@ namespace
 	constexpr double FurByGene = 0.45;        // How much of that the gene for long fur adds or takes,
 	constexpr double FurOfBaby = 0.14;        // and how much more a baby has.
 	constexpr int32 FurLightFrom = 64;        // Directions. Fewer leave grain in pale fur, and more cost too much.
+	constexpr double DrawnMarks[] = {0.05, 0.30}; // The hue of the markings, as the russet and the cream one were drawn.
+	constexpr double DapplesLight = 0.55;
+	constexpr double PalePartsLight = 0.86;
+	constexpr double PalePartsTaken = 0.11;
 	constexpr double LeansToGenes = 0.55;     // How far the painted coat goes to the color in the genes.
 	constexpr double GrayWhenOld = 0.75;
 	constexpr double FacesPerSecond = 7.0;
@@ -248,6 +252,12 @@ namespace
 	{
 		return LoadObject<T>(nullptr, Path, FStringView(), LOAD_NoWarn | LOAD_Quiet);
 	}
+
+	// Round the color wheel, where red lies at both ends. From 0 to 0.5.
+	double HuesApart(double One, double Other)
+	{
+		return FMath::Abs(FMath::Frac(One - Other + 0.5) - 0.5);
+	}
 }
 
 ASimWembitActor::ASimWembitActor()
@@ -328,9 +338,9 @@ int32 ASimWembitActor::BodyOf(const FWorldCreature& Creature) const
 	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
 	const auto Off = [&Looks](double MarkingHue, double Richness, double Lightness, double Build)
 	{
-		return 0.8 * FMath::Square(Looks.MarkingHue - MarkingHue) + FMath::Square(Looks.CoatRichness - Richness) + FMath::Square(Looks.CoatLightness - Lightness) + 0.05 * FMath::Square(Looks.Build - Build);
+		return 0.8 * FMath::Square(HuesApart(Looks.MarkingHue, MarkingHue)) + FMath::Square(Looks.CoatRichness - Richness) + FMath::Square(Looks.CoatLightness - Lightness) + 0.05 * FMath::Square(Looks.Build - Build);
 	};
-	return Off(0.05, 0.40, 0.70, 0.3) < Off(0.30, 0.20, 0.88, 0.6) ? 0 : 1;
+	return Off(DrawnMarks[0], 0.40, 0.70, 0.3) < Off(DrawnMarks[1], 0.20, 0.88, 0.6) ? 0 : 1;
 }
 
 void ASimWembitActor::AddFur(FShownWembit& Wembit) const
@@ -370,13 +380,24 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	const FLinearColor Chocolate = FMath::Lerp(FLinearColor(0.68f, 0.93f, 0.95f), FLinearColor::White, static_cast<float>(Wembit.Body == 0 ? Dark : 1.0));
 	const FLinearColor Tint = FLinearColor(Lean(Own.R, Painted.R), Lean(Own.G, Painted.G), Lean(Own.B, Painted.B)) * Chocolate;
 
-	const auto Stain = [&Tint, Grey](UMaterialInstanceDynamic* Look)
+	// With markings and eyes of the drawn color it looks as it was drawn. The farther its genes are from there, the more it shows.
+	const bool bCream = Wembit.Body != 0;
+	const double Rich = FMath::Clamp(Looks.MarkingRichness * (1.0 - GreyRichness * Grey), 0.15, 0.7);
+	// The russet one's are its pale parts, its face too. They only take on a breath of it.
+	const FLinearColor Dapples = bCream ? ColorOf(Looks.MarkingHue, Rich, DapplesLight) : ColorOf(Looks.MarkingHue, 0.6 * Rich, PalePartsLight);
+	const double Fewer = bCream ? 1.0 - FMath::Clamp(Looks.MarkingAmount / FLooksGenes().MarkingAmount, 0.0, 1.0) : 0.0;
+	const FLinearColor Mark = FMath::Lerp(Dapples, Own, static_cast<float>(Fewer)); // Few of them, and they sink into the coat.
+	const double Shows = FMath::Max(FMath::SmoothStep(0.02, 0.12, HuesApart(Looks.MarkingHue, DrawnMarks[Wembit.Body])), Fewer) * (bCream ? 1.0 : PalePartsTaken);
+
+	const auto Stain = [&Tint, &Mark, Shows, Grey](UMaterialInstanceDynamic* Look)
 	{
 		FLinearColor Base = FLinearColor::White;
 		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Base))
 		{
 			Look->SetVectorParameterValue(TEXT("Tint"), Base * Tint);
 			Look->SetScalarParameterValue(TEXT("Gray"), static_cast<float>(GrayWhenOld * Grey));
+			Look->SetVectorParameterValue(TEXT("Mark"), Mark);
+			Look->SetScalarParameterValue(TEXT("MarkStrength"), static_cast<float>(Shows));
 		}
 	};
 	const auto OwnLook = [](UMeshComponent& Part, int32 Slot)
@@ -389,6 +410,14 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	if (Skin != INDEX_NONE)
 	{
 		Stain(OwnLook(*Wembit.Model, Skin));
+	}
+	const int32 Eyes = Wembit.Model->GetMaterialIndex(TEXT("eye"));
+	if (UMaterialInstanceDynamic* Look = Eyes == INDEX_NONE ? nullptr : OwnLook(*Wembit.Model, Eyes))
+	{
+		FLinearColor Iris = ColorOf(Looks.EyeHue, 0.8, 0.9);
+		Iris *= 1.0f / FMath::Max(Iris.GetLuminance(), 0.12f);
+		Look->SetVectorParameterValue(TEXT("Eye"), Iris);
+		Look->SetScalarParameterValue(TEXT("EyeStrength"), static_cast<float>(FMath::SmoothStep(0.01, 0.06, HuesApart(Looks.EyeHue, FLooksGenes().EyeHue))));
 	}
 }
 
