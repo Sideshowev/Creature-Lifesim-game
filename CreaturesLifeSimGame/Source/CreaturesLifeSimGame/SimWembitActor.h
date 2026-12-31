@@ -221,6 +221,7 @@ private:
 	void ShowWooing(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowBreeding(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
 	void ShowIdling(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Seconds) const; // It never stands about like a statue.
+	static FVector ToBody(const FShownWembit& Sleeper); // From its feet to the middle of its body, asleep on its side.
 	FVector FindWayRound(const FShownWembit& Wembit, const FWorldCreature& Creature, const FVector& Place, double Size) const;
 	void TurnAside(FShownWembit& Wembit, const FWorldCreature& Creature, double Facing) const;
 	bool FindWhatItLooksAt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
