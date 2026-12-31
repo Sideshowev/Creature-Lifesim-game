@@ -435,8 +435,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Free = 1.0 - Pose.Carry;
-		Bend(Arms[Side], Around(Z, Out * 55.0 * Pose.Flinch * Free) * Around(X, Free * 95.0 * Pose.Flinch));
-		Bend(Hands[Side], Around(X, Free * 45.0 * Pose.Flinch));
+		Raise(Side, FVector(0.5 * Out, 0.95, 0.1), FVector(-0.1 * Out, 0.85, 0.6), Free * Pose.Flinch); // Both before its face.
 		// Flat against a slap, loose under a scratch, up to listen.
 		Bend(Ears[Side], Around(Y, Out * (48.0 * Pose.Flinch + 12.0 * Pose.Enjoy - 16.0 * Pose.Listen)));
 		Bend(Feelers[Side], Around(X, 28.0 * Pose.Flinch - 10.0 * Pose.Listen));
