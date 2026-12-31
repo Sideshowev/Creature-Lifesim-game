@@ -23,7 +23,7 @@ all C4251 as before. Output in `0306.txt`.
 - 287 tests, 0 failed. 16 behavior checks, 0 failed. There is no Snaggle in the behavior checks.
 - New games of 100 hours, 12 before and 12 after. Eggs taken for each game: 10.4 before, 17.2 after. Many of
   them are the same egg again, after somebody had won it back. Blows struck: 65 before, 58 after.
-- With the dark starter, 38 of 229 wembits in 12 games had a dark coat. Before there were none.
+- With the dark starter, 50 of 229 wembits in 12 games had a dark coat. Before there were none.
 - Filmed by day from two sides, by lamplight and at night, in the old look and the new one. The last
   change of the color was filmed in the new look only, and does not touch the old one.
 
