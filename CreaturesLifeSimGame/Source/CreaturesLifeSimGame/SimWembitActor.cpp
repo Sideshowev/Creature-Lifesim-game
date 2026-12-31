@@ -1966,7 +1966,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowWooing(Wembit, Creature, DeltaSeconds);
 		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), FMath::Max(SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle), RestSit * FMath::SmoothStep(0.0, 1.0, Wembit.Rests)));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
-		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(*CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance())->Pose.Build, Sit) * Scale + Wembit.Perch * HatchLift);
+		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * (LyingLift - 0.01 * CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance())->Pose.Build->LiesLower) * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(*CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance())->Pose.Build, Sit) * Scale + Wembit.Perch * HatchLift);
 
 		Place.Z += 100.0 * HopMetres * Size * FMath::Abs(FMath::Sin(UE_DOUBLE_PI * Wembit.HopSeconds / HopLasts));
 		// In the world it is off at once. On screen it turns round first.

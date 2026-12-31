@@ -41,6 +41,9 @@ struct FWembitBuild
 	double SideRound = 5.2;      // So much wider it is at its left side, where it holds itself when it is hurt.
 	double TempleIn = 0.0;       // Its head is so much narrower below the ears than its face is round.
 	double TorsoNarrows = 0.9;   // Near its shoulders, where the highest hands of others lie, it is so much less round than TorsoRound.
+	double LiesLower = 1.2;      // Asleep on its side it lies so much lower than LyingLift has it,
+	double HeadRests = 4.0;      // and its head leans so many degrees more to that side, until it rests on the ground.
+	double TailCurls = 16.0;     // Degrees that each part of its tail turns aside then. Below 0 is towards the ground.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
