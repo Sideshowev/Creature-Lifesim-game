@@ -721,8 +721,8 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		Ahead = -HeadAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead); // It is reached from the front.
 	}
 	const double Rubs = FMath::Sin(UE_DOUBLE_TWO_PI * 1.6 * Pose.Clock);
-	const double Least = bFace ? 24.0 : FMath::Min(LeastRound, Pose.GripWithin < FarRound ? PushRound : LeastRound);
-	const double UnderAll = Pose.bGripStays || Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
+	const double Least = bFace ? 24.0 : FMath::Min3(LeastRound, Pose.GripWithin < FarRound ? PushRound : LeastRound, 0.7 * Pose.GripWithin);
+	const double UnderAll = Pose.bGripStays ? Pose.GripUnder : Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
 	struct FReach
 	{
 		FVector Touch;
@@ -1066,7 +1066,7 @@ const FWembitBuild& FWembitBuild::Russet()
 		FVector(0.0, -4.9, 4.2), 7.56, 0.0, FVector2D(5.67, 4.2), 2.0, 3.0, 0.6,
 		9.312, 1, 5.671, 11.25, 3.696, 11.259, 8, 5.155,
 		{ FVector(1.208, -2.379, 0.227), FVector(-1.208, -2.379, 0.227) }, { FVector(0.959, -0.22, 0.18), FVector(-0.959, -0.22, 0.18) }, { FVector(0.026, -0.989, -0.144), FVector(-0.026, -0.989, -0.144) },
-		0.771
+		0.771, 8.6, 0.35
 	};
 	return Build;
 }
@@ -1077,7 +1077,7 @@ const FWembitBuild& FWembitBuild::Cream()
 		FVector(0.0, -4.9, 4.2), 7.35, -0.63, FVector2D(5.25, 2.94), 2.0, 3.0, 0.6,
 		8.723, 1, 3.782, 10.269, 2.079, 10.448, 8, 3.769,
 		{ FVector(1.221, -2.021, 0.031), FVector(-1.221, -2.021, 0.031) }, { FVector(0.969, -0.245, 0.025), FVector(-0.969, -0.245, 0.025) }, { FVector(0.026, -1.0, 0.01), FVector(-0.026, -1.0, 0.01) },
-		0.75
+		0.75, 9.25, -0.6
 	};
 	return Build;
 }

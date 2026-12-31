@@ -48,6 +48,8 @@ namespace
 	constexpr int BladeCount = 14;
 	constexpr double GoldenTurn = 2.39996;
 	constexpr double CrownMiddle = 0.80;
+	constexpr double TrunkWide = 0.16;
+	const FVector CoreSize(0.94, 0.94, 0.74);
 	const FVector CrownHalf(0.55, 0.55, 0.45);
 
 	// Places are measured in metres from Foot, and turned with Turn.
@@ -173,6 +175,20 @@ void ASimGrowthActor::BeginPlay()
 	}
 }
 
+ASimGrowthActor::FPlantShape ASimGrowthActor::FindShape(const FWorld& World, const FWorldObject& Plant)
+{
+	// The same random numbers in the same order as in BuildPlants.
+	FRandomStream Chance(Plant.Id);
+	const double Size = TakePlantSize(Chance);
+	FPlantShape Shape;
+	Shape.Stones = FQuat(FVector::UpVector, Chance.FRandRange(0.0f, UE_TWO_PI)).GetAxisX();
+	Shape.Middle = ASimValleyActor::ToUnrealOnFloor(World, Plant.Area, Plant.Position, CrownMiddle * Size);
+	Shape.Leaves = 100.0 * Size * FVector2D(CrownHalf.X, CrownHalf.Z);
+	Shape.Core = 50.0 * Size * FVector2D(CoreSize.X, CoreSize.Z);
+	Shape.Trunk = 50.0 * Size * TrunkWide;
+	return Shape;
+}
+
 void ASimGrowthActor::BuildPlants(const FWorld& World)
 {
 	TArray<FTransform> Placed[PartCount];
@@ -191,8 +207,8 @@ void ASimGrowthActor::BuildPlants(const FWorld& World)
 		Bush.Foot = ASimValleyActor::ToUnrealOnFloor(World, Object.Area, Object.Position, 0.0);
 		Bush.Turn = FQuat(FVector::UpVector, Chance.FRandRange(0.0f, UE_TWO_PI));
 
-		Placed[Trunk].Add(Bush.Put(FVector(0.0, 0.0, 0.25), FQuat::Identity, FVector(0.16, 0.16, 0.50)));
-		Placed[Core].Add(Bush.Put(FVector(0.0, 0.0, CrownMiddle), FQuat::Identity, FVector(0.94, 0.94, 0.74)));
+		Placed[Trunk].Add(Bush.Put(FVector(0.0, 0.0, 0.25), FQuat::Identity, FVector(TrunkWide, TrunkWide, 0.50)));
+		Placed[Core].Add(Bush.Put(FVector(0.0, 0.0, CrownMiddle), FQuat::Identity, CoreSize));
 
 		for (int Leaf = 0; Leaf < LeafCount; ++Leaf)
 		{

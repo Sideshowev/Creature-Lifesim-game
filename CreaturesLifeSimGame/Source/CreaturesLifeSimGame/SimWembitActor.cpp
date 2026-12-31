@@ -4,6 +4,7 @@
 #include "SimValleyActor.h"
 #include "SimWembitAnim.h"
 #include "SimEggActor.h"
+#include "SimGrowthActor.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -174,10 +175,13 @@ namespace
 	constexpr double PushesFar = 8.0;         // How far the hands go along with a push, in the model's own centimetres.
 	constexpr double OffOther = 14.5;         // As StandsOff, for another wembit: there have to be two big heads between them.
 	constexpr double OffFlat = 19.5;          // The same for a flat side, so that its head stays out of that.
-	constexpr double TorsoRound = 8.2;        // Of another wembit, from its middle to its side, in the model's own centimetres,
 	constexpr double TorsoTall = 11.0;         // and to its top.
 	constexpr double TorsoFlatter = 6.0;      // Added to that along the side of one that lies.
 	constexpr double TorsoBelow = 2.4;        // Its middle, below the chest bone.
+	constexpr double PlantHandsApart = 5.0;  // From the middle to each hand on a plant,
+	constexpr double PlantArms = 8.5;        // They get so far with ease. For more it comes a little nearer, and leans.
+	constexpr double PlantHandsUp = 14.0;    // and how far above its shoulders they go at most.
+	constexpr double PlantStoneBeside = 60.0; // Degrees round the trunk from the middle of a stone to where it can stand.
 	constexpr double ReachesUp = 13.0;        // Its hands are this high on a tall thing.
 	constexpr double EffortLasts = 0.42;      // Seconds, for one bite, push, pull or blow.
 	constexpr double TalkSeconds = 1.6;       // For a few words.
@@ -790,6 +794,55 @@ bool ASimWembitActor::StepsUpTo(FShownWembit& Wembit, const FVector& Goes, doubl
 }
 
 // It steps up, lays its palms on the near side, and sends the thing off, draws it in or strikes it. In the world the thing goes at once.
+// It steps in under the crown, as near to the trunk as its big head can come without going in among the branches, and
+// not where a stone lies. Its hands go to the trunk, or up to the leaves if that is out of reach.
+void ASimWembitActor::FindPlantHold(FShownWembit& Wembit, const FWorldObject& Plant) const
+{
+	const USimWembitAnim* Anim = CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	const double Scale = Wembit.Model->GetComponentScale().Z;
+	const FVector StoodAt = Wembit.Model->GetComponentLocation() - Wembit.FetchStep;
+	const double Shoulder = 0.5 * (Wembit.Model->GetBoneLocation(TEXT("upperarm_l")).Z + Wembit.Model->GetBoneLocation(TEXT("upperarm_r")).Z) - StoodAt.Z;
+	const ASimGrowthActor::FPlantShape Shape = ASimGrowthActor::FindShape(*Valley->GetSimWorld(), Plant);
+	const auto RoundAt = [&](const FVector2D& Half, double Height) { return Half.X * FMath::Sqrt(FMath::Max(0.0, 1.0 - FMath::Square((StoodAt.Z + Height - Shape.Middle.Z) / Half.Y))); };
+
+	const double HeadSize = Anim->Pose.HeadSize * Scale;
+	const double Face = Wembit.Model->GetBoneLocation(TEXT("head")).Z - StoodAt.Z + Anim->Pose.Build->FaceAbove * HeadSize;
+	double Stands = Shape.Trunk + StandsOff * Scale;
+	for (double Part = -1.0; Part < 1.01; Part += 0.1)
+	{
+		const double Dense = RoundAt(Shape.Core, Face + Part * Anim->Pose.Build->FaceTall * HeadSize);
+		Stands = Dense > 0.0 ? FMath::Max(Stands, Dense + Anim->Pose.Build->FaceRound * HeadSize * FMath::Sqrt(FMath::Max(0.0, 1.0 - Part * Part))) : Stands;
+	}
+
+	double Best = Stands - Shape.Trunk;
+	Wembit.PlantMiddle = FVector(Shape.Middle.X, Shape.Middle.Y, StoodAt.Z + Shoulder - 1.0 * Scale);
+	Wembit.PlantHalf = FVector2D(Shape.Trunk, 100.0);
+	Wembit.PlantUnder = 0.0;
+	for (double Height = Shoulder; Height <= Shoulder + PlantHandsUp * Scale; Height += 0.5 * Scale)
+	{
+		const double Leaves = RoundAt(Shape.Leaves, Height);
+		const double Far = FMath::Sqrt(FMath::Square(Stands - Leaves) + FMath::Square(Height - Shoulder));
+		if (Leaves > 0.0 && Far < Best && Stands - Shape.Trunk > (StandsOff + 1.0) * Scale)
+		{
+			Best = Far;
+			const double Below = (Shape.Middle.Z - StoodAt.Z - Height) / Shape.Leaves.Y;
+			Wembit.PlantMiddle = Shape.Middle;
+			Wembit.PlantHalf = Shape.Leaves;
+			Wembit.PlantUnder = Below / FMath::Sqrt(FMath::Max(0.01, 1.0 - Below * Below));
+		}
+	}
+
+	Stands -= FMath::Clamp(Best - PlantArms * Scale, 0.0, 2.0 * Scale);
+
+	// Beside the stones, by the shorter way round.
+	const FVector From = (StoodAt - Shape.Middle).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::XAxisVector);
+	const FVector Stone = (From | Shape.Stones) < 0.0 ? -Shape.Stones : Shape.Stones;
+	const double Beside = FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Stone, From).Z, Stone | From));
+	const double Round = FMath::Abs(Beside) >= PlantStoneBeside ? 0.0 : (Beside < 0.0 ? -PlantStoneBeside : PlantStoneBeside) - Beside;
+	Wembit.PlantStands = Shape.Middle + FRotator(0.0, Round, 0.0).RotateVector(From) * Stands;
+	Wembit.PlantStands.Z = StoodAt.Z;
+}
+
 void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const
 {
 	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
@@ -839,7 +892,18 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	if (Thing && !Thing->bRemoved && !Thing->bInHand && Thing->CarriedById == SimWorld::NoCreature && Valley->GetSession()->GetObjectPose(Thing->Id, Spot))
 	{
 		const FObjectType& Type = World.GetObjectType(Thing->Type);
-		if (Type.bLoose)
+		if (Type.Kind == EObjectKind::Plant)
+		{
+			if (bBegins)
+			{
+				FindPlantHold(Wembit, *Thing);
+			}
+			Round = Wembit.PlantHalf.X;
+			Tall = Wembit.PlantHalf.Y;
+			Middle = Wembit.PlantMiddle;
+			bThere = true;
+		}
+		else if (Type.bLoose)
 		{
 			const FVector2D Half = GetHalfSize(World, *Thing);
 			const FVector Goes = ASimValleyActor::ToUnrealOnFloor(World, Spot.Area, Spot.Position, 0.01 * Half.Y);
@@ -872,9 +936,10 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	{
 		const double Theirs = Other->Model->GetComponentScale().Z;
 		const FTransform Chest = Other->Model->GetBoneTransform(TEXT("spine_02"));
-		Middle = Chest.GetLocation() + Chest.GetUnitAxis(EAxis::Y) * TorsoBelow * Theirs;
-		Round = TorsoRound * Theirs;
-		Tall = FMath::Lerp(TorsoTall, TorsoRound, Other->Lying) * Theirs;
+		const FWembitBuild& Build = *CastChecked<USimWembitAnim>(Other->Model->GetAnimInstance())->Pose.Build;
+		Middle = Chest.GetLocation() + (Chest.GetUnitAxis(EAxis::Y) * TorsoBelow + Chest.GetUnitAxis(EAxis::Z) * Build.TorsoAhead) * Theirs;
+		Round = Build.TorsoRound * Theirs;
+		Tall = FMath::Lerp(TorsoTall, Build.TorsoRound, Other->Lying) * Theirs;
 		// Along the side of one that lies there it is less round than across.
 		const FVector Out = (StoodAt - Middle).GetSafeNormal2D();
 		const double Flatter = Other->Lying * TorsoFlatter * Theirs * (1.0 - FMath::Abs(Out | Chest.GetUnitAxis(EAxis::Y)));
@@ -917,6 +982,14 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	Pose.GripShape = Shape;
 	Pose.GripFaces = Wembit.Model->GetComponentTransform().InverseTransformVectorNoScale(Faces);
 	Pose.GripWithin = bPulls && bMoves ? 88.0 : bPushes || bPulls ? 38.0 : 20.0;
+	const bool bPlant = Thing && World.GetObjectType(Thing->Type).Kind == EObjectKind::Plant;
+	Pose.GripUnder = bPlant ? Wembit.PlantUnder : 0.0;
+	if (bPlant)
+	{
+		// Before its shoulders, on a crown that is much wider than it is, or on both sides of a thin trunk.
+		const double Ring = Pose.GripRound / FMath::Sqrt(1.0 + FMath::Square(Pose.GripUnder));
+		Pose.GripWithin = Ring > PlantHandsApart ? FMath::RadiansToDegrees(FMath::Asin(PlantHandsApart / Ring)) : 60.0;
+	}
 	Pose.GripLeft = bPushes || bPulls ? 1.0 : 0.0;
 	Pose.bGripStays = true;
 	const double Lean = FMath::SmoothStep(0.0, 0.85 * WorksFrom, Time);
@@ -924,7 +997,7 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	const FVector Way = Middle - StoodAt;
 	const double OffBy = (Shape == EWembitGripShape::Flat ? (StoodAt - Middle) | Faces : Way.Size2D() - Round) - (Other ? OffOther : Shape == EWembitGripShape::Flat ? OffFlat : StandsOff) * Scale;
 	const FVector Goes = (Shape == EWembitGripShape::Flat ? -Faces : Way.GetSafeNormal2D()) * FMath::Clamp(OffBy, -25.0, 70.0);
-	if (StepsUpTo(Wembit, Goes, Seconds))
+	if (StepsUpTo(Wembit, bPlant ? Wembit.PlantStands - FVector(StoodAt.X, StoodAt.Y, Wembit.PlantStands.Z) : Goes, Seconds))
 	{
 		Wembit.WorksSeconds = 0.0;
 	}

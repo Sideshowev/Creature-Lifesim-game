@@ -152,6 +152,10 @@ struct FShownWembit
 	FShownFoot Feet[2];            // Left and right.
 	double WorksSeconds = 1000.0;  // Since it began.
 	FVector WorksFrom = FVector::ZeroVector; // Where the middle of the thing was then.
+		FVector PlantMiddle = FVector::ZeroVector; // The part of a plant that it pushes, pulls or hits,
+		FVector2D PlantHalf = FVector2D::ZeroVector; // from there to its side and to its top,
+		double PlantUnder = 0.0;     // where on it the hands lie (see FWembitPose::GripUnder),
+		FVector PlantStands = FVector::ZeroVector; // and where it stands.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
@@ -202,6 +206,7 @@ private:
 	void TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const; // With its hands on the thing all the way.
 	static void PlaceFeet(FShownWembit& Wembit, double Seconds);
 	bool StepsUpTo(FShownWembit& Wembit, const FVector& Goes, double Seconds) const;
+	void FindPlantHold(FShownWembit& Wembit, const FWorldObject& Plant) const;
 	void WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const; // Pushes, pulls or hits, with its hands on it.
 	static FVector2D GetHalfSize(const FWorld& World, const FWorldObject& Thing); // To its side and to its top, in centimetres, as it is drawn.
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.

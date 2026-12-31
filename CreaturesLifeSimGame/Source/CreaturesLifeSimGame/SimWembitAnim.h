@@ -35,6 +35,8 @@ struct FWembitBuild
 	FVector PalmFaces[2] = { FVector(-0.862, 0.397, -0.315), FVector(0.891, 0.247, -0.382) };
 	FVector FingersPoint[2] = { FVector(-0.208, -0.963, -0.144), FVector(0.144, -0.965, -0.202) };
 	double FingerThick = 0.46;   // From its middle to its skin.
+	double TorsoRound = 8.2;     // Where others lay their hands on it: from its middle to its side,
+	double TorsoAhead = 0.0;     // and its middle, from the chest bone.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
@@ -95,6 +97,7 @@ struct FWembitPose
 	double GripTall = 6.0;   // And to its top.
 	double GripLeft = 1.0;   // Share: the left hand is on it too. It strikes with its right one.
 	double GripWithin = 88.0; // Degrees round it that the hands go at most, from the side that is towards the body.
+	double GripUnder = 0.0;  // The hands are so far below the middle of a thing that stays: 1 is as far down as aside.
 	bool bGripStays = false; // The thing does not come to hands that are too far off.
 	EWembitGripShape GripShape = EWembitGripShape::Round;
 	FVector GripFaces = FVector::ZeroVector; // The way a flat side faces, as the model sees it. GripLies is on that side then.

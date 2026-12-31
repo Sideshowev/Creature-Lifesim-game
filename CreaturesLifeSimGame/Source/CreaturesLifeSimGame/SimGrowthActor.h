@@ -21,6 +21,17 @@ public:
 	ASimGrowthActor();
 	virtual void Tick(float DeltaSeconds) override;
 
+	// How a plant is drawn, in centimetres. Its crown is round from above: X is how far it goes aside, Y how far up.
+	struct FPlantShape
+	{
+		FVector Middle = FVector::ZeroVector; // Of the crown.
+		FVector2D Leaves = FVector2D::ZeroVector;
+		FVector2D Core = FVector2D::ZeroVector; // What is dense inside of the leaves.
+		double Trunk = 0.0;
+		FVector Stones = FVector::XAxisVector; // A stone lies at its foot on this side, and one on the other.
+	};
+	static FPlantShape FindShape(const FWorld& World, const FWorldObject& Plant);
+
 	void SetValley(ASimValleyActor* InValley) { Valley = InValley; }
 	void SetWembits(const ASimWembitActor* InWembits) { Wembits = InWembits; } // They hold what they eat and carry.
 
