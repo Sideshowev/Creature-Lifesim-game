@@ -154,6 +154,7 @@ namespace
 	constexpr double FurAsIs = 0.86;          // Share of the fur's full length that a standard one has.
 	constexpr double FurByGene = 0.45;        // How much of that the gene for long fur adds or takes,
 	constexpr double FurOfBaby = 0.14;        // and how much more a baby has.
+	constexpr int32 FurLightFrom = 64;        // Directions. Fewer leave grain in pale fur, and more cost too much.
 	constexpr double LeansToGenes = 0.55;     // How far the painted coat goes to the color in the genes.
 	constexpr double GrayWhenOld = 0.75;
 	constexpr double FacesPerSecond = 7.0;
@@ -278,11 +279,17 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 	};
 	if (bNewLook)
 	{
-		// The engine's plain way to gather the light of the sky. With its usual one, fur in the shade goes black beside skin that does not.
-		if (IConsoleVariable* Gathers = IConsoleManager::Get().FindConsoleVariable(TEXT("r.HairStrands.SkyLighting.IntegrationType")))
+		// The fur takes in the light around it evenly from every side. With the engine's usual way fur in the shade
+		// goes black beside skin that does not, and with its quickest way pale fur is full of sparks by lamplight.
+		const auto Choose = [](const TCHAR* Name, int32 Value)
 		{
-			Gathers->Set(0, ECVF_SetByGameSetting);
-		}
+			if (IConsoleVariable* Setting = IConsoleManager::Get().FindConsoleVariable(Name))
+			{
+				Setting->Set(Value, ECVF_SetByGameSetting);
+			}
+		};
+		Choose(TEXT("r.HairStrands.SkyLighting.IntegrationType"), 1);
+		Choose(TEXT("r.HairStrands.SkyLighting.SampleCount"), FurLightFrom);
 		for (const TCHAR* Coat : { TEXT("Russet"), TEXT("Cream") })
 		{
 			const FString In = FString::Printf(TEXT("/Game/Wembit/New/%s/"), Coat);
