@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 namespace
@@ -921,6 +922,66 @@ SIM_TEST(World_ATiredOneGoesToABedToSleep)
 	SIM_CHECK(Slept[0] > 0.0 && Slept[1] > 0.0 && Slept[2] > 0.0);
 	SIM_CHECK(InBed[1] > 0.6 * Slept[1]);
 	SIM_CHECK(InBed[2] < 0.2 * Slept[2]);
+}
+
+SIM_TEST(World_ATiredOneKeepsToItsBed)
+{
+	// Its wishes to rest and to walk about take turns. It must not step on its bed and off it again each time.
+	// 0 a little tired, 1 more so. How often it is on its way to the bed, by its wish.
+	double Rests[2] = {};
+	double RestsToBed[2] = {};
+	double WandersSoon = 0.0;
+	double WandersSoonToBed = 0.0;
+	for (int Case = 0; Case < 2; ++Case)
+	{
+		for (int Seed = 0; Seed < 30; ++Seed)
+		{
+			FWorld World(900 + static_cast<std::uint64_t>(Seed));
+			const SimWorldKit::FStandardTypes Types = SimWorldKit::AddStandardTypes(World);
+			FAreaSetup Setup;
+			Setup.HalfSize = FVec2{8.0, 8.0};
+			const int Meadow = World.AddArea(Setup);
+			const FVec2 Bed{2.0, 0.0};
+			World.AddObject(Types.Bed, Meadow, Bed);
+			const int Id = World.AddCreature(SimGenome::MakeStarter(Seed % 5), ESex::Female, Meadow, FVec2{-2.0, 0.0});
+			int SinceRest = 1000;
+			for (int Step = 0; Step < 1200 * 20; ++Step)
+			{
+				FChemistry& Chemistry = World.FindCreature(Id)->Creature.GetChemistry();
+				Chemistry.Set(EChemical::Tiredness, World.FindCreature(Id)->Creature.IsSleeping() ? 0.0 : Case == 0 ? 0.27 : 0.40); // It wakes at once.
+				Chemistry.Set(EChemical::Pain, 0.0);
+				Chemistry.Set(EChemical::Fear, 0.0);
+				World.Step();
+				const FWorldCreature& Body = *World.FindCreature(Id);
+				const EAction Action = Body.Creature.GetAction();
+				const bool bAway = std::hypot(Body.Position.X - Bed.X, Body.Position.Y - Bed.Y) > 0.6;
+				if (Body.Creature.IsSleeping() || Body.Creature.GetChemistry().GetDrive(EDrive::Hunger) > 0.28 || (Action != EAction::Rest && Action != EAction::Wander))
+				{
+					SinceRest = 1000;
+					continue;
+				}
+				FWorld::FDearOne Place;
+				double Facing = 0.0;
+				const double ToBed = World.FindSleepPlace(Body, Place, Facing) ? 1.0 : 0.0;
+				if (Action == EAction::Rest)
+				{
+					SinceRest = 0;
+					Rests[Case] += bAway ? 1.0 : 0.0;
+					RestsToBed[Case] += bAway ? ToBed : 0.0;
+				}
+				else if (Case == 1 && ++SinceRest < 200 && bAway)
+				{
+					WandersSoon += 1.0;
+					WandersSoonToBed += ToBed;
+				}
+			}
+		}
+	}
+	std::printf("  to bed: a little tired %.0f of %.0f, tired %.0f of %.0f, and walking about just after %.0f of %.0f\n", RestsToBed[0], Rests[0], RestsToBed[1], Rests[1], WandersSoonToBed, WandersSoon);
+	SIM_CHECK(Rests[0] > 100.0 && Rests[1] > 100.0 && WandersSoon > 20.0);
+	SIM_CHECK(RestsToBed[0] < 0.1 * Rests[0]);
+	SIM_CHECK(RestsToBed[1] > 0.9 * Rests[1]);
+	SIM_CHECK(WandersSoonToBed > 0.9 * WandersSoon);
 }
 
 SIM_TEST(Snaggle_PlaysWithABallThatNobodyIsAt)
