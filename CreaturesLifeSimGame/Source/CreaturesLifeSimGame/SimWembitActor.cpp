@@ -77,6 +77,9 @@ namespace
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
 	constexpr double YawnLasts = 2.6;         // Seconds.
+	constexpr double YawnSpreads = 0.55;      // Chance for each one that sees it. A caught yawn has half of that.
+	constexpr double YawnSeenFrom = 450.0;    // Centimeters.
+	constexpr double YawnRests = 30.0;        // Seconds after its own in which it catches none.
 	constexpr double BedFrom = 0.35;          // Metres. One that falls asleep as far as this from a bed's edge gets right into it,
 	constexpr double BedLiesAt = 0.2;         // the middle of its body this far from the middle of the bed,
 	constexpr double BedRoom = 0.38;          // unless another sleeps as near as this to that place.
@@ -1306,11 +1309,19 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 	Pose.Lids = FMath::Max3(Blink, Wembit.LidsHeld, Wembit.Mood == EWembitMood::Scared ? 0.0 : OldLids * Wembit.Age);
 
 	// Sleepy it yawns now and then, unless its mouth is at something.
-	const bool bCanYawn = bAwake && Wembit.Mood == EWembitMood::Sleepy && FMath::Max3(Pose.Eat, Pose.Talk, Pose.Pant) < 0.1 && FMath::Max3(Pose.Flinch, Pose.GripAtMouth, Pose.Wash) < 0.1;
+	const bool bCanYawn = bAwake && (Wembit.Mood == EWembitMood::Sleepy || (Wembit.YawnCaught > 0.0 && Wembit.Mood != EWembitMood::Scared && Wembit.Mood != EWembitMood::Cross)) && FMath::Max3(Pose.Eat, Pose.Talk, Pose.Pant) < 0.1 && FMath::Max3(Pose.Flinch, Pose.GripAtMouth, Pose.Wash) < 0.1;
 	Wembit.YawnIn -= Seconds;
 	if (Wembit.YawnIn < -YawnLasts || (Wembit.YawnIn < 0.0 && !bCanYawn))
 	{
 		Wembit.YawnIn = bCanYawn ? FMath::FRandRange(11.0, 26.0) : FMath::FRandRange(2.0, 9.0);
+		Wembit.YawnCaught = 0.0;
+		Wembit.bYawnSeen = false;
+	}
+	Wembit.YawnedSeconds = Wembit.YawnIn < 0.0 ? 0.0 : Wembit.YawnedSeconds + Seconds;
+	if (Wembit.YawnIn < -0.5 * YawnLasts && !Wembit.bYawnSeen)
+	{
+		Wembit.bYawnSeen = true;
+		SpreadYawn(Wembit, Wembit.YawnCaught > 0.0 ? Wembit.YawnCaught : YawnSpreads);
 	}
 	const double Yawned = FMath::Clamp(-Wembit.YawnIn / YawnLasts, 0.0, 1.0);
 	Pose.Yawn = FMath::FInterpTo(Pose.Yawn, FMath::SmoothStep(0.0, 0.4, Yawned) - FMath::SmoothStep(0.72, 1.0, Yawned), Seconds, 12.0);
@@ -1326,6 +1337,22 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 	Wembit.BreathRound = FMath::Frac(Wembit.BreathRound + Seconds / FMath::Lerp(bAwake ? CalmBreathSeconds : SleepBreathSeconds, FastBreathSeconds, Wembit.OutOfBreath));
 	Pose.Deep = bAwake ? Wembit.OutOfBreath : FMath::Max(Wembit.OutOfBreath, 0.5);
 	Pose.Breath = FMath::FInterpTo(Pose.Breath, !Creature.Creature.IsDead() ? FMath::Sin(UE_DOUBLE_TWO_PI * Wembit.BreathRound) : 0.0, Seconds, 14.0);
+}
+
+// Who sees another yawn may have to yawn too.
+void ASimWembitActor::SpreadYawn(const FShownWembit& From, double Chance)
+{
+	for (TPair<int, FShownWembit>& Pair : Shown)
+	{
+		FShownWembit& Other = Pair.Value;
+		const FVector Way = From.LastPlace - Other.LastPlace;
+		if (&Other == &From || Other.YawnIn < 3.0 || Other.YawnedSeconds < YawnRests || Way.Size() > YawnSeenFrom || (FRotator(0.0, Other.Yaw, 0.0).Vector() | Way) < 0.0 || FMath::FRand() > Chance)
+		{
+			continue;
+		}
+		Other.YawnIn = FMath::FRandRange(0.8, 2.8);
+		Other.YawnCaught = 0.5 * Chance;
+	}
 }
 
 void ASimWembitActor::ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds)

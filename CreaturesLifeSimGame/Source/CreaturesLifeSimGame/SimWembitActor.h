@@ -73,6 +73,9 @@ struct FShownWembit
 	float FurShare = 1.0f; // Of its full length.
 	double FurGlow = -1.0;
 	double YawnIn = 6.0; // Seconds. Below zero it yawns.
+	double YawnCaught = 0.0; // Chance that the yawn it caught from another goes on to a third. None: it caught no yawn.
+	double YawnedSeconds = 60.0; // Since its last yawn.
+	bool bYawnSeen = false; // The others have seen this one.
 	double Face[8] = {}; // Shares of the shapes of its face, for the new ones. The old one has them in its animations.
 
 	FVector LastPlace = FVector::ZeroVector;
@@ -214,6 +217,7 @@ private:
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.
 	void ShowActs(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	void ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
+	void SpreadYawn(const FShownWembit& From, double Chance);
 	void ShowTouches(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds);
 	const FUtterance* FindWhatItListensTo(const FWorldCreature& Creature) const;
 	bool FindWhoWantsIt(const FShownWembit& Wembit, const FWorldCreature& Creature, FVector& Out) const;
