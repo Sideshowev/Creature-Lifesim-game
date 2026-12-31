@@ -114,7 +114,7 @@ namespace
 		}
 
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
-		Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Leaf")));
+		Mesh->GetStaticMaterials().Add_GetRef(FStaticMaterial(Material, TEXT("Leaf"))).UVChannelData = FMeshUVChannelInfo(1.0f); // Only the editor works this out by itself.
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bFastBuild = true;
 		Params.bMarkPackageDirty = false;

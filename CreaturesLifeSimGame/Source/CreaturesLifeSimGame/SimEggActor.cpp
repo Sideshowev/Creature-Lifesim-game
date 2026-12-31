@@ -198,7 +198,9 @@ namespace
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
 		for (const TCHAR* Name : ShellPartNames)
 		{
-			Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Name, Name));
+			FStaticMaterial& Part = Mesh->GetStaticMaterials().Add_GetRef(FStaticMaterial(Material, Name));
+			Part.ImportedMaterialSlotName = Name; // Only the editor has a constructor that takes it.
+			Part.UVChannelData = FMeshUVChannelInfo(1.0f);   // And only the editor works this out by itself.
 		}
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bFastBuild = true;
