@@ -385,7 +385,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Holds = Side == 1 ? Pose.Nurse : 0.4 * Pose.Nurse;
-		Bend(Arms[Side], Around(Z, Out * (52.0 * Holds + 24.0 * Pose.Cower)) * Around(X, 40.0 * Holds + 36.0 * Pose.Cower));
+		Bend(Arms[Side], Around(Z, Out * 52.0 * Holds) * Around(X, 40.0 * Holds));
 		Bend(Ears[Side], Around(Y, Out * (20.0 * Pose.Nurse + 46.0 * Pose.Cower + 8.0 * Pose.Nod * Sunk)));
 		Bend(Feelers[Side], Around(X, 24.0 * Pose.Cower));
 	}
@@ -569,10 +569,12 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Grow(Arms[1], Back);
 	Grow(Tail[0], FVector::OneVector / Wide * Pose.TailSize);
 	Grow(Head, FVector(Pose.HeadSize));
-	if (const double OnBelly = FMath::Max(Pose.Peckish, Pose.Nurse); Pose.Grip <= 0.001 && OnBelly > FMath::Max(Pose.Wash, 0.001))
+	if (const double OnBelly = FMath::Max3(Pose.Peckish, Pose.Nurse, Pose.Cower); Pose.Grip <= 0.001 && OnBelly > FMath::Max(Pose.Wash, 0.001))
 	{
 		// Hungry it rubs its empty belly round and round with both hands. Hurt it holds its left side, the right hand laid across.
-		const double Hurts = Pose.Nurse / (Pose.Peckish + Pose.Nurse);
+		// Scared it clutches both hands to its chest, one above the other.
+		const double Hurts = Pose.Nurse / (Pose.Peckish + Pose.Nurse + Pose.Cower);
+		const double Clutches = Pose.Cower / (Pose.Peckish + Pose.Nurse + Pose.Cower);
 		Pose.Grip = OnBelly;
 		Pose.GripLeft = 1.0;
 		Pose.GripShape = EWembitGripShape::Belly;
@@ -581,9 +583,9 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
 			const double Goes = Rubs + (Side == 0 ? 0.0 : UE_DOUBLE_PI);
-			Pose.GripAt[Side] = FMath::Lerp(30.0 + 9.0 * FMath::Cos(Goes), Side == 0 ? 46.0 : 12.0, Hurts);
-			Pose.GripOut[Side] = Side == 0 ? 1.4 * Hurts : -0.4 * Hurts;
-			Pose.GripLow[Side] = FMath::Lerp(0.30 + 0.17 * FMath::Sin(Goes), Side == 0 ? 0.36 : 0.24, Hurts);
+			Pose.GripAt[Side] = FMath::Lerp(FMath::Lerp(30.0 + 9.0 * FMath::Cos(Goes), Side == 0 ? 46.0 : 12.0, Hurts), 24.0, Clutches);
+			Pose.GripOut[Side] = (Side == 0 ? 1.4 : -0.4) * Hurts - 1.7 * Clutches; // Up there the body is not so wide.
+			Pose.GripLow[Side] = FMath::Lerp(FMath::Lerp(0.30 + 0.17 * FMath::Sin(Goes), Side == 0 ? 0.36 : 0.24, Hurts), Side == 0 ? -0.30 : -0.16, Clutches);
 		}
 		Pose.GripAway = 0.0;
 		Pose.GripAtMouth = 0.0;
