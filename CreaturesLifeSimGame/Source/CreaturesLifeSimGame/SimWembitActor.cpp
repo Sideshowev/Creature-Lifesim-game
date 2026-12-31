@@ -209,6 +209,10 @@ namespace
 	constexpr double TouchShowsWithin = 0.6;
 	constexpr double BlinkLasts = 0.2;
 	constexpr double SleepyBlinkLasts = 0.7;
+	constexpr double EyesTurn = 28.0;         // Degrees. What is farther aside than this the eyes reach only with the head.
+	constexpr double EyesPerSecond = 26.0;    // They jump, and the head comes after.
+	constexpr double EyesAside = 0.085;       // Share of the picture on the eye that it goes to the side at most,
+	constexpr double EyesDown = 0.055;        // and up or down.
 	constexpr double CalmBreathSeconds = 3.2;
 	constexpr double FastBreathSeconds = 0.9;
 	constexpr double FeltFrom = 0.4;          // A drive this strong shows. From 0.5 on a wembit speaks of it as well.
@@ -1306,6 +1310,24 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 	}
 	const double Blink = Wembit.BlinkIn < 0.0 ? FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(-Wembit.BlinkIn / Lasts, 0.0, 1.0)) : 0.0;
 
+	// Its eyes go first to what it looks at, and back to the middle as its head gets there. In between they jump about a little.
+	Wembit.EyesRoamIn -= Seconds;
+	if (Wembit.EyesRoamIn < 0.0)
+	{
+		const bool bScared = Wembit.Mood == EWembitMood::Scared;
+		Wembit.EyesRoamIn = bScared ? FMath::FRandRange(0.3, 0.9) : Wembit.Mood == EWembitMood::Sleepy ? FMath::FRandRange(2.5, 6.0) : FMath::FRandRange(0.7, 3.4);
+		Wembit.EyesRoam = !bScared && FMath::FRand() < 0.4 ? FVector2D::ZeroVector : FVector2D(FMath::FRandRange(-0.65, 0.65), FMath::FRandRange(-0.4, 0.4));
+	}
+	const FVector2D Goes = bAwake ? FVector2D(FMath::Clamp(Wembit.ToGaze.X / EyesTurn + Wembit.EyesRoam.X, -1.0, 1.0), FMath::Clamp(Wembit.ToGaze.Y / EyesTurn + Wembit.EyesRoam.Y, -1.0, 1.0)) : FVector2D::ZeroVector;
+	const FVector2D Were = Wembit.Eyes;
+	Wembit.Eyes = FMath::Vector2DInterpTo(Wembit.Eyes, Goes, Seconds, EyesPerSecond);
+	const int32 EyeSlot = FVector2D::Distance(Were, Wembit.Eyes) > 0.002 ? Wembit.Model->GetMaterialIndex(TEXT("eye")) : INDEX_NONE;
+	if (UMaterialInstanceDynamic* Look = EyeSlot == INDEX_NONE ? nullptr : Cast<UMaterialInstanceDynamic>(Wembit.Model->GetMaterial(EyeSlot)))
+	{
+		Look->SetScalarParameterValue(TEXT("LookX"), static_cast<float>(EyesAside * Wembit.Eyes.X));
+		Look->SetScalarParameterValue(TEXT("LookY"), static_cast<float>(EyesDown * Wembit.Eyes.Y));
+	}
+
 	// Shut in sleep, nearly shut under a scratch, and squeezed shut at the moment of a slap.
 	const double Squeeze = bAwake && (Wembit.FlinchSeconds < 0.45 || (Wembit.Settle > 0.9 && Wembit.LaidSeconds > LaidRests) || Wembit.LaidSeconds < 0.3) ? 1.0 : 0.0;
 	const double Held = FMath::Max3(bAwake ? 0.0 : 1.0, FMath::Max(0.85 * Pose.Enjoy, 0.9 * Pose.Wash), FMath::Max3(Pose.Stretch, Pose.Yawn, 0.5 * Pose.ScratchEar));
@@ -1954,6 +1976,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 	Left = bHeadFirst ? -Wembit.ToTurn : Left;
 	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -FurthestLook, FurthestLook), Seconds, bHeadFirst ? 14.0 : 7.0);
 	Pose.LookDown = FMath::FInterpTo(Pose.LookDown, FMath::Clamp(Down, -30.0, 28.0), Seconds, 7.0);
+	Wembit.ToGaze = FVector2D(FMath::Clamp(Left, -FurthestLook, FurthestLook) - Pose.LookLeft, FMath::Clamp(Down, -30.0, 28.0) - Pose.LookDown);
 
 	Pose.Thrown = Wembit.ThrownSeconds >= DazedSeconds ? 0.0
 		: FMath::SmoothStep(0.0, 0.12, Wembit.ThrownSeconds) * (1.0 - FMath::SmoothStep(ThrowSeconds + 0.3, DazedSeconds, Wembit.ThrownSeconds));

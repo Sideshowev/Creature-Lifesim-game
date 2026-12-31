@@ -166,6 +166,10 @@ struct FShownWembit
 		double PlantUnder = 0.0;     // where on it the hands lie (see FWembitPose::GripUnder),
 		FVector PlantStands = FVector::ZeroVector; // and where it stands.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
+	FVector2D ToGaze = FVector2D::ZeroVector; // Degrees to its left and down, from where its head points to what it looks at.
+	FVector2D Eyes = FVector2D::ZeroVector;   // Where its eyes are turned: 1 is as far to its left, or down, as they go.
+	FVector2D EyesRoam = FVector2D::ZeroVector; // They never rest for long. This is added.
+	double EyesRoamIn = 1.0;                  // Seconds until they jump on.
 	double LidsHeld = 0.0;     // Share: shut for longer than a blink.
 	double BreathRound = 0.0;
 	double OutOfBreath = 0.0;  // Share: after a run or a fright.
