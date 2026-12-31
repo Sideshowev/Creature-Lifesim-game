@@ -453,28 +453,28 @@ void ASimWembitActor::LightFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	}
 }
 
-void ASimWembitActor::ShowFace(FShownWembit& Wembit, double Mouth, double Seconds)
+void ASimWembitActor::ShowFace(FShownWembit& Wembit, double Mouth, double Open, double Seconds)
 {
-	static const FName Shapes[] = { TEXT("mouth_smile"), TEXT("mouth_frown"), TEXT("mouth_small"), TEXT("mouth_side"), TEXT("brow_up"), TEXT("brow_down"), TEXT("brow_worried") };
+	static const FName Shapes[] = { TEXT("mouth_smile"), TEXT("mouth_frown"), TEXT("mouth_small"), TEXT("mouth_side"), TEXT("brow_up"), TEXT("brow_down"), TEXT("brow_worried"), TEXT("mouth_open") };
 	static_assert(UE_ARRAY_COUNT(Shapes) == UE_ARRAY_COUNT(FShownWembit::Face), "One share for each shape");
 	// In the order of EWembitMood.
 	static constexpr double Faces[][UE_ARRAY_COUNT(Shapes)] = {
-		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Calm
-		{ 1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0 },   // Happy
-		{ 0.0, 0.0, 0.4, 0.0, 0.2, 0.0, 0.0 },   // Sleepy
-		{ 0.0, 0.15, 0.55, 0.0, 0.0, 0.0, 1.0 }, // Hungry
-		{ 0.0, 0.35, 0.0, 1.0, 0.1, 0.0, 0.0 },  // Bored
-		{ 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 },   // Sad
-		{ 0.0, 0.6, 1.0, 0.0, 0.6, 0.0, 1.0 },   // Scared
-		{ 0.0, 1.0, 0.2, 0.0, 0.0, 1.0, 0.0 },   // Cross
-		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Asleep
-		{ 0.0, 0.0, 0.7, 0.0, 1.0, 0.0, 0.0 },   // Curious
+		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Calm
+		{ 1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0 },   // Happy
+		{ 0.0, 0.0, 0.4, 0.0, 0.2, 0.0, 0.0, 0.0 },   // Sleepy
+		{ 0.0, 0.15, 0.55, 0.0, 0.0, 0.0, 1.0, 0.0 }, // Hungry
+		{ 0.0, 0.35, 0.0, 1.0, 0.1, 0.0, 0.0, 0.0 },  // Bored
+		{ 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0 },   // Sad
+		{ 0.0, 0.6, 1.0, 0.0, 0.6, 0.0, 1.0, 0.35 },  // Scared
+		{ 0.0, 1.0, 0.2, 0.0, 0.0, 1.0, 0.0, 0.0 },   // Cross
+		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Asleep
+		{ 0.0, 0.0, 0.7, 0.0, 1.0, 0.0, 0.0, 0.12 },  // Curious
 	};
 	static_assert(UE_ARRAY_COUNT(Faces) == static_cast<int>(EWembitMood::Count), "One face for each mood");
 	for (int32 Shape = 0; Shape < UE_ARRAY_COUNT(Shapes); ++Shape)
 	{
 		Wembit.Face[Shape] = FMath::FInterpTo(Wembit.Face[Shape], Faces[static_cast<int32>(Wembit.Mood)][Shape], Seconds, FacesPerSecond);
-		const double Shown = Shape == 2 ? FMath::Max(Wembit.Face[Shape], Mouth) : Wembit.Face[Shape];
+		const double Shown = FMath::Max(Wembit.Face[Shape], Shape == 2 ? Mouth : Shape == 7 ? Open : 0.0);
 		Wembit.Model->SetMorphTarget(Shapes[Shape], Shown > 0.01 ? static_cast<float>(Shown) : 0.0f);
 	}
 }
@@ -1255,13 +1255,18 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	Pose.Effort = Wembit.EffortSeconds < EffortLasts ? FMath::Sin(UE_DOUBLE_PI * Wembit.EffortSeconds / EffortLasts) : 0.0;
 	Pose.Clock = FMath::Fmod((Pose.Clock > 0.0 ? Pose.Clock : 37.3 * Creature.Id) + Seconds, 1000.0); // No two of them move in step.
 
-	// The mouth cannot open, so it goes small and wide. At zero the mood has the mouth again.
+	// The mouth of the old one cannot open, so it goes small and wide. At zero the mood has the mouth again.
 	const double Chews = Pose.Eat * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock));
 	const double Talks = Pose.Talk * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 4.3 * Pose.Clock));
 	const double Mouth = FMath::Max(Chews, Talks);
 	if (Wembit.Fur)
 	{
-		ShowFace(Wembit, Mouth, Seconds);
+		// The new ones open it: between two bites of the teeth, for each word, to pant, to shout and to yawn.
+		const double Bites = 0.6 * (Pose.Eat - Chews);
+		const double Words = 0.65 * Talks * (0.7 + 0.3 * FMath::Sin(UE_DOUBLE_TWO_PI * 1.3 * Pose.Clock));
+		const double Pants = Pose.Pant * (0.45 + 0.2 * FMath::Sin(UE_DOUBLE_TWO_PI * 1.9 * Pose.Clock));
+		const double Shouts = FMath::Max(0.85 * Pose.Cheer, Pose.Scold * (0.45 + 0.25 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.2 * Pose.Clock)));
+		ShowFace(Wembit, 0.4 * Mouth, bAwake ? FMath::Max(FMath::Max3(Bites, Words, Pants), FMath::Max(Shouts, Pose.Stretch)) : 0.0, Seconds);
 		return;
 	}
 	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
