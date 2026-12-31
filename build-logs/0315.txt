@@ -1,0 +1,15 @@
+No code changed, so there was no full rebuild. The editor build before each film ended with "Result: Succeeded".
+
+Time of the graphics card for one picture, 24 wembits, 1280 x 720, RTX 5090, by day, no frame limit ("stat unit")
+Camera away by   before    after     old look
+ 2 m             12.3 ms   8.7 ms    -
+ 4 m              7.8 ms   6.0 ms    4.0 ms
+ 6 m              6.0 ms   5.0 ms    -
+10 m              5.2 ms   4.5 ms    -
+
+At 4 m before the change: 2.9 ms with the fur off, 7.0 ms with half the picture size.
+
+Fur                before               after
+hairs kept         1, .4, .15, .06      1, .35, .15, .05
+thickness          1, 1.6, 2.8, 4.5     1, 1.75, 2.8, 5
+from screen size   1, .32, .16, .07     1, .6, .32, .12
