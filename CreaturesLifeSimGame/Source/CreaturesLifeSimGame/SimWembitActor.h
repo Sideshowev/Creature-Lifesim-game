@@ -70,6 +70,9 @@ struct FShownWembit
 	TObjectPtr<UGroomComponent> Fur; // Only the new ones have any.
 
 	int32 Body = 0; // Which of the bodies it has.
+	float FurShare = 1.0f; // Of its full length.
+	double FurGlow = -1.0;
+	double Face[7] = {}; // Shares of the shapes of its face, for the new ones. The old one has them in its animations.
 
 	FVector LastPlace = FVector::ZeroVector;
 	double Yaw = 0.0;          // The way the model faces. It turns after the wembit itself, which can turn at once.
@@ -188,6 +191,9 @@ private:
 	USkeletalMeshComponent* AddModel(int32 Body);
 	int32 BodyOf(const FWorldCreature& Creature) const; // By its genes, so that a baby takes after its parents.
 	void AddFur(FShownWembit& Wembit) const;
+	void DressFur(FShownWembit& Wembit, const FWorldCreature& Creature, double Grey) const; // Of the new ones.
+	void LightFur(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;
+	static void ShowFace(FShownWembit& Wembit, double Mouth, double Seconds);
 	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);

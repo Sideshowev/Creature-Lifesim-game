@@ -1,5 +1,6 @@
 #include "SimWembitActor.h"
 #include "SimClock.h"
+#include "SimOpenValley.h"
 #include "SimValleyActor.h"
 #include "SimWembitAnim.h"
 #include "SimEggActor.h"
@@ -148,6 +149,18 @@ namespace
 	constexpr double StepsUpLongest = 1.1;    // Seconds. Then it lets it be.
 	constexpr double StepSeconds = 0.17;      // For a small step on the spot.
 	constexpr double StepsFrom = 1.1;         // It takes one when a foot stands so far off, in the model's own centimetres.
+	constexpr double FurAsIs = 0.86;          // Share of the fur's full length that a standard one has.
+	constexpr double FurByGene = 0.45;        // How much of that the gene for long fur adds or takes,
+	constexpr double FurOfBaby = 0.14;        // and how much more a baby has.
+	constexpr double LeansToGenes = 0.55;     // How far the painted coat goes to the color in the genes.
+	constexpr double GrayWhenOld = 0.75;
+	constexpr double FacesPerSecond = 7.0;
+
+	// Light goes on from hair to hair, and pale fur is bright in the shade. The engine leaves that out, so the fur gets a share of
+	// its own color: by day, at night, and by the lamps of a cottage.
+	constexpr double FurGlowsByDay = 0.28;
+	constexpr double FurGlowsAtNight = 0.012;
+	constexpr double FurGlowsByLamp = 0.04;
 	constexpr float FurSeenFrom = 3000.0f;    // Centimetres. Farther off the new ones show their painted skin.
 	constexpr double LegReaches = 5.4;        // Farther than this no foot stays behind.
 	constexpr double SlidesSeconds = 0.14;    // From one push to the next its hands take so long.
@@ -325,6 +338,83 @@ void ASimWembitActor::AddFur(FShownWembit& Wembit) const
 	Wembit.Fur->RegisterComponent();
 }
 
+void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creature, double Grey) const
+{
+	// Each body was painted for one color of coat. Others lean from there to their own.
+	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
+	const FLinearColor Painted = Wembit.Body == 0 ? ColorOf(0.08, 0.40, 0.75) : ColorOf(0.11, 0.20, 0.88);
+	const FLinearColor Own = ColorOf(Looks.CoatHue, Looks.CoatRichness, Looks.CoatLightness);
+	const auto Lean = [Grey](float To, float From)
+	{
+		return static_cast<float>(FMath::Clamp(FMath::Lerp(1.0, static_cast<double>(To / FMath::Max(From, 0.02f)), LeansToGenes), 0.55, 1.2) * (1.0 + 0.35 * Grey));
+	};
+	const FLinearColor Tint(Lean(Own.R, Painted.R), Lean(Own.G, Painted.G), Lean(Own.B, Painted.B));
+
+	const auto Stain = [&Tint, Grey](UMaterialInstanceDynamic* Look)
+	{
+		FLinearColor Base = FLinearColor::White;
+		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Base))
+		{
+			Look->SetVectorParameterValue(TEXT("Tint"), Base * Tint);
+			Look->SetScalarParameterValue(TEXT("Gray"), static_cast<float>(GrayWhenOld * Grey));
+		}
+	};
+	const auto OwnLook = [](UMeshComponent& Part, int32 Slot)
+	{
+		UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Part.GetMaterial(Slot));
+		return Look ? Look : Part.CreateDynamicMaterialInstance(Slot);
+	};
+	Stain(OwnLook(*Wembit.Fur, 0));
+	const int32 Skin = Wembit.Model->GetMaterialIndex(TEXT("skin"));
+	if (Skin != INDEX_NONE)
+	{
+		Stain(OwnLook(*Wembit.Model, Skin));
+	}
+}
+
+void ASimWembitActor::LightFur(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const
+{
+	const FWorld& World = *Valley->GetSimWorld();
+	const double Outside = FMath::Lerp(FurGlowsAtNight, FurGlowsByDay, World.GetDaylight());
+	const double Goes = SimOpenValley::IsCottage(World, Creature.Area) ? FMath::Max(FurGlowsByLamp, 0.3 * Outside) : Outside;
+	const double Now = Wembit.FurGlow < 0.0 ? Goes : FMath::FInterpTo(Wembit.FurGlow, Goes, Seconds, 3.0);
+	if (FMath::Abs(Now - Wembit.FurGlow) < 0.0005)
+	{
+		return;
+	}
+	Wembit.FurGlow = Now;
+	if (UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Wembit.Fur->GetMaterial(0)))
+	{
+		Look->SetScalarParameterValue(TEXT("Fill"), static_cast<float>(Now));
+	}
+}
+
+void ASimWembitActor::ShowFace(FShownWembit& Wembit, double Mouth, double Seconds)
+{
+	static const FName Shapes[] = { TEXT("mouth_smile"), TEXT("mouth_frown"), TEXT("mouth_small"), TEXT("mouth_side"), TEXT("brow_up"), TEXT("brow_down"), TEXT("brow_worried") };
+	static_assert(UE_ARRAY_COUNT(Shapes) == UE_ARRAY_COUNT(FShownWembit::Face), "One share for each shape");
+	// In the order of EWembitMood.
+	static constexpr double Faces[][UE_ARRAY_COUNT(Shapes)] = {
+		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Calm
+		{ 1.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0 },   // Happy
+		{ 0.0, 0.0, 0.4, 0.0, 0.2, 0.0, 0.0 },   // Sleepy
+		{ 0.0, 0.15, 0.55, 0.0, 0.0, 0.0, 1.0 }, // Hungry
+		{ 0.0, 0.35, 0.0, 1.0, 0.1, 0.0, 0.0 },  // Bored
+		{ 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 },   // Sad
+		{ 0.0, 0.6, 1.0, 0.0, 0.6, 0.0, 1.0 },   // Scared
+		{ 0.0, 1.0, 0.2, 0.0, 0.0, 1.0, 0.0 },   // Cross
+		{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },   // Asleep
+		{ 0.0, 0.0, 0.7, 0.0, 1.0, 0.0, 0.0 },   // Curious
+	};
+	static_assert(UE_ARRAY_COUNT(Faces) == static_cast<int>(EWembitMood::Count), "One face for each mood");
+	for (int32 Shape = 0; Shape < UE_ARRAY_COUNT(Shapes); ++Shape)
+	{
+		Wembit.Face[Shape] = FMath::FInterpTo(Wembit.Face[Shape], Faces[static_cast<int32>(Wembit.Mood)][Shape], Seconds, FacesPerSecond);
+		const double Shown = Shape == 2 ? FMath::Max(Wembit.Face[Shape], Mouth) : Wembit.Face[Shape];
+		Wembit.Model->SetMorphTarget(Shapes[Shape], Shown > 0.01 ? static_cast<float>(Shown) : 0.0f);
+	}
+}
+
 USkeletalMeshComponent* ASimWembitActor::AddModel(int32 Body)
 {
 	USkeletalMeshComponent* Model = NewObject<USkeletalMeshComponent>(this);
@@ -399,7 +489,14 @@ void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature,
 
 	if (bAtOnce || FMath::Abs(Wembit.Age - Wembit.AgeDressed) > 0.05 || (Wembit.Age == Age && Wembit.AgeDressed != Age))
 	{
-		Dress(*Wembit.Model, Creature, Wembit.Age);
+		if (Wembit.Fur)
+		{
+			DressFur(Wembit, Creature, Wembit.Age);
+		}
+		else
+		{
+			Dress(*Wembit.Model, Creature, Wembit.Age);
+		}
 		Wembit.AgeDressed = Wembit.Age;
 	}
 
@@ -407,6 +504,17 @@ void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature,
 	const double Longer = Genes.Looks.FurLength - FLooksGenes().FurLength;
 	const double Fluff = Longer * (Longer > 0.0 ? LongFurShows : ShortFurShows) + BabyFluff * Wembit.Youth;
 	Wembit.Model->SetMorphTarget(TEXT("fur_long"), FMath::Min(Fluff, LongestFur));
+	if (Wembit.Fur)
+	{
+		// The groom has its fur at the longest.
+		const float Share = static_cast<float>(FMath::Clamp(FurAsIs + FurByGene * Longer + FurOfBaby * Wembit.Youth, 0.5, 1.0));
+		if (FMath::Abs(Share - Wembit.FurShare) > 0.01f)
+		{
+			Wembit.FurShare = Share;
+			Wembit.Fur->SetHairLengthScaleEnable(true);
+			Wembit.Fur->SetHairLengthScale(Share);
+		}
+	}
 
 	if (USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance()))
 	{
@@ -981,6 +1089,11 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	const double Chews = Pose.Eat * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock));
 	const double Talks = Pose.Talk * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 4.3 * Pose.Clock));
 	const double Mouth = FMath::Max(Chews, Talks);
+	if (Wembit.Fur)
+	{
+		ShowFace(Wembit, Mouth, Seconds);
+		return;
+	}
 	Wembit.Model->SetMorphTarget(TEXT("mouth_small"), Mouth > 0.02 ? Mouth : 0.0);
 }
 
@@ -1663,6 +1776,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		}
 		Wembit.bSeen = true;
 		Grow(Wembit, Creature, DeltaSeconds);
+		if (Wembit.Fur)
+		{
+			LightFur(Wembit, Creature, DeltaSeconds);
+		}
 		const double Size = Wembit.Size;
 		Wembit.HatchedSeconds += DeltaSeconds;
 		const bool bLeft = Wembit.Speed >= MovesFrom || Wembit.HatchedSeconds > HatchShellSeconds;
