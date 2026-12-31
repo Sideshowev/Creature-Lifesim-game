@@ -65,6 +65,25 @@ namespace
 		}
 	};
 
+	constexpr double TipsPerSecond = 7.0;
+
+	// The way the one looks that has this in its paws, or eats it where it lies. None if there is no such one.
+	FVector AwayFromEater(const FWorld& World, int ObjectId, int Holder)
+	{
+		for (int Index = 0; Index < World.GetCreatureCount(); ++Index)
+		{
+			const FWorldCreature& One = World.GetCreatureAt(Index);
+			const int Focus = One.Creature.GetFocusKind();
+			const bool bEats = Holder == SimWorld::NoCreature && One.Creature.GetAction() == EAction::Eat && !One.Creature.IsSleeping() && !One.Creature.IsDead() && Focus >= 0 && Focus < SimTypes::ObjectKindCount
+				&& One.Sensed[static_cast<std::size_t>(Focus)].bTouching && One.Sensed[static_cast<std::size_t>(Focus)].ObjectId == ObjectId;
+			if (One.Id == Holder || bEats)
+			{
+				return FRotator(bEats ? 22.0 : 0.0, ASimValleyActor::ToYaw(One.Facing), 0.0).Vector();
+			}
+		}
+		return FVector::ZeroVector;
+	}
+
 	// Bushes differ a little in size. The first number of each plant's own stream.
 	double TakePlantSize(FRandomStream& Chance)
 	{
@@ -330,10 +349,25 @@ void ASimGrowthActor::DrawLoose(const FWorld& World, double Seconds)
 
 		if (Type.Kind == EObjectKind::Fruit)
 		{
+			// Who holds it or bites into it tips the stalk away from its own face. So it stays, as nothing sets it up again.
+			const FVector Away = bInMouth ? Way : AwayFromEater(World, Object.Id, Eater);
+			if (!Away.IsNearlyZero() && !Valley->IsOnGround(Object.Id))
+			{
+				// The leaf hangs down from a held one, and lies to the side of one on the ground.
+				const FVector Leaf = bInMouth || Eater != SimWorld::NoCreature ? FVector::DownVector : FVector::CrossProduct(FVector::UpVector, Away);
+				const FQuat Lies = FRotationMatrix::MakeFromZX(Away, Leaf).ToQuat();
+				Next.Rolled = FMath::QInterpTo(Next.Rolled, Thing.Turn.Inverse() * Lies, Seconds, TipsPerSecond);
+				Now.Add(Object.Id, Next);
+			}
+			const FVector Core(0.0, 0.0, 0.10);
+			const auto Tipped = [&Thing, &Next, &Core](const FVector& Place, const FQuat& Lean, const FVector& Across)
+			{
+				return Thing.Put(Core + Next.Rolled.RotateVector(Place - Core), Next.Rolled * Lean, Across);
+			};
 			const bool bOld = Type.RotSeconds > 0.0 && Object.AgeSeconds > 0.7 * Type.RotSeconds;
-			Placed[bOld ? OldFruit : Fruit].Add(Thing.Put(FVector(0.0, 0.0, 0.10), FQuat::Identity, FVector(0.20)));
-			Placed[Stalk].Add(Thing.Put(FVector(0.0, 0.0, 0.22), FQuat::Identity, FVector(0.018, 0.018, 0.06)));
-			Placed[FruitLeaf].Add(Thing.Put(FVector(0.05, 0.0, 0.225), FQuat(FVector::RightVector, FMath::DegreesToRadians(30.0)), FVector(0.09)));
+			Placed[bOld ? OldFruit : Fruit].Add(Tipped(Core, FQuat::Identity, FVector(0.20)));
+			Placed[Stalk].Add(Tipped(FVector(0.0, 0.0, 0.22), FQuat::Identity, FVector(0.018, 0.018, 0.06)));
+			Placed[FruitLeaf].Add(Tipped(FVector(0.05, 0.0, 0.225), FQuat(FVector::RightVector, FMath::DegreesToRadians(30.0)), FVector(0.09)));
 		}
 		else if (Type.Kind == EObjectKind::Food)
 		{

@@ -13,7 +13,7 @@ struct FShownThing
 	double Seconds = 1000.0; // Since it was taken or let go.
 	int Holder = Nobody;     // The id of the wembit, or one of the two above.
 	bool bShown = false;
-	FQuat Rolled = FQuat::Identity; // How far a ball has turned by rolling, seen from the ball itself.
+	FQuat Rolled = FQuat::Identity; // How far a ball has turned by rolling, or a fruit was tipped, seen from the thing itself.
 
 	// Gives the place to draw it at in this frame. One that rolls takes a moment to get where a push has sent it.
 	FVector Move(const FVector& To, int NewHolder, double Passed, double FallSeconds = 0.28, bool bRolls = false)
