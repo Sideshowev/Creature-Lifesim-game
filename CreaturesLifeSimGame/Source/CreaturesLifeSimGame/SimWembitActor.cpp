@@ -183,6 +183,7 @@ namespace
 	constexpr double OffFlat = 19.5;          // The same for a flat side, so that its head stays out of that.
 	constexpr double TorsoTall = 11.0;         // and to its top.
 	constexpr double TorsoFlatter = 6.0;      // Added to that along the side of one that lies.
+	constexpr double HoldsHighest = 0.2;      // Nobody holds it higher than this share of the way to its top.
 	constexpr double TorsoBelow = 2.4;        // Its middle, below the chest bone.
 	constexpr double HoldsFrom = 22.0;       // It puts its arms round another from so near, from its middle to the other's side,
 	constexpr double SitsToHoldBelow = 0.85; // It sits down to hold one that is smaller than this share of itself.
@@ -909,12 +910,12 @@ bool ASimWembitActor::HoldsClose(FShownWembit& Wembit) const
 	}
 	// Each holds the other where its own hands are: a small one low, a big one high on the back, so that it need not bend far.
 	const double Hands = Wembit.Model->GetBoneLocation(TEXT("upperarm_l")).Z + 2.0 * Scale;
-	const double Below = FMath::Clamp((Middle.Z - Hands) / (TorsoTall * Theirs), -0.2, 0.7);
+	const double Below = FMath::Clamp((Middle.Z - Hands) / (TorsoTall * Theirs), -HoldsHighest, 0.7);
 	Pose.GripLies = Wembit.Model->GetComponentTransform().InverseTransformPosition(Middle);
 	Pose.GripAside = FVector::ZeroVector;
 	Pose.GripAway = 1.0;
 	Pose.GripAtMouth = 0.0;
-	Pose.GripRound = Build.TorsoRound * Theirs / Scale;
+	Pose.GripRound = (Build.TorsoRound - Build.TorsoNarrows * FMath::Max(0.0, -Below / HoldsHighest)) * Theirs / Scale;
 	Pose.GripTall = TorsoTall * Theirs / Scale;
 	Pose.GripShape = EWembitGripShape::Round;
 	Pose.GripUnder = Below / FMath::Sqrt(1.0 - Below * Below);
