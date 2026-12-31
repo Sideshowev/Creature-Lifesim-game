@@ -72,6 +72,7 @@ struct FShownWembit
 	int32 Body = 0; // Which of the bodies it has.
 	float FurShare = 1.0f; // Of its full length.
 	double FurGlow = -1.0;
+	double FurPaler = -1.0;
 	double YawnIn = 6.0; // Seconds. Below zero it yawns.
 	double YawnCaught = 0.0; // Chance that the yawn it caught from another goes on to a third. None: it caught no yawn.
 	double YawnedSeconds = 60.0; // Since its last yawn.

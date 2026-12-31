@@ -175,6 +175,7 @@ namespace
 	constexpr double FurGlowsByDay = 0.28;
 	constexpr double FurGlowsAtNight = 0.012;
 	constexpr double FurGlowsByLamp = 0.04;
+	constexpr double FurPalerAtNight = 0.55;  // The light of lamps turns pale fur yellow, and not the skin beside it.
 	constexpr float FurSeenFrom = 3000.0f;    // Centimetres. Farther off the new ones show their painted skin.
 	constexpr double LegReaches = 5.4;        // Farther than this no foot stays behind.
 	constexpr double SlidesSeconds = 0.14;    // From one push to the next its hands take so long.
@@ -452,14 +453,17 @@ void ASimWembitActor::LightFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	const double Outside = FMath::Lerp(FurGlowsAtNight, FurGlowsByDay, World.GetDaylight());
 	const double Goes = SimOpenValley::IsCottage(World, Creature.Area) ? FMath::Max(FurGlowsByLamp, 0.3 * Outside) : Outside;
 	const double Now = Wembit.FurGlow < 0.0 ? Goes : FMath::FInterpTo(Wembit.FurGlow, Goes, Seconds, 3.0);
-	if (FMath::Abs(Now - Wembit.FurGlow) < 0.0005)
+	const double Paler = FurPalerAtNight * (1.0 - World.GetDaylight());
+	if (FMath::Abs(Now - Wembit.FurGlow) < 0.0005 && FMath::Abs(Paler - Wembit.FurPaler) < 0.005)
 	{
 		return;
 	}
 	Wembit.FurGlow = Now;
+	Wembit.FurPaler = Paler;
 	if (UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Wembit.Fur->GetMaterial(0)))
 	{
 		Look->SetScalarParameterValue(TEXT("Fill"), static_cast<float>(Now));
+		Look->SetScalarParameterValue(TEXT("Paler"), static_cast<float>(Paler));
 	}
 }
 
