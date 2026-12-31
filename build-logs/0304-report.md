@@ -32,3 +32,10 @@ covers it.
 ## Questions
 
 - Up close the antennae of a baby can go through the brow of a big cream parent.
+
+## Added later
+
+As first pushed, this branch and 0305 did not build from a fresh copy: `SimWembitAnim.cpp` and
+`SimWembitActor.cpp` both had a `TorsoTall` and a `TorsoBelow`. Unreal compiles changed files on their
+own and the others merged, so the full rebuild before the push did not show it. The names in
+`SimWembitAnim.cpp` are changed, and a build with all files merged (`-DisableAdaptiveUnity`) passed.
