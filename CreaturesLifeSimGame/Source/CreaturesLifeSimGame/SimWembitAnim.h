@@ -10,9 +10,42 @@ class UAnimSequence;
 // The side of a thing that the hands lie on. Face is its own.
 enum class EWembitGripShape : uint8 { Round, Upright, Flat, Face };
 
+// The measures of one body, in the model's own centimetres. The first is the wembit that the animations were made for.
+struct FWembitBuild
+{
+	FVector Hips = FVector(0.0, -8.6, 3.5); // From the root, as that bone sees it, where the animations have them when it stands.
+	double Leg = 8.63;           // From the hip down to the ankle. The foot below it stays flat.
+	double AnkleAhead = 0.8;     // Of the hip.
+	FVector2D Foot = FVector2D(4.1, 4.2); // Where the left one stands: to its left, and ahead.
+	double StepsDownMost = 2.6;  // A long step lets the hips down so far at most,
+	double CrouchesMost = 4.2;   // and the knees so far for a low thing.
+	double StepsHigh = 1.0;      // Share of the height that a foot is lifted and the body hops. Short legs do less.
+
+	double BellyAhead = 7.55;    // From the chest bone to the fur in front.
+	double HugsBelow = 1.2;      // The middle of what it hugs, below the chest bone.
+	double ChinAbove = 8.1;      // Nothing that it carries comes higher than this above the chest bone.
+	double MouthAhead = 9.2;     // From the head bone to the lips.
+	double MouthAbove = 3.0;
+	double FaceRound = 9.2;      // Its face is a part of a round thing, so wide,
+	double FaceTall = 7.0;       // so high,
+	double FaceAbove = 4.6;      // and with its middle so far above the bone of the head.
+
+	// Of each hand, as the hand bone sees it: the middle of the palm, the way the palm faces, and the way the fingers point.
+	FVector PalmAt[2] = { FVector(-1.516, -1.079, -1.024), FVector(1.825, -1.507, -0.996) };
+	FVector PalmFaces[2] = { FVector(-0.862, 0.397, -0.315), FVector(0.891, 0.247, -0.382) };
+	FVector FingersPoint[2] = { FVector(-0.208, -0.963, -0.144), FVector(0.144, -0.965, -0.202) };
+	double FingerThick = 0.46;   // From its middle to its skin.
+
+	static const FWembitBuild& Old();
+	static const FWembitBuild& Russet();
+	static const FWembitBuild& Cream();
+};
+
 // What to show in one frame. Times are in seconds, metres at the model's own size, and a share is from 0 to 1.
 struct FWembitPose
 {
+	const FWembitBuild* Build = &FWembitBuild::Old(); // The body it has. Never null.
+
 	const UAnimSequence* Stand = nullptr;    // How it stands, with its mood.
 	const UAnimSequence* OldStand = nullptr; // What it is easing out of, if anything.
 	double StandTime = 0.0;
@@ -147,11 +180,11 @@ public:
 	FVector GripFromHands[2] = { FVector::ZeroVector, FVector::ZeroVector }; // The same, as the bone of each hand sees it.
 
 	// How far it gets while each foot goes round once.
-	static FVector FootRests(int32 Side, double Width); // On the ground below its ankle, as the model sees it.
+	static FVector FootRests(const FWembitBuild& Build, int32 Side, double Width); // On the ground below its ankle, as the model sees it.
 	static double MetresPerRound(double HalfStep, double Scamper);
 
 	// How far its body comes down when it sits, in metres at the model's own size.
-	static double SitsDown(double Sit);
+	static double SitsDown(const FWembitBuild& Build, double Sit);
 
 	// Eases into it. Refused, with false, while it is still easing into the last one.
 	bool SetStand(UAnimSequence* InStand, double Start, double InRate);

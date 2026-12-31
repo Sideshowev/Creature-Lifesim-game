@@ -6,6 +6,9 @@
 
 class ASimValleyActor;
 class FWorld;
+class UGroomAsset;
+class UGroomBindingAsset;
+class UGroomComponent;
 class UAnimSequence;
 class UMaterialInterface;
 class USkeletalMesh;
@@ -32,6 +35,28 @@ struct FShownFoot
 	bool bOnTheSpot = false; // A small step that does not go with the walk.
 };
 
+// One body that a wembit can have, and how it stands in each mood.
+USTRUCT()
+struct FWembitBody
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Mesh;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAnimSequence>> Stands; // In the order of EWembitMood.
+
+	UPROPERTY()
+	TObjectPtr<UGroomAsset> Fur;
+
+	UPROPERTY()
+	TObjectPtr<UGroomBindingAsset> FurBinding;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> FurLook;
+};
+
 // One wembit on screen.
 USTRUCT()
 struct FShownWembit
@@ -40,6 +65,11 @@ struct FShownWembit
 
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Model;
+
+	UPROPERTY()
+	TObjectPtr<UGroomComponent> Fur; // Only the new ones have any.
+
+	int32 Body = 0; // Which of the bodies it has.
 
 	FVector LastPlace = FVector::ZeroVector;
 	double Yaw = 0.0;          // The way the model faces. It turns after the wembit itself, which can turn at once.
@@ -155,7 +185,9 @@ public:
 	void PlaceWhatIsHeld() const;
 
 private:
-	USkeletalMeshComponent* AddModel();
+	USkeletalMeshComponent* AddModel(int32 Body);
+	int32 BodyOf(const FWorldCreature& Creature) const; // By its genes, so that a baby takes after its parents.
+	void AddFur(FShownWembit& Wembit) const;
 	void Dress(USkeletalMeshComponent& Model, const FWorldCreature& Creature, double Grey) const; // In its own colours and shape.
 	void Grow(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const;        // All at once with a negative time.
 	void ShowMoves(FShownWembit& Wembit, const FWorldCreature& Creature, EWembitMood Mood, double Scale, double Seconds);
@@ -185,16 +217,15 @@ private:
 	UPROPERTY()
 	TObjectPtr<ASimValleyActor> Valley;
 
+	// The old wembit alone, or the two new ones.
 	UPROPERTY()
-	TObjectPtr<USkeletalMesh> Mesh;
+	TArray<FWembitBody> Bodies;
+
+	bool bNewLook = false;
 
 	// The materials that take a coat's colours: body, fur and face. Without them every wembit looks alike.
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInterface>> Coats;
-
-	// One for each mood.
-	UPROPERTY()
-	TArray<TObjectPtr<UAnimSequence>> Stands;
 
 	// By the wembit's id.
 	UPROPERTY()

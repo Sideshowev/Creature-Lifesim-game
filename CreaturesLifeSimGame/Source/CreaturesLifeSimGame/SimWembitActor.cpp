@@ -7,6 +7,12 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "GroomAsset.h"
+#include "GroomBindingAsset.h"
+#include "GroomComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSimWembit, Log, All);
@@ -142,6 +148,7 @@ namespace
 	constexpr double StepsUpLongest = 1.1;    // Seconds. Then it lets it be.
 	constexpr double StepSeconds = 0.17;      // For a small step on the spot.
 	constexpr double StepsFrom = 1.1;         // It takes one when a foot stands so far off, in the model's own centimetres.
+	constexpr float FurSeenFrom = 3000.0f;    // Centimetres. Farther off the new ones show their painted skin.
 	constexpr double LegReaches = 5.4;        // Farther than this no foot stays behind.
 	constexpr double SlidesSeconds = 0.14;    // From one push to the next its hands take so long.
 	constexpr double StandsOff = 12.5;        // From the middle of its feet to the near side of the thing, in the model's own centimetres.
@@ -230,17 +237,43 @@ ASimWembitActor::ASimWembitActor()
 void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 {
 	Valley = InValley;
-	Mesh = LoadQuietly<USkeletalMesh>(TEXT("/Game/Wembit/SK_Wembit.SK_Wembit"));
+	bNewLook = FParse::Param(FCommandLine::Get(), TEXT("NewWembits"));
 
 	// In the order of EWembitMood.
 	static const TCHAR* const Names[] = { TEXT("Idle"), TEXT("Happy"), TEXT("Sleepy"), TEXT("Hungry"), TEXT("Bored"), TEXT("Sad"), TEXT("Scared"), TEXT("Cross"), TEXT("Blink"), TEXT("Curious") };
 	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int>(EWembitMood::Count), "One animation for each mood");
-	bool bReady = Valley && Mesh;
-	Stands.Reset();
-	for (const TCHAR* Name : Names)
+	bool bReady = Valley != nullptr;
+	Bodies.Reset();
+	const auto AddBody = [this, &bReady](const FString& MeshPath, const FString& StandPath)
 	{
-		Stands.Add(LoadQuietly<UAnimSequence>(*FString::Printf(TEXT("/Game/Wembit/Animations/A_Wembit_%s.A_Wembit_%s"), Name, Name)));
-		bReady = bReady && Stands.Last();
+		FWembitBody& Body = Bodies.AddDefaulted_GetRef();
+		Body.Mesh = LoadQuietly<USkeletalMesh>(*MeshPath);
+		bReady = bReady && Body.Mesh;
+		for (const TCHAR* Name : Names)
+		{
+			Body.Stands.Add(LoadQuietly<UAnimSequence>(*(StandPath + Name)));
+			bReady = bReady && Body.Stands.Last();
+		}
+	};
+	if (bNewLook)
+	{
+		// The engine's plain way to gather the light of the sky. With its usual one, fur in the shade goes black beside skin that does not.
+		if (IConsoleVariable* Gathers = IConsoleManager::Get().FindConsoleVariable(TEXT("r.HairStrands.SkyLighting.IntegrationType")))
+		{
+			Gathers->Set(0, ECVF_SetByGameSetting);
+		}
+		for (const TCHAR* Coat : { TEXT("Russet"), TEXT("Cream") })
+		{
+			const FString In = FString::Printf(TEXT("/Game/Wembit/New/%s/"), Coat);
+			AddBody(In + TEXT("SK_") + Coat, In + TEXT("A_") + Coat + TEXT("_"));
+			Bodies.Last().Fur = LoadQuietly<UGroomAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur")));
+			Bodies.Last().FurBinding = LoadQuietly<UGroomBindingAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur_Binding")));
+			Bodies.Last().FurLook = LoadQuietly<UMaterialInterface>(*(In + TEXT("MI_") + Coat + TEXT("_Fur")));
+		}
+	}
+	else
+	{
+		AddBody(TEXT("/Game/Wembit/SK_Wembit"), TEXT("/Game/Wembit/Animations/A_Wembit_"));
 	}
 	Coats.Reset();
 	for (const TCHAR* Part : CoatParts)
@@ -257,17 +290,56 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 	AddTickPrerequisiteActor(Valley); // The valley steps the world first.
 }
 
-USkeletalMeshComponent* ASimWembitActor::AddModel()
+int32 ASimWembitActor::BodyOf(const FWorldCreature& Creature) const
+{
+	if (!bNewLook)
+	{
+		return 0;
+	}
+	// The russet one is dark with warm markings, and slim. The cream one is pale with green ones, and rounder.
+	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
+	const auto Off = [&Looks](double MarkingHue, double Richness, double Lightness, double Build)
+	{
+		return 0.8 * FMath::Square(Looks.MarkingHue - MarkingHue) + FMath::Square(Looks.CoatRichness - Richness) + FMath::Square(Looks.CoatLightness - Lightness) + 0.05 * FMath::Square(Looks.Build - Build);
+	};
+	return Off(0.05, 0.40, 0.70, 0.3) < Off(0.30, 0.20, 0.88, 0.6) ? 0 : 1;
+}
+
+void ASimWembitActor::AddFur(FShownWembit& Wembit) const
+{
+	const FWembitBody& Body = Bodies[Wembit.Body];
+	if (!Body.Fur || !Body.FurBinding)
+	{
+		return;
+	}
+	Wembit.Model->SetVisibleInRayTracing(false); // Its fur is not there either, and a bare one would show in reflections.
+	Wembit.Fur = NewObject<UGroomComponent>(Wembit.Model->GetOwner());
+	Wembit.Fur->SetupAttachment(Wembit.Model);
+	Wembit.Fur->SetMobility(EComponentMobility::Movable);
+	Wembit.Fur->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Wembit.Fur->SetCastShadow(false); // The body below it casts one.
+	Wembit.Fur->SetVisibleInRayTracing(false);
+	Wembit.Fur->SetCullDistance(FurSeenFrom);
+	Wembit.Fur->SetGroomAsset(Body.Fur, Body.FurBinding);
+	Wembit.Fur->SetMaterial(0, Body.FurLook);
+	Wembit.Fur->RegisterComponent();
+}
+
+USkeletalMeshComponent* ASimWembitActor::AddModel(int32 Body)
 {
 	USkeletalMeshComponent* Model = NewObject<USkeletalMeshComponent>(this);
 	Model->SetupAttachment(RootComponent);
 	Model->SetMobility(EComponentMobility::Movable);
 	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Model->SetSkeletalMeshAsset(Mesh);
+	Model->SetSkeletalMeshAsset(Bodies[Body].Mesh);
 	Model->SetAnimInstanceClass(USimWembitAnim::StaticClass());
 	Model->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Model->bEnableUpdateRateOptimizations = true; // Far away it moves in fewer frames.
 	Model->RegisterComponent();
+	if (bNewLook)
+	{
+		CastChecked<USimWembitAnim>(Model->GetAnimInstance())->Pose.Build = Body == 0 ? &FWembitBuild::Russet() : &FWembitBuild::Cream();
+	}
 	Model->AddTickPrerequisiteActor(this); // The bones move after it has been told how.
 	return Model;
 }
@@ -541,7 +613,7 @@ void ASimWembitActor::PlaceFeet(FShownWembit& Wembit, double Seconds)
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		FShownFoot& Foot = Wembit.Feet[Side];
-		const FVector Rests = USimWembitAnim::FootRests(Side, Pose.Width);
+		const FVector Rests = USimWembitAnim::FootRests(*Pose.Build, Side, Pose.Width);
 		const FVector Home = Body.TransformPosition(Rests);
 		if (!bStands || Seconds <= 0.0 || FVector::Dist2D(Home, Foot.Home) > 60.0)
 		{
@@ -585,7 +657,7 @@ void ASimWembitActor::PlaceFeet(FShownWembit& Wembit, double Seconds)
 			Foot.At = FMath::Lerp(Foot.From, To, Way);
 			Foot.Yaw = Foot.FromYaw + FRotator::NormalizeAxis(Wembit.Yaw - Foot.FromYaw) * Way;
 			const double Long = FMath::Clamp(0.35 + FVector::Dist2D(Foot.From, To) / FMath::Max(1.6 * HalfStep, 0.1), 0.0, 1.0);
-			Up = Long * FMath::Lerp(1.4, 2.4, Pose.Scamper) * FMath::Sin(UE_DOUBLE_PI * Foot.Part);
+			Up = Long * Pose.Build->StepsHigh * FMath::Lerp(1.4, 2.4, Pose.Scamper) * FMath::Sin(UE_DOUBLE_PI * Foot.Part);
 			Toes = 14.0 * Forward * FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(2.0 * Foot.Part - 1.0, 0.0, 1.0));
 			Foot.bDown = Foot.Part >= 1.0;
 		}
@@ -920,7 +992,7 @@ void ASimWembitActor::ShowEyesAndBreath(FShownWembit& Wembit, const FWorldCreatu
 		return;
 	}
 	FWembitPose& Pose = Anim->Pose;
-	Pose.Blink = Stands[static_cast<int32>(EWembitMood::Asleep)];
+	Pose.Blink = Bodies[Wembit.Body].Stands[static_cast<int32>(EWembitMood::Asleep)];
 	const bool bAwake = !Creature.Creature.IsSleeping() && !Creature.Creature.IsDead();
 
 	// Now and then, and sometimes twice. This is only for show, so it need not repeat with the world.
@@ -1487,7 +1559,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 	if (Mood != Wembit.Mood && (bAtOnce || Wembit.MoodSeconds >= ShortestMood))
 	{
 		// A sleeper is held halfway through a blink, with its eyes shut.
-		UAnimSequence* Stand = Stands[static_cast<int32>(Mood)];
+		UAnimSequence* Stand = Bodies[Wembit.Body].Stands[static_cast<int32>(Mood)];
 		if (Anim->SetStand(Stand, (bLying ? 0.5 : Own) * Stand->GetPlayLength(), bLying ? 0.0 : 1.0))
 		{
 			Wembit.Mood = Mood;
@@ -1565,7 +1637,9 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		FShownWembit& Wembit = Shown.FindOrAdd(Creature.Id);
 		if (!Wembit.Model)
 		{
-			Wembit.Model = AddModel();
+			Wembit.Body = BodyOf(Creature);
+			Wembit.Model = AddModel(Wembit.Body);
+			AddFur(Wembit);
 			Grow(Wembit, Creature, -1.0);
 			Wembit.ActWait = Creature.ActWaitSteps;
 			Wembit.TouchedAt = Creature.HandTouchedAtStep;
@@ -1608,7 +1682,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		ShowWooing(Wembit, Creature, DeltaSeconds);
 		const double Sit = FMath::Max(FMath::SmoothStep(0.0, 0.5, Wembit.Lying) * FMath::Lerp(1.0, DeadSit, Wembit.Dead), FMath::Max(SettleSit * FMath::SmoothStep(0.0, 1.0, Wembit.Settle), RestSit * FMath::SmoothStep(0.0, 1.0, Wembit.Rests)));
 		const double Lying = FMath::SmoothStep(0.35, 1.0, Wembit.Lying);
-		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(Sit) * Scale + Wembit.Perch * HatchLift);
+		FVector Place = ASimValleyActor::ToUnrealOnFloor(*World, Spot.Area, Spot.Position, Lying * Lying * LyingLift * Size - (1.0 - Lying * Lying) * USimWembitAnim::SitsDown(*CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance())->Pose.Build, Sit) * Scale + Wembit.Perch * HatchLift);
 
 		Place.Z += 100.0 * HopMetres * Size * FMath::Abs(FMath::Sin(UE_DOUBLE_PI * Wembit.HopSeconds / HopLasts));
 		// In the world it is off at once. On screen it turns round first.
@@ -1781,6 +1855,10 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		{
 			if (It.Value().Model)
 			{
+				if (It.Value().Fur)
+				{
+					It.Value().Fur->DestroyComponent();
+				}
 				It.Value().Model->DestroyComponent();
 			}
 			It.RemoveCurrent();
