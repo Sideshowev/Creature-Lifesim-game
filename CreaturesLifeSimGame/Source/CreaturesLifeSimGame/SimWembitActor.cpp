@@ -161,6 +161,7 @@ namespace
 	constexpr double DapplesLight = 0.55;
 	constexpr double PalePartsLight = 0.86;
 	constexpr double PalePartsTaken = 0.11;
+	constexpr double PalePartsDarken = 0.35;  // Share of the color of its coat.
 	constexpr double LeansToGenes = 0.55;     // How far the painted coat goes to the color in the genes.
 	constexpr double GrayWhenOld = 0.75;
 	constexpr double FacesPerSecond = 7.0;
@@ -392,12 +393,16 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	const FLinearColor Mark = FMath::Lerp(Dapples, Own, static_cast<float>(Fewer)); // Few of them, and they sink into the coat.
 	const double Shows = FMath::Max(FMath::SmoothStep(0.02, 0.12, HuesApart(Looks.MarkingHue, DrawnMarks[Wembit.Body])), Fewer) * (bCream ? 1.0 : PalePartsTaken);
 
-	const auto Stain = [&Tint, &Mark, Shows, Grey](UMaterialInstanceDynamic* Look)
+	// A dark coat makes the russet one's pale face and belly only a little darker.
+	const FLinearColor PaleTint = FMath::Lerp(FLinearColor::White, Tint, static_cast<float>(PalePartsDarken));
+
+	const auto Stain = [&Tint, &PaleTint, &Mark, Shows, Grey](UMaterialInstanceDynamic* Look)
 	{
 		FLinearColor Base = FLinearColor::White;
 		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Base))
 		{
 			Look->SetVectorParameterValue(TEXT("Tint"), Base * Tint);
+			Look->SetVectorParameterValue(TEXT("PaleTint"), Base * PaleTint);
 			Look->SetScalarParameterValue(TEXT("Gray"), static_cast<float>(GrayWhenOld * Grey));
 			Look->SetVectorParameterValue(TEXT("Mark"), Mark);
 			Look->SetScalarParameterValue(TEXT("MarkStrength"), static_cast<float>(Shows));
