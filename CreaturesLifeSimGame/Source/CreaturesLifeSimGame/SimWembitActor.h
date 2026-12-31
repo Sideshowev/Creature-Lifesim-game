@@ -17,6 +17,21 @@ struct FWorldObject;
 // What a wembit shows on its face and in how it stands.
 enum class EWembitMood : uint8 { Calm, Happy, Sleepy, Hungry, Bored, Sad, Scared, Cross, Asleep, Curious, Count };
 
+// One foot on screen, in the world.
+struct FShownFoot
+{
+	FVector At = FVector::ZeroVector;
+	FVector Home = FVector::ZeroVector;  // Below its hip, in the last frame.
+	FVector Speed = FVector::ZeroVector; // Of that place, in centimetres per second.
+	FVector From = FVector::ZeroVector;  // Where it was lifted.
+	double Yaw = 0.0;
+	double FromYaw = 0.0;
+	double Part = 0.0;       // Share of its step.
+	double Heel = 0.0;       // Share: its heel is up.
+	bool bDown = true;
+	bool bOnTheSpot = false; // A small step that does not go with the walk.
+};
+
 // One wembit on screen.
 USTRUCT()
 struct FShownWembit
@@ -96,6 +111,12 @@ struct FShownWembit
 	int WorksAct = -1;             // What it does to a thing or to another now, as an EAction: pushes, pulls or hits it. Or -1.
 	int WorksId = -1;              // That thing, or -1.
 	int WorksOther = -1;           // That other wembit, or -1.
+	FVector GripFrom = FVector::ZeroVector; // Where its hands were when it began, against where they go.
+	double GripSlides = 0.0;       // Share of that way that is left.
+	bool bArrived = true;          // It has come near enough since it began.
+	bool bStepsUp = false;         // It is on its way to the thing, and its hands wait.
+	double StepsSeconds = 0.0;     // For so long.
+	FShownFoot Feet[2];            // Left and right.
 	double WorksSeconds = 1000.0;  // Since it began.
 	FVector WorksFrom = FVector::ZeroVector; // Where the middle of the thing was then.
 	double BlinkIn = 1.0;      // Seconds until it blinks, and below zero while it does.
@@ -141,6 +162,8 @@ private:
 	bool HoldsFood(FShownWembit& Wembit, const FWorldCreature& Creature);
 	bool HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
 	void TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const; // With its hands on the thing all the way.
+	static void PlaceFeet(FShownWembit& Wembit, double Seconds);
+	bool StepsUpTo(FShownWembit& Wembit, const FVector& Goes, double Seconds) const;
 	void WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const; // Pushes, pulls or hits, with its hands on it.
 	static FVector2D GetHalfSize(const FWorld& World, const FWorldObject& Thing); // To its side and to its top, in centimetres, as it is drawn.
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.

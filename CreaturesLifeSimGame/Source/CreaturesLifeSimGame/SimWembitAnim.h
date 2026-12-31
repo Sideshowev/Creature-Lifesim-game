@@ -29,6 +29,10 @@ struct FWembitPose
 	double Move = 0.0;       // Share: standing to walking.
 	double Scamper = 0.0;    // Share: walking to scampering, with both feet off the ground between steps.
 	double HalfStep = 0.0;   // Metres a foot is set down ahead of its hip.
+	// Where each foot is, left and right. One that is down stays where it is on the ground while the body goes on.
+	FVector FootGoes[2] = { FVector::ZeroVector, FVector::ZeroVector }; // Centimetres from where it stands at rest, as the model sees it.
+	double FootPitch[2] = { 0.0, 0.0 };  // Degrees: its toes up, or its heel.
+	double FootTurn[2] = { 0.0, 0.0 };   // Degrees from the way the body faces.
 	double LookLeft = 0.0;   // Degrees that the head turns from straight ahead.
 	double LookDown = 0.0;
 	double Trail = 0.0;      // Degrees that ears, feelers and tail lag to the left behind a turn.
@@ -53,6 +57,7 @@ struct FWembitPose
 	double GripAtMouth = 0.0; // Share: it holds the thing up to its mouth, against before its belly.
 	double GripAway = 0.0;   // Share: the thing is where it lies on the ground, against in its arms.
 	FVector GripLies = FVector::ZeroVector; // The middle of the thing there, as the model sees it.
+	FVector GripAside = FVector::ZeroVector; // The hands are still so far from there, on their way from the last thing they did.
 	double GripRound = 6.0;  // Of that thing, from its middle to its side, in the model's own centimetres.
 	double GripTall = 6.0;   // And to its top.
 	double GripLeft = 1.0;   // Share: the left hand is on it too. It strikes with its right one.
@@ -115,9 +120,17 @@ struct FSimWembitAnimProxy : public FAnimInstanceProxy
 	virtual void PostEvaluate(UAnimInstance* Instance) override;
 
 private:
-	void TakeHold(FPoseContext& Output); // Brings the thing before the body and both palms onto it.
+	void TakeHold(FPoseContext& Output); // Brings the thing before the body and both palms onto it. The body bends for it; no arm grows.
+	void PlantFeet(FPoseContext& Output, const FVector (&Goes)[2], double Planted) const; // Bends hips and knees, so that each foot is where it goes.
 
 	FWembitPose Pose;
+	double Seconds = 0.0;  // Since the bones were last worked out.
+	// How the body bends to a thing. It has weight, so it comes there and back in its own time.
+	double Folds = 0.0;    // Degrees, at the hips and the back.
+	double Crouches = 0.0; // Centimetres.
+	double HipsDrop = 0.0; // Centimetres that its step has let it down already.
+	double Turns = 0.0;    // Degrees.
+	FVector FoldsTo = FVector::YAxisVector;
 	FVector GripMiddle = FVector::ZeroVector;
 	FVector GripFromHands[2] = { FVector::ZeroVector, FVector::ZeroVector };
 };
@@ -134,6 +147,7 @@ public:
 	FVector GripFromHands[2] = { FVector::ZeroVector, FVector::ZeroVector }; // The same, as the bone of each hand sees it.
 
 	// How far it gets while each foot goes round once.
+	static FVector FootRests(int32 Side, double Width); // On the ground below its ankle, as the model sees it.
 	static double MetresPerRound(double HalfStep, double Scamper);
 
 	// How far its body comes down when it sits, in metres at the model's own size.

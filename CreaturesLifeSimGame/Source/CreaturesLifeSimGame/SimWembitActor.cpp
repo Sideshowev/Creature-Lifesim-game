@@ -18,7 +18,7 @@ namespace
 	constexpr double ModelYaw = -90.0;        // The model looks along Y, and the game along X.
 	constexpr double MovesFrom = 0.05;        // Metres per second.
 	constexpr double ShortStep = 0.030;       // Half a step in metres, creeping and flat out, at the model's own size.
-	constexpr double FarStep = 0.058;
+	constexpr double FarStep = 0.046;
 	constexpr double ScamperFrom = 0.25;      // Metres per second at the model's own size.
 	constexpr double ScamperAt = 0.9;
 	constexpr double TurnFastest = 420.0;     // Degrees per second.
@@ -138,7 +138,13 @@ namespace
 	constexpr double LetsGoAt = 0.56;
 	constexpr double StandsUpAt = 0.95;       // and until it stands upright again.
 	constexpr double FetchWithin = 110.0;     // Centimetres. What was farther off did not come from the ground before it.
-	constexpr double StandsOff = 13.5;        // From the middle of its feet to the near side of the thing, in the model's own centimetres.
+	constexpr double StepsUpAt = 130.0;       // Centimetres per second, for one of the model's own size that steps up to a thing.
+	constexpr double StepsUpLongest = 1.1;    // Seconds. Then it lets it be.
+	constexpr double StepSeconds = 0.17;      // For a small step on the spot.
+	constexpr double StepsFrom = 1.1;         // It takes one when a foot stands so far off, in the model's own centimetres.
+	constexpr double LegReaches = 5.4;        // Farther than this no foot stays behind.
+	constexpr double SlidesSeconds = 0.14;    // From one push to the next its hands take so long.
+	constexpr double StandsOff = 12.5;        // From the middle of its feet to the near side of the thing, in the model's own centimetres.
 	constexpr double GripSeconds = 0.3;       // Until its hands are on what it takes, or off again.
 	constexpr double WorksFrom = 0.2;         // Seconds until its hands are on what it pushes, pulls or hits,
 	constexpr double PushesUntil = 0.42;      // until a push has sent it off,
@@ -146,7 +152,7 @@ namespace
 	constexpr double HitsUntil = 0.27;        // until a blow has landed,
 	constexpr double LeansUntil = 0.8;        // and how long it leans on what does not move.
 	constexpr double PushesFar = 8.0;         // How far the hands go along with a push, in the model's own centimetres.
-	constexpr double OffOther = 17.0;         // As StandsOff, for another wembit: there have to be two big heads between them.
+	constexpr double OffOther = 14.5;         // As StandsOff, for another wembit: there have to be two big heads between them.
 	constexpr double OffFlat = 19.5;          // The same for a flat side, so that its head stays out of that.
 	constexpr double TorsoRound = 8.2;        // Of another wembit, from its middle to its side, in the model's own centimetres,
 	constexpr double TorsoTall = 11.0;         // and to its top.
@@ -438,12 +444,16 @@ void ASimWembitActor::TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreatu
 		FVector From;
 		const bool bFromGround = !bSame && Valley->FindShownThing(Has, From) && FVector::Dist2D(From, Feet) < FetchWithin && FMath::Abs(From.Z - Feet.Z) < 45.0;
 		Wembit.FetchSeconds = bFromGround ? 0.0 : 1000.0;
+		Wembit.bArrived = !bFromGround;
+		Wembit.StepsSeconds = 0.0;
 		Wembit.FetchAt = bFromGround ? From : Feet;
 	}
 	else if (Has == SimWorld::NoObject && Wembit.HadId != SimWorld::NoObject && bAwake)
 	{
 		Wembit.PutsId = Wembit.HadId;
 		Wembit.FetchSeconds = 0.0;
+		Wembit.bArrived = false;
+		Wembit.StepsSeconds = 0.0;
 	}
 	Wembit.HadId = Has;
 
@@ -504,13 +514,99 @@ void ASimWembitActor::TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreatu
 		// It steps up until the thing is where its arms can get round it.
 		const FVector Way = Wembit.FetchAt - (Feet - Wembit.FetchStep);
 		const double Off = StandsOff * Wembit.Model->GetComponentScale().Z + Anim->Pose.GripRound * Wembit.Model->GetComponentScale().Z;
-		Wembit.FetchStep = Way.GetSafeNormal2D() * FMath::Clamp(Way.Size2D() - Off, -25.0, 70.0) * Wembit.FetchLean;
+		const FVector Goes = Way.GetSafeNormal2D() * FMath::Clamp(Way.Size2D() - Off, -25.0, 70.0);
+		if (StepsUpTo(Wembit, Goes, Seconds))
+		{
+			Wembit.FetchSeconds = 0.0;
+		}
 	}
 	else if (Wembit.WorksAct < 0)
 	{
 		Wembit.FetchStep = FMath::VInterpConstantTo(Wembit.FetchStep, FVector::ZeroVector, Seconds, 120.0);
 		Anim->Pose.Crouch = FMath::FInterpConstantTo(Anim->Pose.Crouch, 0.0, Seconds, 4.0);
 	}
+}
+
+// A foot that is down stays where it is on the ground. It is lifted when its turn comes, and set down where the body will be.
+void ASimWembitActor::PlaceFeet(FShownWembit& Wembit, double Seconds)
+{
+	FWembitPose& Pose = CastChecked<USimWembitAnim>(Wembit.Model->GetAnimInstance())->Pose;
+	const FTransform& Body = Wembit.Model->GetComponentTransform();
+	const double Scale = FMath::Max(Body.GetScale3D().Z, 0.01);
+	const double HalfStep = 100.0 * Pose.HalfStep * Scale;
+	const double Down = 2.0 * Pose.HalfStep / FMath::Max(USimWembitAnim::MetresPerRound(Pose.HalfStep, Pose.Scamper), 0.001); // Share of a round.
+	const bool bMoves = Wembit.Speed > MovesFrom;
+	const bool bStands = FMath::Max3(Pose.Sit, Pose.Curl, Pose.Thrown) < 0.5 && Wembit.ThrownSeconds > ThrowSeconds;
+	const FVector Looks = FRotator(0.0, Wembit.Yaw, 0.0).Vector();
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		FShownFoot& Foot = Wembit.Feet[Side];
+		const FVector Rests = USimWembitAnim::FootRests(Side, Pose.Width);
+		const FVector Home = Body.TransformPosition(Rests);
+		if (!bStands || Seconds <= 0.0 || FVector::Dist2D(Home, Foot.Home) > 60.0)
+		{
+			Foot = FShownFoot();
+			Foot.At = Home;
+			Foot.Home = Home;
+			Foot.Yaw = Wembit.Yaw;
+			Pose.FootGoes[Side] = FVector::ZeroVector;
+			Pose.FootPitch[Side] = 0.0;
+			Pose.FootTurn[Side] = 0.0;
+			continue;
+		}
+		Foot.Speed = FMath::VInterpTo(Foot.Speed, (Home - Foot.Home) / Seconds, Seconds, 14.0);
+		Foot.Home = Home;
+		const FVector Lead = Foot.Speed * (HalfStep / FMath::Max3(100.0 * Wembit.Speed, Foot.Speed.Size2D(), 1.0));
+		const double Forward = FMath::Clamp((Lead | Looks) / HalfStep, 0.0, 1.0);
+		const double Round = FMath::Frac(Pose.Round + 0.5 * Side);
+		const double Off = FVector::Dist2D(Foot.At, Home);
+		if (Foot.bDown)
+		{
+			Foot.Heel = bMoves ? Forward * FMath::SmoothStep(0.55, 1.0, Round / Down) : 0.0; // It rolls off over its toes.
+			const bool bItsTurn = bMoves ? Round >= Down : Wembit.Feet[1 - Side].bDown && (Off > StepsFrom * Scale || FMath::Abs(FRotator::NormalizeAxis(Wembit.Yaw - Foot.Yaw)) > 15.0);
+			if (bItsTurn || Off > LegReaches * Scale)
+			{
+				Foot.bDown = false;
+				Foot.bOnTheSpot = !bMoves || Round < Down;
+				Foot.From = Foot.At;
+				Foot.FromYaw = Foot.Yaw;
+				Foot.Part = 0.0;
+			}
+		}
+		double Up = 0.0;
+		double Toes = 0.0;
+		if (!Foot.bDown)
+		{
+			Foot.bOnTheSpot = Foot.bOnTheSpot || !bMoves;
+			const double Goes = Foot.bOnTheSpot ? Foot.Part + Seconds / StepSeconds : Round < Down ? 1.0 : (Round - Down) / FMath::Max(1.0 - Down, 0.01);
+			Foot.Part = FMath::Clamp(Goes, Foot.Part, FMath::Min(1.0, Foot.Part + Seconds / 0.07));
+			const FVector To = Home + Lead;
+			const double Way = 0.5 - 0.5 * FMath::Cos(UE_DOUBLE_PI * Foot.Part);
+			Foot.At = FMath::Lerp(Foot.From, To, Way);
+			Foot.Yaw = Foot.FromYaw + FRotator::NormalizeAxis(Wembit.Yaw - Foot.FromYaw) * Way;
+			const double Long = FMath::Clamp(0.35 + FVector::Dist2D(Foot.From, To) / FMath::Max(1.6 * HalfStep, 0.1), 0.0, 1.0);
+			Up = Long * FMath::Lerp(1.4, 2.4, Pose.Scamper) * FMath::Sin(UE_DOUBLE_PI * Foot.Part);
+			Toes = 14.0 * Forward * FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(2.0 * Foot.Part - 1.0, 0.0, 1.0));
+			Foot.bDown = Foot.Part >= 1.0;
+		}
+		const double Heel = Foot.bDown ? Foot.Heel : Foot.Heel * (1.0 - FMath::SmoothStep(0.0, 0.5, Foot.Part));
+		Pose.FootGoes[Side] = Body.InverseTransformPosition(FVector(Foot.At.X, Foot.At.Y, Home.Z)) - Rests;
+		Pose.FootGoes[Side].Z = Up + 1.1 * Heel;
+		Pose.FootPitch[Side] = Toes - 26.0 * Heel;
+		Pose.FootTurn[Side] = FMath::Clamp(FRotator::NormalizeAxis(Foot.Yaw - Wembit.Yaw), -45.0, 45.0);
+	}
+}
+
+// It walks the last bit to a thing on its own feet. True while its hands have to wait for that.
+bool ASimWembitActor::StepsUpTo(FShownWembit& Wembit, const FVector& Goes, double Seconds) const
+{
+	const double Scale = Wembit.Model->GetComponentScale().Z;
+	Wembit.FetchStep = FMath::VInterpConstantTo(Wembit.FetchStep, Goes, Seconds, StepsUpAt * Scale);
+	const bool bFar = FVector::Dist2D(Wembit.FetchStep, Goes) > 2.0 * Scale;
+	Wembit.bArrived = Wembit.bArrived || !bFar;
+	Wembit.StepsSeconds += Seconds;
+	Wembit.bStepsUp = !Wembit.bArrived && Wembit.StepsSeconds < StepsUpLongest;
+	return Wembit.bStepsUp;
 }
 
 // It steps up, lays its palms on the near side, and sends the thing off, draws it in or strikes it. In the world the thing goes at once.
@@ -530,6 +626,9 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 		Wembit.WorksId = Sensed.ObjectId;
 		Wembit.WorksOther = Sensed.ObjectId == SimWorld::NoObject ? Sensed.CreatureId : SimWorld::NoCreature;
 		Wembit.WorksSeconds = 0.0;
+		Wembit.bArrived = false;
+		Wembit.StepsSeconds = 0.0;
+		Wembit.GripSlides = Anim->Pose.Grip > 0.0 ? 2.0 : 0.0;
 		if (!Valley->FindShownThing(Wembit.WorksId, Wembit.WorksFrom))
 		{
 			Wembit.WorksFrom = FVector::ZeroVector;
@@ -624,7 +723,15 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	Wembit.FetchAt = Middle;
 	Wembit.FetchFree = 1.0;
 	Pose.GripAway = 1.0;
+	const FVector Lay = Pose.GripLies + Pose.GripAside;
 	Pose.GripLies = Wembit.Model->GetComponentTransform().InverseTransformPosition(Middle);
+	if (Wembit.GripSlides > 1.0)
+	{
+		Wembit.GripFrom = Lay - Pose.GripLies;
+		Wembit.GripSlides = 1.0;
+	}
+	Wembit.GripSlides = FMath::Max(0.0, Wembit.GripSlides - Seconds / SlidesSeconds);
+	Pose.GripAside = Wembit.GripFrom * FMath::SmoothStep(0.0, 1.0, Wembit.GripSlides);
 	Pose.GripRound = Round / Scale;
 	Pose.GripTall = Tall / Scale;
 	Pose.GripShape = Shape;
@@ -635,8 +742,17 @@ void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creatu
 	const double Lean = FMath::SmoothStep(0.0, 0.85 * WorksFrom, Time);
 	Pose.Crouch = Lean * FMath::Clamp((14.0 - Pose.GripLies.Z) / 9.0, 0.0, 1.0);
 	const FVector Way = Middle - StoodAt;
-	const double Off = (Shape == EWembitGripShape::Flat ? (StoodAt - Middle) | Faces : Way.Size2D() - Round) - (Other ? OffOther : Shape == EWembitGripShape::Flat ? OffFlat : StandsOff) * Scale;
-	Wembit.FetchStep = FMath::Lerp(Wembit.FetchStep, (Shape == EWembitGripShape::Flat ? -Faces : Way.GetSafeNormal2D()) * FMath::Clamp(Off, -25.0, 70.0), Lean);
+	const double OffBy = (Shape == EWembitGripShape::Flat ? (StoodAt - Middle) | Faces : Way.Size2D() - Round) - (Other ? OffOther : Shape == EWembitGripShape::Flat ? OffFlat : StandsOff) * Scale;
+	const FVector Goes = (Shape == EWembitGripShape::Flat ? -Faces : Way.GetSafeNormal2D()) * FMath::Clamp(OffBy, -25.0, 70.0);
+	if (StepsUpTo(Wembit, Goes, Seconds))
+	{
+		Wembit.WorksSeconds = 0.0;
+	}
+	else if (!Wembit.bArrived)
+	{
+		Wembit.WorksAct = -1; // It got away.
+		Wembit.WorksSeconds = 1000.0;
+	}
 }
 
 void ASimWembitActor::PlaceWhatIsHeld() const
@@ -756,7 +872,15 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	HugsWhatItCarries(Wembit, Creature);
 	TakesUpOrPutsDown(Wembit, Creature, Seconds);
 	WorksAt(Wembit, Creature, bBegins && bTouching, Seconds);
+	if (Wembit.WorksAct < 0 && Wembit.PutsId == SimWorld::NoObject && Wembit.FetchSeconds > LiftsUntil)
+	{
+		Wembit.bStepsUp = false;
+	}
 	const bool bWorks = Wembit.WorksAct >= 0;
+	if (!bWorks)
+	{
+		Pose.GripAside = FVector::ZeroVector;
+	}
 	if (!bWorks && Wembit.InHandsId != SimWorld::NoObject)
 	{
 		Pose.GripShape = EWembitGripShape::Round;
@@ -765,7 +889,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		Pose.bGripStays = false;
 	}
 	Ease(Pose.Holds, bEatsFromHands);
-	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, Wembit.InHandsId != SimWorld::NoObject || bWorks ? 1.0 : 0.0, Seconds, 1.0 / (bWorks ? 0.85 * WorksFrom : GripSeconds));
+	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, (Wembit.InHandsId != SimWorld::NoObject || bWorks) && !(Wembit.bStepsUp && Wembit.PutsId == SimWorld::NoObject) ? 1.0 : 0.0, Seconds, 1.0 / (bWorks ? 0.85 * WorksFrom : GripSeconds));
 	Wembit.Model->bEnableUpdateRateOptimizations = Wembit.InHandsId == SimWorld::NoObject && !bWorks; // A frame left out, and the hands are beside the thing.
 	Ease(Pose.GripAtMouth, bEatsFromHands);
 	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
@@ -779,7 +903,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 	Ease(Pose.Talk, bTalks);
 	Ease(Pose.Pant, bAwake && Creature.BreathStepsLeft > 0);
 	Pose.Effort = Wembit.EffortSeconds < EffortLasts ? FMath::Sin(UE_DOUBLE_PI * Wembit.EffortSeconds / EffortLasts) : 0.0;
-	Pose.Clock = FMath::Fmod(Pose.Clock + Seconds, 1000.0);
+	Pose.Clock = FMath::Fmod((Pose.Clock > 0.0 ? Pose.Clock : 37.3 * Creature.Id) + Seconds, 1000.0); // No two of them move in step.
 
 	// The mouth cannot open, so it goes small and wide. At zero the mood has the mouth again.
 	const double Chews = Pose.Eat * (0.5 + 0.5 * FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock));
@@ -1647,6 +1771,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		{
 			Anim->Pose.Sit = Sit;
 			Anim->Pose.Curl = Lying * FMath::Lerp(1.0, DeadCurl, Wembit.Dead);
+			PlaceFeet(Wembit, DeltaSeconds);
 		}
 	}
 

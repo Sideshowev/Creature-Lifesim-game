@@ -10,6 +10,16 @@ namespace
 	constexpr double ShutAt = 0.133; // Seconds into the blink, where the eyes are shut.
 	constexpr double StandEaseSeconds = 0.4;
 	constexpr double WembitLegMetres = 0.0863;   // From the hip down to the ankle. The foot below it stays flat.
+	constexpr double LegNearlyStraight = 0.985;
+	constexpr double StepsDownMost = 2.6;        // Centimetres that a long step lets the hips down at most.
+	constexpr double KneesSoft = 0.25;           // Centimetres that the hips hang lower than on stiff legs.
+	constexpr double FoldsMost = 55.0;           // Degrees that hips and back bend together to reach a thing,
+	constexpr double CrouchesMost = 4.2;         // centimetres that the knees let it down for that,
+	constexpr double TurnsMost = 30.0;           // and degrees that it turns the shoulder of one hand ahead.
+	constexpr double BodyFollows = 26.0;         // How fast it comes to that. More is faster.
+	constexpr double NodsMost = 20.0;            // The head comes down to the hands so far.
+	constexpr double BitesAhead = 0.45;          // It holds its food under its chin: the middle is this far before its lips,
+	constexpr double BitesBelow = 0.85;          // and this far below them, as shares of its size.
 	const FVector HipsWere(0.0, -8.6, 3.5);      // From the root, where the animations have them when it stands.
 	constexpr double AnkleAhead = 0.008;         // Metres that the ankle stands ahead of the hip.
 	constexpr double StandingWalking = 0.60;     // The part of a round that a foot is on the ground.
@@ -28,9 +38,7 @@ namespace
 	constexpr double PushRound = 20.0;           // The same for one that it only pushes.
 	constexpr double FlatApart = 3.6;            // From the middle to each hand on a flat side.
 	constexpr double UnderIt = 0.22;             // The hands are a little below the middle.
-	constexpr double ShoulderGives = 1.6;
-	constexpr double ArmStretches = 1.2;         // Its arms are short and soft.
-	constexpr double ArmNearlyStraight = 0.97;
+	constexpr double ArmNearlyStraight = 0.985;
 	constexpr double WristEasy = 26.0;           // Degrees: a wrist that bends so far costs as much as
 	constexpr double TwistEasy = 60.0;           // an arm that twists so far,
 	constexpr double RollEasy = 45.0;            // a hand that lies so far from the way it would like to,
@@ -52,8 +60,6 @@ namespace
 	constexpr double FaceRound = 9.2;            // Its face is a part of a round thing, so wide,
 	constexpr double FaceTall = 7.0;             // so high,
 	constexpr double FaceAbove = 4.6;            // and with its middle so far above the bone of the head.
-	constexpr double KnuckleGives = 1.05;        // The hand cups itself round a thing that a finger is too short for.
-	constexpr double KnuckleYields = 1.0;        // It spreads as far for one that would be inside the thing.
 	constexpr double FingerCloses = 80.0;        // and towards the palm.
 
 	void CurlFinger(FPoseContext& Output, const FName (&Names)[2], const FVector& Palm, double First, double Second)
@@ -73,6 +79,57 @@ namespace
 		const FVector Hinge = FVector::CrossProduct(Output.Pose[TipBone].GetTranslation(), Palm).GetSafeNormal();
 		Output.Pose[Knuckle].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(First)) * Output.Pose[Knuckle].GetRotation()).GetNormalized());
 		Output.Pose[TipBone].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(Second)) * Output.Pose[TipBone].GetRotation()).GetNormalized());
+	}
+
+	FCompactPoseBoneIndex FindBone(const FPoseContext& Output, const FName& Name)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		const int32 Found = Bones.GetPoseBoneIndexForBoneName(Name);
+		return Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+	}
+
+	// Where a bone is, as the whole model sees it.
+	FTransform WholeOf(const FPoseContext& Output, FCompactPoseBoneIndex Bone)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		FTransform At = Output.Pose[Bone];
+		for (FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone); Parent != INDEX_NONE; Parent = Bones.GetParentBoneIndex(Parent))
+		{
+			At = At * Output.Pose[Parent];
+		}
+		return At;
+	}
+
+	FVector RestOf(const FPoseContext& Output, FCompactPoseBoneIndex Bone)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		FTransform At = Bones.GetRefPoseTransform(Bone);
+		for (FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone); Parent != INDEX_NONE; Parent = Bones.GetParentBoneIndex(Parent))
+		{
+			At = At * Bones.GetRefPoseTransform(Parent);
+		}
+		return At.GetLocation();
+	}
+
+	FQuat AboveOf(const FPoseContext& Output, FCompactPoseBoneIndex Bone)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		FQuat Above = FQuat::Identity;
+		for (FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone); Parent != INDEX_NONE; Parent = Bones.GetParentBoneIndex(Parent))
+		{
+			Above = Output.Pose[Parent].GetRotation() * Above;
+		}
+		return Above;
+	}
+
+	// Turns a bone, and all that hangs on it, the way the whole model sees it.
+	void TurnWhole(FPoseContext& Output, FCompactPoseBoneIndex Bone, const FQuat& Turn)
+	{
+		if (Bone != INDEX_NONE)
+		{
+			const FQuat Above = AboveOf(Output, Bone);
+			Output.Pose[Bone].SetRotation((Above.Inverse() * Turn * Above * Output.Pose[Bone].GetRotation()).GetNormalized());
+		}
 	}
 
 	double StandingShare(double Scamper)
@@ -102,6 +159,7 @@ void FSimWembitAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
 	Pose = CastChecked<USimWembitAnim>(Instance)->Pose;
+	Seconds += DeltaSeconds;
 }
 
 bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
@@ -201,42 +259,45 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double SinceLanding = FMath::Frac(2.0 * Pose.Round) * 0.5;
 	const double InAir = SinceLanding > Standing ? FMath::Sin(UE_DOUBLE_PI * (SinceLanding - Standing) / FMath::Max(0.5 - Standing, 0.01)) : 0.0;
 	const double Hop = 0.022 * Run * InAir;
-	const double Bob = Walk * 0.004 * FMath::Cos(2.0 * Beat) + Hop - Run * 0.006 * (1.0 - InAir);
 	const double Rock = (Walk * (7.0 + 5.0 * Pose.Stoop) + Run * 4.0) * FMath::Sin(Beat); // An old one waddles.
 	const double Sway = (Walk * 6.0 + Run * 9.0) * FMath::Cos(Beat);
 	const double Lean = Walk * 3.0 + Run * 11.0;
 
-	Bend(Pelvis, Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown), FVector(0.0, 0.0, Bob));
+	// Where each foot goes, in centimetres from where it stands. On the ground it keeps still while the body passes over it.
+	const double Planted = 1.0 - FMath::Clamp(FMath::Max3(Pose.Sit, Pose.Thrown, Pose.Curl), 0.0, 1.0);
+	FVector FootGoes[2];
+	const double LegLong = 100.0 * FMath::Sqrt(FMath::Square(WembitLegMetres) + FMath::Square(AnkleAhead));
+	double HipsHigh = 1000.0;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		FootGoes[Side] = Pose.FootGoes[Side];
+		const double High = FootGoes[Side].Z;
+		const double Aside = FMath::Min(FVector2D(FootGoes[Side].X, FootGoes[Side].Y + 100.0 * AnkleAhead).Size(), 0.9 * LegLong);
+		FootGoes[Side].Z += 100.0 * Hop;
+		HipsHigh = FMath::Min(HipsHigh, High + FMath::Sqrt(FMath::Square(LegNearlyStraight * LegLong) - FMath::Square(Aside)));
+	}
+	// The hips come down as far as the longer of the two steps needs, and up again over the leg that stands.
+	const double Drop = Planted * FMath::Clamp(100.0 * WembitLegMetres - HipsHigh, KneesSoft, StepsDownMost);
+	HipsDrop = Drop;
+	const double Bob = Hop - 0.01 * Drop;
+
+	// It stands with its weight on one leg for a while, and then on the other. Walking, its hips go over the foot that is down.
+	const double Rests = Planted * (1.0 - Pose.Move) * (1.0 - Pose.Grip) * (1.0 - Pose.Cower);
+	const double OnLeg = Rests * FMath::Tanh(2.4 * FMath::Sin(UE_DOUBLE_TWO_PI * 0.085 * Pose.Clock));
+	const double Follows = Rests * FMath::Tanh(2.4 * FMath::Sin(UE_DOUBLE_TWO_PI * (0.085 * Pose.Clock - 0.035))); // The chest comes after the hips.
+	const double OverFoot = Walk * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round - 0.5 * Standing));
+	Bend(Pelvis, Around(Z, Sway) * Around(Y, Rock - 3.5 * OnLeg) * Around(X, 28.0 * Pose.Thrown), FVector(0.01 * (0.75 * OnLeg + 0.7 * OverFoot), 0.0, Bob));
+	Bend(Spine, Around(Y, 2.0 * OnLeg + 1.5 * Follows));
+	Bend(Chest, Around(Y, 2.5 * Follows) * Around(Z, 3.0 * Follows));
+	Bend(Head, Around(Y, -2.5 * Follows));
 	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean - 20.0 * Pose.Stoop));
 	Bend(Chest, Around(Z, -0.8 * Sway) * Around(Y, -0.6 * Rock));
 
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		const double At = FMath::Frac(Pose.Round + 0.5 * Side);
-		double Ahead = Pose.HalfStep;
-		double Up = 0.0;
-		double Toe = 0.0;
-		if (At < Standing)
-		{
-			Ahead *= 1.0 - 2.0 * At / Standing; // Straight back, as fast as the ground goes.
-		}
-		else
-		{
-			const double Swing = (At - Standing) / (1.0 - Standing);
-			Ahead *= -FMath::Cos(UE_DOUBLE_PI * Swing);
-			Up = FMath::Lerp(0.014, 0.024, Pose.Scamper) * FMath::Sin(UE_DOUBLE_PI * Swing);
-			Toe = -30.0 * FMath::Sin(UE_DOUBLE_TWO_PI * Swing);
-		}
-		Ahead *= Pose.Move;
-		// The turn that puts the ankle that far ahead of where it stands, and what that does to its height.
-		const double Long = FMath::Sqrt(FMath::Square(WembitLegMetres) + FMath::Square(AnkleAhead));
-		const double Swung = FMath::Asin(FMath::Clamp((Ahead + AnkleAhead) / Long, -0.95, 0.95)) - FMath::Atan2(AnkleAhead, WembitLegMetres);
-		const double Raised = WembitLegMetres * (1.0 - FMath::Cos(Swung)) + AnkleAhead * FMath::Sin(Swung);
-		// The hip has gone where the body went. The foot has not.
+		// Sitting or thrown it has its legs out. Else they are set at the end, when the hips are where they will be.
 		const double Kick = Pose.Thrown * (Side == 0 ? 50.0 : 35.0) + Pose.Sit * SitKick;
-		const FQuat Leg = Around(X, Kick) * FQuat(X, Swung) * (Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown)).Inverse();
-		Bend(Thighs[Side], Leg, FVector(0.0, 0.0, Up * Pose.Move - Bob - Raised));
-		Bend(Feet[Side], Around(X, Toe * Pose.Move) * FQuat(X, -Swung));
+		Bend(Thighs[Side], Around(X, Kick) * (Around(Z, Sway) * Around(Y, Rock) * Around(X, 28.0 * Pose.Thrown)).Inverse());
 
 		// Each arm goes with the other side's leg, and both fly up when it is thrown.
 		const double Out = Side == 0 ? 1.0 : -1.0;
@@ -256,7 +317,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Down = Pose.Eat * FMath::Lerp(16.0 + 14.0 * Pose.Effort, 3.0, Pose.Holds) + Pose.EatsLow * 12.0 * (1.0 - Pose.Effort) + Pose.Push * (8.0 + 14.0 * Pose.Effort) - Pose.Pull * (4.0 + 18.0 * Pose.Effort)
 		+ Pose.Grab * (26.0 + 14.0 * Pose.Effort) + 30.0 * Pose.Crouch + Pose.Hit * 14.0 * Pose.Effort + Pose.Pant * (14.0 + 3.0 * Puff);
 	Bend(Spine, Around(X, -0.6 * Down + 7.0 * Pose.Carry)); // It leans back against what it carries.
-	Bend(Chest, Around(X, -0.4 * Down) * Around(Z, 22.0 * Pose.Hit * Pose.Effort));
+	Bend(Chest, Around(X, -0.4 * Down) * Around(Z, -22.0 * Pose.Hit * Pose.Effort));
 	Bend(Head, Around(X, 0.45 * Down * (1.0 - Pose.Eat) + 3.5 * Pose.Eat * Chew - Pose.Holds * (6.0 + 9.0 * Pose.Effort) + 5.0 * Pose.Talk * Chat + 4.0 * Pose.Pant * Puff) * Around(Y, 4.0 * Pose.Talk * FMath::Sin(UE_DOUBLE_TWO_PI * 0.9 * Pose.Clock)));
 	const double Both = Pose.Eat * FMath::Lerp(72.0 + 6.0 * Chew, 48.0 + 8.0 * Pose.Effort, Pose.Holds) - Pose.EatsLow * 34.0 + Pose.Push * (62.0 + 22.0 * Pose.Effort) + Pose.Pull * (80.0 - 26.0 * Pose.Effort) + Pose.Grab * (46.0 + 14.0 * Pose.Effort)
 		+ Pose.Talk * (22.0 + 10.0 * Chat) + Pose.Pant * 12.0;
@@ -540,7 +601,71 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		TakeHold(Output);
 	}
+	else
+	{
+		Folds = 0.0;
+		Crouches = 0.0;
+		Turns = 0.0;
+	}
+	Seconds = 0.0;
+	PlantFeet(Output, FootGoes, Planted);
 	return true;
+}
+
+void FSimWembitAnimProxy::PlantFeet(FPoseContext& Output, const FVector (&Goes)[2], double Planted) const
+{
+	static const FName LegNames[2][3] = { { "thigh_l", "calf_l", "foot_l" }, { "thigh_r", "calf_r", "foot_r" } };
+	if (Planted < 0.001)
+	{
+		return;
+	}
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FCompactPoseBoneIndex Thigh = FindBone(Output, LegNames[Side][0]);
+		const FCompactPoseBoneIndex Calf = FindBone(Output, LegNames[Side][1]);
+		const FCompactPoseBoneIndex Foot = FindBone(Output, LegNames[Side][2]);
+		if (Thigh == INDEX_NONE || Calf == INDEX_NONE || Foot == INDEX_NONE)
+		{
+			continue;
+		}
+		const FVector Hip = WholeOf(Output, Thigh).GetLocation();
+		const FTransform Was = WholeOf(Output, Foot);
+		FVector Rest = RestOf(Output, Foot);
+		Rest.X *= Pose.Width;
+		const FVector Goal = FMath::Lerp(Was.GetLocation(), Rest + Goes[Side], Planted);
+		FQuat Flat = FQuat::Identity; // As the foot stands at rest.
+		for (FCompactPoseBoneIndex Bone = Foot; Bone != INDEX_NONE; Bone = Bones.GetParentBoneIndex(Bone))
+		{
+			Flat = Bones.GetRefPoseTransform(Bone).GetRotation() * Flat;
+		}
+		const FQuat Sole = FQuat::Slerp(Was.GetRotation(), Around(FVector::ZAxisVector, Pose.FootTurn[Side]) * Around(FVector::XAxisVector, Pose.FootPitch[Side]) * Flat, Planted).GetNormalized();
+		FVector To = Goal;
+		for (int32 Try = 0; Try < 3; ++Try)
+		{
+			const FVector Knee = WholeOf(Output, Calf).GetLocation();
+			const FVector Ankle = WholeOf(Output, Foot).GetLocation();
+			const double Upper = FVector::Dist(Hip, Knee);
+			const double Lower = FVector::Dist(Knee, Ankle);
+			const FVector Line = (To - Hip).GetSafeNormal(UE_SMALL_NUMBER, -FVector::ZAxisVector);
+			const double Far = FMath::Clamp(FVector::Dist(To, Hip), FMath::Abs(Upper - Lower) + 0.3, (Upper + Lower) * 0.998);
+			const FVector Points = FVector(Side == 0 ? 0.25 : -0.25, 1.0, 0.0); // The knees bend ahead, and a little out.
+			const FVector Bent = (Points - Line * (Points | Line)).GetSafeNormal(UE_SMALL_NUMBER, FVector::YAxisVector);
+			const double Along = (FMath::Square(Upper) - FMath::Square(Lower) + FMath::Square(Far)) / (2.0 * Far);
+			const FVector Joint = Hip + Line * Along + Bent * FMath::Sqrt(FMath::Max(0.0, FMath::Square(Upper) - FMath::Square(Along)));
+			TurnWhole(Output, Thigh, FQuat::FindBetweenVectors(Knee - Hip, Joint - Hip));
+			const FVector KneeNow = WholeOf(Output, Calf).GetLocation();
+			const FVector AnkleNow = WholeOf(Output, Foot).GetLocation();
+			TurnWhole(Output, Calf, FQuat::FindBetweenVectors(AnkleNow - KneeNow, Hip + Line * Far - KneeNow));
+			const FVector Missed = Goal - WholeOf(Output, Foot).GetLocation(); // A wide body bends its bones' places a little.
+			if (Missed.SizeSquared() < 1.0e-4)
+			{
+				break;
+			}
+			To += Missed;
+		}
+		Output.Pose[Foot].SetRotation((AboveOf(Output, Foot).Inverse() * Sole).GetNormalized());
+	}
 }
 
 void FSimWembitAnimProxy::PostEvaluate(UAnimInstance* Instance)
@@ -582,7 +707,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	// The model stands with its Z up. The Z of its chest and of its head points ahead.
 	const FVector Up = FVector::ZAxisVector;
 	const FTransform ChestAt = Whole(Chest);
-	const FTransform HeadAt = Whole(Head);
+	FTransform HeadAt = Whole(Head);
 	FVector Ahead = ChestAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
 	const double Round = FMath::Max(Pose.GripRound, 1.0);
 	const double Tall = FMath::Max(Pose.GripTall, 1.0);
@@ -590,13 +715,14 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	// Before the belly, or with its upper edge at the lips.
 	FVector Middle = ChestAt.GetLocation() + Ahead * (BellyAhead * ChestAt.GetScale3D().Z + (1.0 - SinksIn) * Round) - Up * HugsBelow;
 	Middle.Z = FMath::Max(FMath::Min(Middle.Z, ChestAt.GetLocation().Z + ChinAbove - Tall), Tall + 0.6); // A baby holds a big one just off the ground.
+	const FVector Belly = Middle;
 	const FVector Lips = HeadAt.GetLocation() + Pose.HeadSize * (MouthAhead * HeadAt.GetUnitAxis(EAxis::Z) - MouthAbove * HeadAt.GetUnitAxis(EAxis::Y));
-	const FVector Eats = Lips + Ahead * 0.72 * Round - Up * (0.62 * Tall + BetweenBites * (1.0 - Pose.Effort));
+	const FVector Eats = Lips + Ahead * BitesAhead * Round - Up * (BitesBelow * Tall + BetweenBites * (1.0 - Pose.Effort));
 	Middle = FMath::Lerp(Middle, Eats, Pose.GripAtMouth);
 	if (Pose.GripAway > 0.0)
 	{
 		// Up first, and then in to the body. It turns to a thing that does not lie straight ahead.
-		const FVector Lies = Pose.GripLies;
+		const FVector Lies = Pose.GripLies + Pose.GripAside;
 		const double Rise = Pose.GripAway * Pose.GripAway * (3.0 - 2.0 * Pose.GripAway);
 		Middle = FVector(FMath::Lerp(Middle.X, Lies.X, Pose.GripAway), FMath::Lerp(Middle.Y, Lies.Y, Pose.GripAway), FMath::Lerp(Middle.Z, Lies.Z, Rise));
 		Ahead = (Middle - ChestAt.GetLocation()).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead);
@@ -626,6 +752,8 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	};
 	FTransform Shoulder[2], Elbow[2], Wrist[2];
 	double UpperLong[2], LowerLong[2], Most[2];
+	const auto FindArms = [&]()
+	{
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		Shoulder[Side] = Whole(Arm[Side][0]);
@@ -633,8 +761,10 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		Wrist[Side] = Whole(Arm[Side][2]);
 		UpperLong[Side] = FVector::Dist(Shoulder[Side].GetLocation(), Elbow[Side].GetLocation());
 		LowerLong[Side] = FVector::Dist(Elbow[Side].GetLocation(), Wrist[Side].GetLocation());
-		Most[Side] = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight * ArmStretches + ShoulderGives;
+		Most[Side] = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight;
 	}
+	};
+	FindArms();
 	// The hand that lies on the thing so many degrees round from the body.
 	const auto Lay = [&](int32 Side, double Degrees, double Roll = 0.0)
 	{
@@ -656,6 +786,103 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		Reach.Far = FVector::Dist(Reach.Wrist, Shoulder[Side].GetLocation());
 		return Reach;
 	};
+
+	// What is out of reach it bends to: it folds at the hips and the back, lets itself down on its knees and turns
+	// the shoulder of a single hand ahead. To its own face and mouth the head comes down.
+	const FCompactPoseBoneIndex Trunk[3] = { Find("pelvis"), Find("spine_01"), Chest };
+	const FCompactPoseBoneIndex Nape = Find("neck_01");
+	const bool bBodyGoes = !bFace && (Pose.bGripStays || Pose.GripAway > 0.0) && Trunk[0] != INDEX_NONE && Trunk[1] != INDEX_NONE;
+	double Folded = 0.0, Crouched = 0.0, Turned = 0.0, Nodded = 0.0;
+	FVector FoldWay = FoldsTo;
+	const auto BendBody = [&](double Fold, double Down, double Turn, const FVector& Flat)
+	{
+		const FVector Hinge = FVector::CrossProduct(Up, Flat);
+		TurnWhole(Output, Trunk[0], Around(Hinge, 0.3 * Fold));
+		TurnWhole(Output, Trunk[1], Around(Hinge, 0.4 * Fold));
+		TurnWhole(Output, Chest, Around(Up, -Turn) * Around(Hinge, 0.3 * Fold)); // Its right shoulder comes ahead.
+		TurnWhole(Output, Nape, Around(Hinge, -0.45 * Fold) * Around(Up, 0.6 * Turn));
+		TurnWhole(Output, Head, Around(Hinge, -0.2 * Fold) * Around(Up, 0.4 * Turn));
+		// The hips go back as the shoulders go ahead, or it would fall over.
+		Output.Pose[Trunk[0]].AddToTranslation(AboveOf(Output, Trunk[0]).UnrotateVector(-Up * Down - Flat * 0.03 * Fold));
+	};
+	const FCompactPoseBoneIndex Bends[5] = { Trunk[0], Trunk[1], Chest, Nape, Head };
+	FTransform Unbent[5];
+	for (int32 Part = 0; Part < 5 && bBodyGoes; ++Part)
+	{
+		Unbent[Part] = Output.Pose[Bends[Part]];
+	}
+	for (int32 Try = 0; Try < 10; ++Try)
+	{
+		const FReach Tried[2] = { Lay(0, Least), Lay(1, Least) };
+		const double Lacks[2] = { Pose.GripLeft > 0.5 ? Tried[0].Far - Most[0] : -1.0, Tried[1].Far - Most[1] };
+		const double Short = FMath::Max(Lacks[0], Lacks[1]);
+		if (Short <= 0.02)
+		{
+			break;
+		}
+		if (bBodyGoes)
+		{
+			const FVector Way = Pose.GripLeft > 0.5 ? 0.5 * (Tried[0].Wrist + Tried[1].Wrist - Shoulder[0].GetLocation() - Shoulder[1].GetLocation()) : Tried[1].Wrist - Shoulder[1].GetLocation();
+			if (Try == 0)
+			{
+				FoldWay = Way.GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
+				FoldWay = FoldWay.Y < 0.3 ? FVector::YAxisVector : FoldWay; // It never bends over backwards.
+			}
+			const double Low = FMath::Clamp(-Way.GetSafeNormal().Z, 0.0, 1.0);
+			const double Fold = Way.Y < 0.0 ? 0.0 : FMath::Min(FMath::RadiansToDegrees(Short / 11.0), FoldsMost * Pose.Grip - Folded);
+			const double Down = FMath::Min(0.6 * Short * Low, FMath::Max(0.0, CrouchesMost - HipsDrop) * Pose.Grip - Crouched);
+			const double Turn = Pose.GripLeft > 0.5 ? 0.0 : FMath::Min(FMath::RadiansToDegrees(0.5 * Short / 5.5), TurnsMost * Pose.Grip - Turned);
+			if (Fold < 0.05 && Down < 0.01 && Turn < 0.05)
+			{
+				break; // It can do no more.
+			}
+			BendBody(Fold, Down, Turn, FoldWay);
+			Folded += Fold;
+			Crouched += Down;
+			Turned += Turn;
+		}
+		else if (bFace || Pose.GripAtMouth > 0.01)
+		{
+			const double Nods = FMath::Min(FMath::RadiansToDegrees(Short / 11.0), NodsMost * (bFace ? Pose.Grip : Pose.GripAtMouth) - Nodded);
+			if (Nods < 0.05)
+			{
+				break;
+			}
+			TurnWhole(Output, Nape, Around(FVector::XAxisVector, -0.5 * Nods));
+			TurnWhole(Output, Head, Around(FVector::XAxisVector, -0.5 * Nods));
+			Nodded += Nods;
+			HeadAt = Whole(Head);
+			if (bFace)
+			{
+				Middle = HeadAt.GetLocation() - Pose.HeadSize * FaceAbove * HeadAt.GetUnitAxis(EAxis::Y);
+				Ahead = -HeadAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, Ahead);
+			}
+			else
+			{
+				const FVector LipsNow = HeadAt.GetLocation() + Pose.HeadSize * (MouthAhead * HeadAt.GetUnitAxis(EAxis::Z) - MouthAbove * HeadAt.GetUnitAxis(EAxis::Y));
+				Middle = FMath::Lerp(Belly, LipsNow + Ahead * BitesAhead * Round - Up * (BitesBelow * Tall + BetweenBites * (1.0 - Pose.Effort)), Pose.GripAtMouth);
+			}
+		}
+		else
+		{
+			break;
+		}
+		FindArms();
+	}
+
+	if (bBodyGoes)
+	{
+		for (int32 Part = 0; Part < 5; ++Part)
+		{
+			Output.Pose[Bends[Part]] = Unbent[Part];
+		}
+		Folds = FMath::FInterpTo(Folds, Folded, Seconds, BodyFollows);
+		Crouches = FMath::FInterpTo(Crouches, Crouched, Seconds, BodyFollows);
+		Turns = FMath::FInterpTo(Turns, Turned, Seconds, BodyFollows);
+		FoldsTo = FMath::VInterpTo(FoldsTo, FoldWay, Seconds, BodyFollows).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
+		BendBody(Folds, Crouches, Turns, FoldsTo);
+		FindArms();
+	}
 
 	// What its arms cannot get round comes to them, deeper into the fur.
 	for (int32 Try = 0; Try < 4 && !Pose.bGripStays; ++Try)
@@ -692,6 +919,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			FVector Joint;
 			FQuat Upper;
 			FQuat Lower;  // As the elbow alone would have it.
+			FVector To;   // Where the hand comes. That is as far as the arm is long.
 			double Twist; // Degrees that the hand is turned further about the forearm,
 			double Bent;  // and that the wrist bends.
 			FQuat Hand;   // With no more than a wrist gives.
@@ -703,16 +931,12 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		const auto Bring = [&](const FVector& To, const FQuat& Hand, double Swivel, double UpperTwist)
 		{
 			FArm Made;
-			// First the arm goes straight, then the shoulder comes along, and then the arm grows longer.
 			Made.From = Shoulder[Side].GetLocation();
-			const double Straight = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight;
-			Made.From += (To - Made.From).GetSafeNormal() * FMath::Clamp(FVector::Dist(To, Made.From) - Straight, 0.0, ShoulderGives);
-			const double Far = FMath::Max(FVector::Dist(To, Made.From), 0.1);
-			const double Longer = FMath::Max(1.0, Far / Straight);
-			const double Upper = UpperLong[Side] * Longer;
-			const double Lower = LowerLong[Side] * Longer;
-			const double Reached = FMath::Clamp(Far, FMath::Abs(Upper - Lower) + 0.05, Upper + Lower - 0.01);
+			const double Upper = UpperLong[Side];
+			const double Lower = LowerLong[Side];
+			const double Reached = FMath::Clamp(FVector::Dist(To, Made.From), FMath::Abs(Upper - Lower) + 0.05, (Upper + Lower) * ArmNearlyStraight);
 			const FVector Line = (To - Made.From).GetSafeNormal();
+			Made.To = Made.From + Line * Reached;
 			const FVector Hangs = Left * (Side == 0 ? 1.0 : -1.0) - Up * 0.8 - Ahead * 0.3; // The elbow is out and down.
 			const FVector Was = Elbow[Side].GetLocation() - Shoulder[Side].GetLocation();
 			const FVector Bent = FMath::Lerp((Was - Line * (Was | Line)).GetSafeNormal(), Around(Line, Swivel).RotateVector((Hangs - Line * (Hangs | Line)).GetSafeNormal()), Share).GetSafeNormal();
@@ -720,7 +944,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			Made.Joint = Made.From + Line * Along + Bent * FMath::Sqrt(FMath::Max(0.0, FMath::Square(Upper) - FMath::Square(Along)));
 
 			const FVector UpperWay = (Made.Joint - Made.From).GetSafeNormal();
-			const FVector LowerWay = (To - Made.Joint).GetSafeNormal();
+			const FVector LowerWay = (Made.To - Made.Joint).GetSafeNormal();
 			Made.Upper = (Around(UpperWay, UpperTwist) * FQuat::FindBetweenNormals(Shoulder[Side].GetRotation().RotateVector(UpperAlong), UpperWay) * Shoulder[Side].GetRotation()).GetNormalized();
 			const FQuat Own = Made.Upper * LowerRest;
 			Made.Lower = (FQuat::FindBetweenNormals(Own.RotateVector(LowerAlong), LowerWay) * Own).GetNormalized();
@@ -769,13 +993,13 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		const FVector To = FMath::Lerp(Wrist[Side].GetLocation(), Reach.Wrist, Share);
 		const FQuat Hand = FQuat::Slerp(Wrist[Side].GetRotation(), Reach.Hand, Share).GetNormalized();
 		const FArm Made = Bring(To, Hand, Swivel, 0.5 * Bring(To, Hand, Swivel, 0.0).Twist); // The whole arm shares the twist.
-		const FQuat LowerTurn = (Around((To - Made.Joint).GetSafeNormal(), Made.Twist) * Made.Lower).GetNormalized();
-		const FTransform ArmsAt[3] = { FTransform(Made.Upper, Made.From, Shoulder[Side].GetScale3D()), FTransform(LowerTurn, Made.Joint, Elbow[Side].GetScale3D()), FTransform(Hand, To, Wrist[Side].GetScale3D()) };
+		const FQuat LowerTurn = (Around((Made.To - Made.Joint).GetSafeNormal(), Made.Twist) * Made.Lower).GetNormalized();
+		const FTransform ArmsAt[3] = { FTransform(Made.Upper, Made.From, Shoulder[Side].GetScale3D()), FTransform(LowerTurn, Made.Joint, Elbow[Side].GetScale3D()), FTransform(Hand, Made.To, Wrist[Side].GetScale3D()) };
+		Reach.Wrist = FMath::Lerp(Reach.Wrist, Made.To, Share);
 		for (int32 Part = 0; Part < 3; ++Part)
 		{
 			const FTransform Above = Part == 0 ? Whole(Bones.GetParentBoneIndex(Arm[Side][0])) : ArmsAt[Part - 1];
 			FTransform& At = Output.Pose[Arm[Side][Part]];
-			At.SetTranslation(Above.InverseTransformPosition(ArmsAt[Part].GetLocation()));
 			At.SetRotation((Above.GetRotation().Inverse() * ArmsAt[Part].GetRotation()).GetNormalized());
 		}
 
@@ -825,17 +1049,10 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			{
 				continue;
 			}
-			FVector Root = Output.Pose[Knuckle].GetTranslation();
+			const FVector Root = Output.Pose[Knuckle].GetTranslation();
 			const FVector Along2 = Output.Pose[TipBone].GetTranslation();
 			const FVector Tip = Along2.GetSafeNormal() * FMath::Max(Along2.Size() - FingerThick, 0.1);
 			const FVector Hinge = FVector::CrossProduct(Along2, PalmFaces[Side]).GetSafeNormal();
-			// As far as it is out of reach when it points straight at the thing.
-			const FQuat AtIt = Around(Hinge, FingerCloses);
-			const double Short = OffSkin(Root + AtIt.RotateVector(Along2 + Tip)) / Wrist[Side].GetScale3D().X + 0.25;
-			const double Inside = -FMath::Min(OffSkin(Root), OffSkin(Root + Around(Hinge, FingerOpens).RotateVector(Along2))) / Wrist[Side].GetScale3D().X;
-			const double Gives = Inside > 0.0 ? -FMath::Min(Inside, KnuckleYields) : FMath::Clamp(Short, 0.0, KnuckleGives);
-			Root += PalmFaces[Side] * Gives;
-			Output.Pose[Knuckle].AddToTranslation(PalmFaces[Side] * Gives * Share);
 			const double First = CloseUntil([&](double Degrees)
 			{
 				const FQuat Turn = Around(Hinge, Degrees);
@@ -849,6 +1066,11 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			CurlFinger(Output, Names, PalmFaces[Side], First * Share, Second * Share);
 		}
 	}
+}
+
+FVector USimWembitAnim::FootRests(int32 Side, double Width)
+{
+	return FVector((Side == 0 ? 4.1 : -4.1) * Width, 4.2, 0.0);
 }
 
 double USimWembitAnim::MetresPerRound(double HalfStep, double Scamper)
