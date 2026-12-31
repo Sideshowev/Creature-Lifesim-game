@@ -72,6 +72,10 @@ struct FShownWembit
 	int32 Body = 0; // Which of the bodies it has.
 	float FurShare = 1.0f; // Of its full length.
 	double FurGlow = -1.0;
+	FVector SwingAt[5];    // Where the tips of its ears, its feelers and its tail are, as they swing,
+	FVector SwingSpeed[5]; // how fast they go there, in centimetres per second,
+	FVector SwingRest[5];  // and where they would be if they did not.
+	bool bSwings = false;
 	double FurPaler = -1.0;
 	double YawnIn = 6.0; // Seconds. Below zero it yawns.
 	double YawnCaught = 0.0; // Chance that the yawn it caught from another goes on to a third. None: it caught no yawn.
@@ -210,6 +214,7 @@ private:
 	bool HugsWhatItCarries(FShownWembit& Wembit, const FWorldCreature& Creature);
 	void TakesUpOrPutsDown(FShownWembit& Wembit, const FWorldCreature& Creature, double Seconds) const; // With its hands on the thing all the way.
 	static void PlaceFeet(FShownWembit& Wembit, double Seconds);
+	static void SwingSoftParts(FShownWembit& Wembit, double Seconds);
 	bool StepsUpTo(FShownWembit& Wembit, const FVector& Goes, double Seconds) const;
 	void FindPlantHold(FShownWembit& Wembit, const FWorldObject& Plant) const;
 	bool HoldsClose(FShownWembit& Wembit) const;

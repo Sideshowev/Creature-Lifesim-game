@@ -1955,11 +1955,95 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 	Pose.LookLeft = FMath::FInterpTo(Pose.LookLeft, FMath::Clamp(Left, -FurthestLook, FurthestLook), Seconds, bHeadFirst ? 14.0 : 7.0);
 	Pose.LookDown = FMath::FInterpTo(Pose.LookDown, FMath::Clamp(Down, -30.0, 28.0), Seconds, 7.0);
 
-	Pose.Trail = FMath::FInterpTo(Pose.Trail, FMath::Clamp(0.09 * Wembit.TurnSpeed, -28.0, 28.0), Seconds, 7.0);
-	const double Fall = bInAir ? 26.0 * FMath::Cos(UE_DOUBLE_PI * (1.0 + Wembit.ThrownSeconds / ThrowSeconds)) : 0.0;
-	Pose.Flop = FMath::FInterpTo(Pose.Flop, Fall, Seconds, 10.0);
 	Pose.Thrown = Wembit.ThrownSeconds >= DazedSeconds ? 0.0
 		: FMath::SmoothStep(0.0, 0.12, Wembit.ThrownSeconds) * (1.0 - FMath::SmoothStep(ThrowSeconds + 0.3, DazedSeconds, Wembit.ThrownSeconds));
+}
+
+// Its ears, feelers and tail are soft. Each has a weight at its tip, on a spring: when the head or the hips turn, nod, bob or
+// stop, the tip comes after and swings out. Only the angle of that is shown, so nothing gets longer.
+void ASimWembitActor::SwingSoftParts(FShownWembit& Wembit, double Seconds)
+{
+	struct FSoft
+	{
+		FName Holds, Root, Next;
+		double PerSecond; // How often it swings.
+		double Dies;      // Share of the damping that would let it come to rest without swinging.
+		double Most;      // Radians.
+		double Strong;
+	};
+	static const FSoft Softs[] =
+	{
+		{ TEXT("head"), TEXT("ear_01_l"), TEXT("ear_02_l"), 4.5, 0.40, 0.50, 0.7 },
+		{ TEXT("head"), TEXT("ear_01_r"), TEXT("ear_02_r"), 4.5, 0.40, 0.50, 0.7 },
+		{ TEXT("head"), TEXT("antenna_01_l"), TEXT("antenna_02_l"), 6.0, 0.20, 0.45, 0.6 },
+		{ TEXT("head"), TEXT("antenna_01_r"), TEXT("antenna_02_r"), 6.0, 0.20, 0.45, 0.6 },
+		{ TEXT("pelvis"), TEXT("tail_01"), TEXT("tail_02"), 3.0, 0.50, 0.50, 0.8 },
+	};
+	static_assert(UE_ARRAY_COUNT(Softs) == UE_ARRAY_COUNT(FWembitPose::Swing), "One swing for each soft part");
+	constexpr double SwingStep = 1.0 / 120.0;
+	constexpr double LinksLong = 2.0;      // The weight sits so many of its first links out.
+	constexpr double PutElsewhere = 500.0; // Centimetres per second. Nothing swings after such a jump.
+
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	const USkeletalMesh* Mesh = Wembit.Model->GetSkeletalMeshAsset();
+	if (!Anim || !Mesh || Seconds <= 0.0)
+	{
+		return;
+	}
+	const FReferenceSkeleton& Skeleton = Mesh->GetRefSkeleton();
+	const FTransform Whole = Wembit.Model->GetComponentTransform();
+	const bool bStarts = !Wembit.bSwings || Seconds > 0.25;
+	Wembit.bSwings = true;
+	for (int32 Part = 0; Part < UE_ARRAY_COUNT(Softs); ++Part)
+	{
+		const FSoft& Soft = Softs[Part];
+		const int32 Root = Skeleton.FindBoneIndex(Soft.Root);
+		const int32 Next = Skeleton.FindBoneIndex(Soft.Next);
+		if (Root == INDEX_NONE || Next == INDEX_NONE)
+		{
+			continue;
+		}
+		const FTransform& FromHolder = Skeleton.GetRefBonePose()[Root];
+		const FTransform Holder = Wembit.Model->GetSocketTransform(Soft.Holds);
+		const FVector Out = Holder.TransformVector(FromHolder.TransformVector(LinksLong * Skeleton.GetRefBonePose()[Next].GetTranslation()));
+		const FVector Rest = Holder.TransformPosition(FromHolder.GetTranslation()) + Out;
+		const double Long = Out.Size();
+		if (Long < 0.1)
+		{
+			continue;
+		}
+		FVector& At = Wembit.SwingAt[Part];
+		FVector& Speed = Wembit.SwingSpeed[Part];
+		FVector& Was = Wembit.SwingRest[Part];
+		if (bStarts || FVector::Dist(Rest, Was) > PutElsewhere * FMath::Max(Seconds, 1.0 / 60.0))
+		{
+			At = Rest;
+			Speed = FVector::ZeroVector;
+		}
+		else
+		{
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt32(Seconds / SwingStep));
+			const double Step = Seconds / Steps;
+			const FVector RestSpeed = (Rest - Was) / Seconds;
+			const double Pull = FMath::Square(UE_DOUBLE_TWO_PI * Soft.PerSecond);
+			const double Slows = 2.0 * Soft.Dies * UE_DOUBLE_TWO_PI * Soft.PerSecond;
+			for (int32 Index = 1; Index <= Steps; ++Index)
+			{
+				const FVector Aims = FMath::Lerp(Was, Rest, static_cast<double>(Index) / Steps);
+				Speed += Step * (Pull * (Aims - At) + Slows * (RestSpeed - Speed));
+				At += Step * Speed;
+			}
+		}
+		Was = Rest;
+
+		FVector Turn = Soft.Strong / FMath::Square(Long) * FVector::CrossProduct(Out, At - Rest);
+		const double Angle = Turn.Size();
+		if (Angle > UE_KINDA_SMALL_NUMBER)
+		{
+			Turn *= Soft.Most * FMath::Tanh(Angle / Soft.Most) / Angle;
+		}
+		Anim->Pose.Swing[Part] = Whole.InverseTransformVectorNoScale(Turn);
+	}
 }
 
 void ASimWembitActor::Tick(float DeltaSeconds)
@@ -2230,6 +2314,7 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 			Anim->Pose.Sit = Sit;
 			Anim->Pose.Curl = Lying * FMath::Lerp(1.0, DeadCurl, Wembit.Dead);
 			PlaceFeet(Wembit, DeltaSeconds);
+			SwingSoftParts(Wembit, DeltaSeconds);
 		}
 	}
 

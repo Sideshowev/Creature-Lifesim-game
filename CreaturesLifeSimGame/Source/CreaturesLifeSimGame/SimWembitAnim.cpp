@@ -593,13 +593,16 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// What hangs or stands on it comes after.
-	const double Bounce = Pose.Flop + Run * 9.0 * FMath::Sin(2.0 * Beat - 1.2) + Walk * 2.5 * FMath::Sin(2.0 * Beat - 0.8);
+	const auto Swings = [this](int32 Which, double Share)
+	{
+		return FQuat::MakeFromRotationVector(Share * (1.0 - Pose.Curl) * Pose.Swing[Which]); // The ground holds them when it lies.
+	};
 	for (int32 Part = 0; Part < 4; ++Part)
 	{
 		const double Out = Part % 2 == 0 ? 1.0 : -1.0;
-		Bend(Ears[Part], Around(Z, -0.5 * Pose.Trail) * Around(Y, -Out * (0.8 * Bounce + 10.0 * Pose.Thrown)) * Around(X, 6.0 * Run));
-		Bend(Feelers[Part], Around(Y, 0.7 * Pose.Trail) * Around(X, 0.9 * Bounce + 7.0 * Run));
-		Bend(Tail[Part], Around(Z, 0.45 * Pose.Trail + (Walk * 4.0 + Run * 3.0) * FMath::Sin(Beat - 0.7 * Part)) * Around(X, -0.35 * Bounce));
+		Bend(Ears[Part], Swings(Part % 2, 0.5) * Around(Y, -Out * 10.0 * Pose.Thrown) * Around(X, 6.0 * Run));
+		Bend(Feelers[Part], Swings(2 + Part % 2, 0.5) * Around(X, 7.0 * Run));
+		Bend(Tail[Part], Swings(4, 0.1 + 0.1 * Part) * Around(Z, (Walk * 4.0 + Run * 3.0) * FMath::Sin(Beat - 0.7 * Part)));
 	}
 
 	// Whatever hangs on a bone grows with it.
