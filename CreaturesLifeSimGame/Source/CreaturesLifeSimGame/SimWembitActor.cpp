@@ -352,11 +352,16 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	const FLooksGenes& Looks = Creature.Creature.GetGenes().Looks;
 	const FLinearColor Painted = Wembit.Body == 0 ? ColorOf(0.08, 0.40, 0.75) : ColorOf(0.11, 0.20, 0.88);
 	const FLinearColor Own = ColorOf(Looks.CoatHue, Looks.CoatRichness, Looks.CoatLightness);
-	const auto Lean = [Grey](float To, float From)
+	// A dark coat goes the whole way, and from russet to chocolate.
+	const double Dark = FMath::SmoothStep(DarkCoatFully, DarkCoatBelow, Looks.CoatLightness);
+	const double Leans = FMath::Lerp(1.0, LeansToGenes, Dark);
+	const double Least = FMath::Lerp(0.2, 0.55, Dark);
+	const auto Lean = [Grey, Leans, Least](float To, float From)
 	{
-		return static_cast<float>(FMath::Clamp(FMath::Lerp(1.0, static_cast<double>(To / FMath::Max(From, 0.02f)), LeansToGenes), 0.55, 1.2) * (1.0 + 0.35 * Grey));
+		return static_cast<float>(FMath::Clamp(FMath::Lerp(1.0, static_cast<double>(To / FMath::Max(From, 0.02f)), Leans), Least, 1.2) * (1.0 + 0.35 * Grey));
 	};
-	const FLinearColor Tint(Lean(Own.R, Painted.R), Lean(Own.G, Painted.G), Lean(Own.B, Painted.B));
+	const FLinearColor Chocolate = FMath::Lerp(FLinearColor(0.68f, 0.93f, 0.95f), FLinearColor::White, static_cast<float>(Wembit.Body == 0 ? Dark : 1.0));
+	const FLinearColor Tint = FLinearColor(Lean(Own.R, Painted.R), Lean(Own.G, Painted.G), Lean(Own.B, Painted.B)) * Chocolate;
 
 	const auto Stain = [&Tint, Grey](UMaterialInstanceDynamic* Look)
 	{

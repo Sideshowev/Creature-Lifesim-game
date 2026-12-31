@@ -363,7 +363,7 @@ FGenome SimGenome::MakeStarter(int Starter)
 
 	case 2:
 		// Hearty: bigger and slower, with a bigger appetite, and quick to heal.
-		// A darker, shaggier coat.
+		// A dark, shaggy coat with paler dapples.
 		Scale(Genome, ENumberGene::Size, 1.1);
 		Scale(Genome, ENumberGene::WalkSpeed, 0.9);
 		Scale(Genome, ENumberGene::DigestPerSecond, 1.2);
@@ -371,9 +371,9 @@ FGenome SimGenome::MakeStarter(int Starter)
 		Scale(Genome, ENumberGene::HealPerSecond, 1.2);
 		Set(Genome, ENumberGene::HungerReserveForNone, 1.3);
 		Set(Genome, ENumberGene::Build, 0.75);
-		Set(Genome, ENumberGene::CoatHue, 0.08);
-		Set(Genome, ENumberGene::CoatRichness, 0.4);
-		Set(Genome, ENumberGene::CoatLightness, 0.7);
+		Set(Genome, ENumberGene::CoatHue, 0.06);
+		Set(Genome, ENumberGene::CoatRichness, 0.35);
+		Set(Genome, ENumberGene::CoatLightness, 0.5);
 		Set(Genome, ENumberGene::FurLength, 1.25);
 		break;
 

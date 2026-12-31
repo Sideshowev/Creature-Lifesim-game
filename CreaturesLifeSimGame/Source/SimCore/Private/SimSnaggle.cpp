@@ -72,7 +72,7 @@ namespace
 	constexpr double MouthAhead = 0.88;         // From its middle.
 
 	// Eggs.
-	constexpr double EggGapSeconds = 3600.0;    // It takes one a day at most,
+	constexpr double EggGapSeconds = 600.0;     // It takes no other so soon after one,
 	constexpr double EggLostSeconds = 60.0;     // and looks for no other so soon after one that somebody came to guard.
 	constexpr double EggGuardedWithin = 4.0;    // Metres. By a wembit that is awake and no baby, or by the hand.
 	constexpr double EggSpeed = 0.9;
