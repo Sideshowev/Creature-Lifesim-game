@@ -160,6 +160,8 @@ namespace
 	constexpr double FurByGene = 0.45;        // How much of that the gene for long fur adds or takes,
 	constexpr double FurOfBaby = 0.14;        // and how much more a baby has.
 	constexpr int32 FurLightFrom = 64;        // Directions. Fewer leave grain in pale fur, and more cost too much.
+	// How much of the height of the screen a wembit fills when its next simpler version takes over.
+	constexpr float SimplerBelow[] = { 0.45f, 0.14f, 0.07f };
 	constexpr double DrawnMarks[] = {0.05, 0.30}; // The hue of the markings, as the russet and the cream one were drawn.
 	constexpr double DapplesLight = 0.55;
 	constexpr double PalePartsLight = 0.86;
@@ -313,6 +315,19 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 		};
 		Choose(TEXT("r.HairStrands.SkyLighting.IntegrationType"), 1);
 		Choose(TEXT("r.HairStrands.SkyLighting.SampleCount"), FurLightFrom);
+		// On slower computers the engine takes a simpler wembit than fits the distance, and close up that shows. Here the
+		// size on the screen alone decides, on every computer.
+		Choose(TEXT("r.SkeletalMeshLODBias"), 0);
+		const auto SimplerFartherAway = [](USkeletalMesh* Mesh)
+		{
+			for (int32 Version = 1; Mesh && Version < Mesh->GetLODNum() && Version <= UE_ARRAY_COUNT(SimplerBelow); ++Version)
+			{
+				if (FSkeletalMeshLODInfo* Info = Mesh->GetLODInfo(Version))
+				{
+					Info->ScreenSize = FPerPlatformFloat(SimplerBelow[Version - 1]);
+				}
+			}
+		};
 		for (const TCHAR* Coat : { TEXT("Russet"), TEXT("Cream") })
 		{
 			const FString In = FString::Printf(TEXT("/Game/Wembit/New/%s/"), Coat);
@@ -328,6 +343,8 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 				Bodies.Last().FurBinding = LoadQuietly<UGroomBindingAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur_Binding")));
 				Bodies.Last().FurLook = LoadQuietly<UMaterialInterface>(*(In + TEXT("MI_") + Coat + TEXT("_Fur")));
 			}
+			SimplerFartherAway(Bodies.Last().Mesh);
+			SimplerFartherAway(Bodies.Last().FurLayers);
 		}
 	}
 	else
