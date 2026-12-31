@@ -317,9 +317,17 @@ void ASimWembitActor::SetValley(ASimValleyActor* InValley)
 		{
 			const FString In = FString::Printf(TEXT("/Game/Wembit/New/%s/"), Coat);
 			AddBody(In + TEXT("SK_") + Coat, In + TEXT("A_") + Coat + TEXT("_"));
-			Bodies.Last().Fur = LoadQuietly<UGroomAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur")));
-			Bodies.Last().FurBinding = LoadQuietly<UGroomBindingAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur_Binding")));
-			Bodies.Last().FurLook = LoadQuietly<UMaterialInterface>(*(In + TEXT("MI_") + Coat + TEXT("_Fur")));
+			// Real hair looks different on every computer, and is slow. It is there to compare with.
+			if (!FParse::Param(FCommandLine::Get(), TEXT("HairFur")))
+			{
+				Bodies.Last().FurLayers = LoadQuietly<USkeletalMesh>(*(In + TEXT("SK_") + Coat + TEXT("_Shell")));
+			}
+			if (!Bodies.Last().FurLayers)
+			{
+				Bodies.Last().Fur = LoadQuietly<UGroomAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur")));
+				Bodies.Last().FurBinding = LoadQuietly<UGroomBindingAsset>(*(In + TEXT("G_") + Coat + TEXT("_Fur_Binding")));
+				Bodies.Last().FurLook = LoadQuietly<UMaterialInterface>(*(In + TEXT("MI_") + Coat + TEXT("_Fur")));
+			}
 		}
 	}
 	else
@@ -359,21 +367,36 @@ int32 ASimWembitActor::BodyOf(const FWorldCreature& Creature) const
 void ASimWembitActor::AddFur(FShownWembit& Wembit) const
 {
 	const FWembitBody& Body = Bodies[Wembit.Body];
+	if (Body.FurLayers)
+	{
+		USkeletalMeshComponent* Coat = NewObject<USkeletalMeshComponent>(Wembit.Model->GetOwner());
+		Coat->SetupAttachment(Wembit.Model);
+		Coat->SetMobility(EComponentMobility::Movable);
+		Coat->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Coat->SetCastShadow(false); // The body below it casts one.
+		Coat->SetVisibleInRayTracing(false);
+		Coat->SetSkeletalMeshAsset(Body.FurLayers);
+		Coat->SetLeaderPoseComponent(Wembit.Model);
+		Coat->RegisterComponent();
+		Wembit.Fur = Coat;
+		return;
+	}
 	if (!Body.Fur || !Body.FurBinding)
 	{
 		return;
 	}
 	Wembit.Model->SetVisibleInRayTracing(false); // Its fur is not there either, and a bare one would show in reflections.
-	Wembit.Fur = NewObject<UGroomComponent>(Wembit.Model->GetOwner());
-	Wembit.Fur->SetupAttachment(Wembit.Model);
-	Wembit.Fur->SetMobility(EComponentMobility::Movable);
-	Wembit.Fur->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Wembit.Fur->SetCastShadow(false); // The body below it casts one.
-	Wembit.Fur->SetVisibleInRayTracing(false);
-	Wembit.Fur->SetCullDistance(FurSeenFrom);
-	Wembit.Fur->SetGroomAsset(Body.Fur, Body.FurBinding);
-	Wembit.Fur->SetMaterial(0, Body.FurLook);
-	Wembit.Fur->RegisterComponent();
+	UGroomComponent* Hair = NewObject<UGroomComponent>(Wembit.Model->GetOwner());
+	Hair->SetupAttachment(Wembit.Model);
+	Hair->SetMobility(EComponentMobility::Movable);
+	Hair->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Hair->SetCastShadow(false); // The body below it casts one.
+	Hair->SetVisibleInRayTracing(false);
+	Hair->SetCullDistance(FurSeenFrom);
+	Hair->SetGroomAsset(Body.Fur, Body.FurBinding);
+	Hair->SetMaterial(0, Body.FurLook);
+	Hair->RegisterComponent();
+	Wembit.Fur = Hair;
 }
 
 void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creature, double Grey) const
@@ -494,6 +517,10 @@ void ASimWembitActor::ShowFace(FShownWembit& Wembit, double Mouth, double Open, 
 		Wembit.Face[Shape] = FMath::FInterpTo(Wembit.Face[Shape], Faces[static_cast<int32>(Wembit.Mood)][Shape], Seconds, FacesPerSecond);
 		const double Shown = FMath::Max(Wembit.Face[Shape], Shape == 2 ? Mouth : Shape == 7 ? Open : 0.0);
 		Wembit.Model->SetMorphTarget(Shapes[Shape], Shown > 0.01 ? static_cast<float>(Shown) : 0.0f);
+		if (USkeletalMeshComponent* Coat = Cast<USkeletalMeshComponent>(Wembit.Fur))
+		{
+			Coat->SetMorphTarget(Shapes[Shape], Shown > 0.01 ? static_cast<float>(Shown) : 0.0f);
+		}
 	}
 }
 
@@ -593,8 +620,15 @@ void ASimWembitActor::Grow(FShownWembit& Wembit, const FWorldCreature& Creature,
 		if (FMath::Abs(Share - Wembit.FurShare) > 0.01f)
 		{
 			Wembit.FurShare = Share;
-			Wembit.Fur->SetHairLengthScaleEnable(true);
-			Wembit.Fur->SetHairLengthScale(Share);
+			if (UGroomComponent* Hair = Cast<UGroomComponent>(Wembit.Fur))
+			{
+				Hair->SetHairLengthScaleEnable(true);
+				Hair->SetHairLengthScale(Share);
+			}
+			else if (UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Wembit.Fur->GetMaterial(0)))
+			{
+				Look->SetScalarParameterValue(TEXT("Share"), Share);
+			}
 		}
 	}
 

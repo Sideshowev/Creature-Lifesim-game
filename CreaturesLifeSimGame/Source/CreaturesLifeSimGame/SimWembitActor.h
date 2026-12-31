@@ -8,7 +8,7 @@ class ASimValleyActor;
 class FWorld;
 class UGroomAsset;
 class UGroomBindingAsset;
-class UGroomComponent;
+class UMeshComponent;
 class UAnimSequence;
 class UMaterialInterface;
 class USkeletalMesh;
@@ -55,6 +55,9 @@ struct FWembitBody
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> FurLook;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> FurLayers; // Thin layers over the body with the tips of hairs on them. With these it has no hair.
 };
 
 // One wembit on screen.
@@ -67,7 +70,7 @@ struct FShownWembit
 	TObjectPtr<USkeletalMeshComponent> Model;
 
 	UPROPERTY()
-	TObjectPtr<UGroomComponent> Fur; // Only the new ones have any.
+	TObjectPtr<UMeshComponent> Fur; // Only the new ones have any: textured layers over the body, or hair.
 
 	int32 Body = 0; // Which of the bodies it has.
 	float FurShare = 1.0f; // Of its full length.
