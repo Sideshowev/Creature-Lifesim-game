@@ -1,0 +1,13 @@
+No code changed, so there was no full rebuild. The editor build before each film ended with "Result: Succeeded".
+
+Time for one picture, 24 wembits, 1280 x 720, RTX 5090, by day, no frame limit
+Camera away by   before    after     fur and bodies of the old look
+ 2 m             14.3 ms   13.4 ms   -
+ 4 m             11.7 ms    9.0 ms   5.0 ms
+ 6 m             10.4 ms    7.4 ms   -
+10 m             10.6 ms    6.5 ms   4.1 ms
+25 m             10.9 ms    6.5 ms   3.7 ms
+35 m              7.4 ms    4.8 ms   3.6 ms
+
+Points in the body: russet 226365, 106471, 51144, 24730; cream 217565, 98347, 46562, 22610
+Fur: hairs kept 1, .4, .15, .06; thickness 1, 1.6, 2.8, 4.5; from a screen size of 1, .32, .16, .07
