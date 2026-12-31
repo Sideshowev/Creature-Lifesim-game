@@ -38,6 +38,7 @@ struct FWembitBuild
 	double TorsoRound = 8.2;     // Where others lay their hands on it: from its middle to its side,
 	double TorsoAhead = 0.0;     // and its middle, from the chest bone.
 	double BellyRound = 9.5;     // The same as TorsoRound where it rubs its own belly.
+	double SideRound = 5.2;      // So much wider it is at its left side, where it holds itself when it is hurt.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();

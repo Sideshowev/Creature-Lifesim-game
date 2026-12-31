@@ -584,7 +584,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		{
 			const double Goes = Rubs + (Side == 0 ? 0.0 : UE_DOUBLE_PI);
 			Pose.GripAt[Side] = FMath::Lerp(FMath::Lerp(30.0 + 9.0 * FMath::Cos(Goes), Side == 0 ? 46.0 : 12.0, Hurts), 24.0, Clutches);
-			Pose.GripOut[Side] = (Side == 0 ? 1.4 : -0.4) * Hurts - 1.7 * Clutches; // Up there the body is not so wide.
+			Pose.GripOut[Side] = (Side == 0 ? Pose.Build->SideRound : -0.8) * Hurts - 1.7 * Clutches; // Up there the body is not so wide.
 			Pose.GripLow[Side] = FMath::Lerp(FMath::Lerp(0.30 + 0.17 * FMath::Sin(Goes), Side == 0 ? 0.36 : 0.24, Hurts), Side == 0 ? -0.30 : -0.16, Clutches);
 		}
 		Pose.GripAway = 0.0;
@@ -1106,7 +1106,7 @@ const FWembitBuild& FWembitBuild::Russet()
 		FVector(0.0, -4.9, 4.2), 7.56, 0.0, FVector2D(5.67, 4.2), 2.0, 3.0, 0.6,
 		9.312, 1, 5.671, 11.25, 3.696, 11.259, 8, 5.155,
 		{ FVector(1.208, -2.379, 0.227), FVector(-1.208, -2.379, 0.227) }, { FVector(0.959, -0.22, 0.18), FVector(-0.959, -0.22, 0.18) }, { FVector(0.026, -0.989, -0.144), FVector(-0.026, -0.989, -0.144) },
-		0.771, 8.6, 0.35, 8.7
+		0.771, 8.6, 0.35, 8.7, 2.2
 	};
 	return Build;
 }
@@ -1117,7 +1117,7 @@ const FWembitBuild& FWembitBuild::Cream()
 		FVector(0.0, -4.9, 4.2), 7.35, -0.63, FVector2D(5.25, 2.94), 2.0, 3.0, 0.6,
 		8.723, 1, 3.782, 10.269, 2.079, 10.448, 8, 3.769,
 		{ FVector(1.221, -2.021, 0.031), FVector(-1.221, -2.021, 0.031) }, { FVector(0.969, -0.245, 0.025), FVector(-0.969, -0.245, 0.025) }, { FVector(0.026, -1.0, 0.01), FVector(-0.026, -1.0, 0.01) },
-		0.75, 9.25, -0.6, 9.65
+		0.75, 9.25, -0.6, 9.65, 4.2
 	};
 	return Build;
 }
