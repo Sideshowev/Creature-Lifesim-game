@@ -8,7 +8,7 @@
 class UAnimSequence;
 
 // The side of a thing that the hands lie on. Face is its own.
-enum class EWembitGripShape : uint8 { Round, Upright, Flat, Face };
+enum class EWembitGripShape : uint8 { Round, Upright, Flat, Face, Belly };
 
 // The measures of one body, in the model's own centimetres. The first is the wembit that the animations were made for.
 struct FWembitBuild
@@ -37,6 +37,7 @@ struct FWembitBuild
 	double FingerThick = 0.46;   // From its middle to its skin.
 	double TorsoRound = 8.2;     // Where others lay their hands on it: from its middle to its side,
 	double TorsoAhead = 0.0;     // and its middle, from the chest bone.
+	double BellyRound = 9.5;     // The same as TorsoRound where it rubs its own belly.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
@@ -97,6 +98,9 @@ struct FWembitPose
 	double GripTall = 6.0;   // And to its top.
 	double GripLeft = 1.0;   // Share: the left hand is on it too. It strikes with its right one.
 	double GripWithin = 88.0; // Degrees round it that the hands go at most, from the side that is towards the body.
+	double GripAt[2] = { 0.0, 0.0 };   // On its own belly: degrees from straight ahead to its left for the left hand, and to its right for the right one,
+	double GripLow[2] = { 0.0, 0.0 };  // and how far below the middle of that, as GripUnder.
+	double GripOut[2] = { 0.0, 0.0 };  // The body bulges so much there, against how it stands at rest.
 	double GripUnder = 0.0;  // The hands are so far below the middle of a thing that stays: 1 is as far down as aside.
 	bool bGripStays = false; // The thing does not come to hands that are too far off.
 	EWembitGripShape GripShape = EWembitGripShape::Round;

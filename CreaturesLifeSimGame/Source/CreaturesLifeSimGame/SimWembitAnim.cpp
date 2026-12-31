@@ -28,6 +28,8 @@ namespace
 	constexpr double PushRound = 20.0;           // The same for one that it only pushes.
 	constexpr double FlatApart = 3.6;            // From the middle to each hand on a flat side.
 	constexpr double UnderIt = 0.22;             // The hands are a little below the middle.
+	constexpr double TorsoTall = 11.0;           // Of its own body, from the middle to the top of that part,
+	constexpr double TorsoBelow = 2.4;           // and its middle below the chest bone.
 	constexpr double ArmNearlyStraight = 0.985;
 	constexpr double WristEasy = 26.0;           // Degrees: a wrist that bends so far costs as much as
 	constexpr double TwistEasy = 60.0;           // an arm that twists so far,
@@ -434,8 +436,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Over = Pose.Hug * Pose.HugDown;
 	const double Under = Pose.Hug * (1.0 - Pose.HugDown);
 	const double Pat = FMath::Sin(UE_DOUBLE_TWO_PI * 1.1 * Pose.Clock);
-	Bend(Spine, Around(X, -15.0 * Over - 9.0 * Under));
-	Bend(Head, Around(X, -8.0 * Over) * Around(Y, 9.0 * Over + 6.0 * Under));
+	Bend(Spine, Around(X, 6.0 * Over));
+	Bend(Head, Around(X, 26.0 * Over - 4.0 * Under) * Around(Y, 17.0 * Over + 14.0 * Under)); // Cheek to cheek, and not one head in the other.
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
@@ -567,7 +569,27 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Grow(Arms[1], Back);
 	Grow(Tail[0], FVector::OneVector / Wide * Pose.TailSize);
 	Grow(Head, FVector(Pose.HeadSize));
-	if (Pose.Grip <= 0.001 && Pose.Wash > 0.001)
+	if (const double OnBelly = FMath::Max(Pose.Peckish, Pose.Nurse); Pose.Grip <= 0.001 && OnBelly > FMath::Max(Pose.Wash, 0.001))
+	{
+		// Hungry it rubs its empty belly round and round with both hands. Hurt it holds its left side, the right hand laid across.
+		const double Hurts = Pose.Nurse / (Pose.Peckish + Pose.Nurse);
+		Pose.Grip = OnBelly;
+		Pose.GripLeft = 1.0;
+		Pose.GripShape = EWembitGripShape::Belly;
+		Pose.GripRound = Pose.Build->BellyRound;
+		Pose.GripTall = TorsoTall;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const double Goes = Rubs + (Side == 0 ? 0.0 : UE_DOUBLE_PI);
+			Pose.GripAt[Side] = FMath::Lerp(30.0 + 9.0 * FMath::Cos(Goes), Side == 0 ? 46.0 : 12.0, Hurts);
+			Pose.GripOut[Side] = Side == 0 ? 1.4 * Hurts : -0.4 * Hurts;
+			Pose.GripLow[Side] = FMath::Lerp(0.30 + 0.17 * FMath::Sin(Goes), Side == 0 ? 0.36 : 0.24, Hurts);
+		}
+		Pose.GripAway = 0.0;
+		Pose.GripAtMouth = 0.0;
+		Pose.bGripStays = true;
+	}
+	else if (Pose.Grip <= 0.001 && Pose.Wash > 0.001)
 	{
 		Pose.Grip = Pose.Wash;
 		Pose.GripLeft = 1.0;
@@ -686,11 +708,13 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	}
 
 	// The model stands with its Z up. The Z of its chest and of its head points ahead.
-	const FVector Up = FVector::ZAxisVector;
+	FVector Up = FVector::ZAxisVector;
 	const FTransform ChestAt = Whole(Chest);
 	FTransform HeadAt = Whole(Head);
 	FVector Ahead = ChestAt.GetUnitAxis(EAxis::Z).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::YAxisVector);
-	const double Round = FMath::Max(Pose.GripRound, 1.0);
+	const bool bBelly = Pose.GripShape == EWembitGripShape::Belly;
+	const double Swells = bBelly ? ChestAt.GetScale3D().Z : 1.0;
+	const double Round = FMath::Max(Pose.GripRound * Swells, 1.0);
 	const double Tall = FMath::Max(Pose.GripTall, 1.0);
 
 	// Before the belly, or with its upper edge at the lips.
@@ -713,7 +737,18 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	{
 		Ahead = -Pose.GripFaces.GetSafeNormal2D(UE_SMALL_NUMBER, -Ahead);
 	}
+	if (bBelly)
+	{
+		// Its own body leans, and the hands go with it.
+		Up = -ChestAt.GetUnitAxis(EAxis::Y);
+		Ahead = ChestAt.GetUnitAxis(EAxis::Z);
+		Middle = ChestAt.GetLocation() - Up * TorsoBelow + Ahead * Pose.Build->TorsoAhead * Swells;
+	}
 	const FVector Left = FVector::CrossProduct(Ahead, Up);
+	if (bBelly)
+	{
+		Ahead = -Ahead; // It is reached from the front.
+	}
 	const bool bFace = Pose.GripShape == EWembitGripShape::Face;
 	if (bFace)
 	{
@@ -751,12 +786,14 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Turn = FMath::DegreesToRadians(Degrees);
-		const double Under = bFace ? 0.38 + 0.2 * Out * Rubs : UnderAll; // One hand rubs up while the other rubs down.
+		const double Under = bFace ? 0.38 + 0.2 * Out * Rubs : bBelly ? Pose.GripLow[Side] : UnderAll; // One hand rubs up while the other rubs down.
 		const FVector Way = (Left * Out * FMath::Sin(Turn) - Ahead * FMath::Cos(Turn) - Up * Under).GetSafeNormal();
-		const FVector Touch = Middle + (bFlat ? Left * Out * FlatApart : FVector(Way.X * Round, Way.Y * Round, Way.Z * Tall));
+		const double Wide = Round + (bBelly ? Pose.GripOut[Side] : 0.0);
+		const FVector Touch = Middle + (bFlat ? Left * Out * FlatApart : FVector(Way.X * Wide, Way.Y * Wide, Way.Z * Tall));
 		const FVector Outward = bFlat ? -Ahead : FVector(Way.X / Round, Way.Y / Round, Way.Z / Tall).GetSafeNormal();
 		// The fingers go on round it, and a little up.
-		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (bFace || Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
+		const FVector Onward = bBelly ? Up * 0.5 - Left * Out * FMath::Cos(Turn) - Ahead * FMath::Sin(Turn) // Across the belly they point to each other.
+			: Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (bFace || Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
 		const FQuat Own = FRotationMatrix::MakeFromXZ(Pose.Build->PalmFaces[Side], Pose.Build->FingersPoint[Side]).ToQuat();
 		const FQuat Wanted = Around(Outward, Roll) * FRotationMatrix::MakeFromXZ(-Outward, Onward).ToQuat();
 		FReach Reach;
@@ -772,7 +809,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	// the shoulder of a single hand ahead. To its own face and mouth the head comes down.
 	const FCompactPoseBoneIndex Trunk[3] = { Find("pelvis"), Find("spine_01"), Chest };
 	const FCompactPoseBoneIndex Nape = Find("neck_01");
-	const bool bBodyGoes = !bFace && (Pose.bGripStays || Pose.GripAway > 0.0) && Trunk[0] != INDEX_NONE && Trunk[1] != INDEX_NONE;
+	const bool bBodyGoes = !bFace && !bBelly && (Pose.bGripStays || Pose.GripAway > 0.0) && Trunk[0] != INDEX_NONE && Trunk[1] != INDEX_NONE;
 	double Folded = 0.0, Crouched = 0.0, Turned = 0.0, Nodded = 0.0;
 	FVector FoldWay = FoldsTo;
 	const auto BendBody = [&](double Fold, double Down, double Turn, const FVector& Flat)
@@ -886,8 +923,8 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		{
 			continue;
 		}
-		double Low = Least;
-		double High = bFace ? 39.0 + 7.0 * (Side == 0 ? Rubs : -Rubs) : Pose.GripWithin;
+		double Low = bBelly ? FMath::Max(Pose.GripAt[Side], 45.0) : Least; // From its side towards the front, as far as the arm gets.
+		double High = bBelly ? Pose.GripAt[Side] : bFace ? 39.0 + 7.0 * (Side == 0 ? Rubs : -Rubs) : Pose.GripWithin;
 		for (int32 Try = 0; Try < 12; ++Try)
 		{
 			const double Half = 0.5 * (Low + High);
@@ -992,9 +1029,10 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			{
 				return -(At | Ahead) - Pose.Build->FingerThick;
 			}
-			const FVector Part(At.X / Round, At.Y / Round, At.Z / Tall);
+			const double Wide = Round + (bBelly ? Pose.GripOut[Side] : 0.0);
+			const FVector Part(At.X / Wide, At.Y / Wide, At.Z / Tall);
 			const double Size = FMath::Max(Part.Size(), 0.01);
-			return Size * (Size - 1.0) / FVector(Part.X / Round, Part.Y / Round, Part.Z / Tall).Size() - Pose.Build->FingerThick;
+			return Size * (Size - 1.0) / FVector(Part.X / Wide, Part.Y / Wide, Part.Z / Tall).Size() - Pose.Build->FingerThick;
 		};
 		const auto CloseUntil = [](const auto& Off)
 		{
@@ -1066,7 +1104,7 @@ const FWembitBuild& FWembitBuild::Russet()
 		FVector(0.0, -4.9, 4.2), 7.56, 0.0, FVector2D(5.67, 4.2), 2.0, 3.0, 0.6,
 		9.312, 1, 5.671, 11.25, 3.696, 11.259, 8, 5.155,
 		{ FVector(1.208, -2.379, 0.227), FVector(-1.208, -2.379, 0.227) }, { FVector(0.959, -0.22, 0.18), FVector(-0.959, -0.22, 0.18) }, { FVector(0.026, -0.989, -0.144), FVector(-0.026, -0.989, -0.144) },
-		0.771, 8.6, 0.35
+		0.771, 8.6, 0.35, 8.7
 	};
 	return Build;
 }
@@ -1077,7 +1115,7 @@ const FWembitBuild& FWembitBuild::Cream()
 		FVector(0.0, -4.9, 4.2), 7.35, -0.63, FVector2D(5.25, 2.94), 2.0, 3.0, 0.6,
 		8.723, 1, 3.782, 10.269, 2.079, 10.448, 8, 3.769,
 		{ FVector(1.221, -2.021, 0.031), FVector(-1.221, -2.021, 0.031) }, { FVector(0.969, -0.245, 0.025), FVector(-0.969, -0.245, 0.025) }, { FVector(0.026, -1.0, 0.01), FVector(-0.026, -1.0, 0.01) },
-		0.75, 9.25, -0.6
+		0.75, 9.25, -0.6, 9.65
 	};
 	return Build;
 }

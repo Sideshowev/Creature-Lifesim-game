@@ -67,7 +67,8 @@ namespace
 	constexpr double DeadSit = 0.45;
 	constexpr double LeavesSeconds = 6.0;     // Before a body is gone from the world it sinks into the ground.
 	constexpr double LeavesMetres = 0.45;
-	constexpr double HoldApart = 0.27;        // Metres between the two on screen.
+	constexpr double HoldGives = 0.86;        // Two that hold each other are so near, as a share of both their bellies.
+	constexpr double ChestAhead = 4.2;        // The chest bone, from the middle of the feet, in the model's own centimetres.
 	constexpr double HopLasts = 0.42;
 	constexpr double HopMetres = 0.13;
 	constexpr double FondWithin = 1.4;        // Metres.
@@ -178,6 +179,9 @@ namespace
 	constexpr double TorsoTall = 11.0;         // and to its top.
 	constexpr double TorsoFlatter = 6.0;      // Added to that along the side of one that lies.
 	constexpr double TorsoBelow = 2.4;        // Its middle, below the chest bone.
+	constexpr double HoldsFrom = 22.0;       // It puts its arms round another from so near, from its middle to the other's side,
+	constexpr double SitsToHoldBelow = 0.85; // It sits down to hold one that is smaller than this share of itself.
+	constexpr double HoldsRound = 125.0;     // and so many degrees round it at most.
 	constexpr double PlantHandsApart = 5.0;  // From the middle to each hand on a plant,
 	constexpr double PlantArms = 8.5;        // They get so far with ease. For more it comes a little nearer, and leans.
 	constexpr double PlantHandsUp = 14.0;    // and how far above its shoulders they go at most.
@@ -836,11 +840,47 @@ void ASimWembitActor::FindPlantHold(FShownWembit& Wembit, const FWorldObject& Pl
 
 	// Beside the stones, by the shorter way round.
 	const FVector From = (StoodAt - Shape.Middle).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::XAxisVector);
-	const FVector Stone = (From | Shape.Stones) < 0.0 ? -Shape.Stones : Shape.Stones;
-	const double Beside = FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Stone, From).Z, Stone | From));
+	const FVector Nearer = (From | Shape.Stones) < 0.0 ? -Shape.Stones : Shape.Stones;
+	const double Beside = FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Nearer, From).Z, Nearer | From));
 	const double Round = FMath::Abs(Beside) >= PlantStoneBeside ? 0.0 : (Beside < 0.0 ? -PlantStoneBeside : PlantStoneBeside) - Beside;
 	Wembit.PlantStands = Shape.Middle + FRotator(0.0, Round, 0.0).RotateVector(From) * Stands;
 	Wembit.PlantStands.Z = StoodAt.Z;
+}
+
+// Two that hold each other: a parent has its arms round the baby, and that holds on as far round as it gets.
+bool ASimWembitActor::HoldsClose(FShownWembit& Wembit) const
+{
+	USimWembitAnim* Anim = Cast<USimWembitAnim>(Wembit.Model->GetAnimInstance());
+	const FShownWembit* Other = Wembit.HoldsId != SimWorld::NoCreature ? Shown.Find(Wembit.HoldsId) : nullptr;
+	const double Scale = Wembit.Model->GetComponentScale().Z;
+	if (!Anim || !Other || !Other->Model || Other->Size <= 0.0 || Scale < 0.01 || Wembit.InHandsId != SimWorld::NoObject || Wembit.WorksAct >= 0)
+	{
+		return false;
+	}
+	FWembitPose& Pose = Anim->Pose;
+	const double Theirs = Other->Model->GetComponentScale().Z;
+	const FTransform Chest = Other->Model->GetBoneTransform(TEXT("spine_02"));
+	const FWembitBuild& Build = *CastChecked<USimWembitAnim>(Other->Model->GetAnimInstance())->Pose.Build;
+	FVector Middle = Chest.GetLocation() + (Chest.GetUnitAxis(EAxis::Y) * TorsoBelow + Chest.GetUnitAxis(EAxis::Z) * Build.TorsoAhead) * Theirs;
+	if (FVector::Dist2D(Middle, Wembit.Model->GetComponentLocation()) > (Build.TorsoRound * Theirs + HoldsFrom * Scale))
+	{
+		return false; // Not there yet.
+	}
+	// Each holds the other where its own hands are: a small one low, a big one high on the back, so that it need not bend far.
+	const double Hands = Wembit.Model->GetBoneLocation(TEXT("upperarm_l")).Z + 2.0 * Scale;
+	const double Below = FMath::Clamp((Middle.Z - Hands) / (TorsoTall * Theirs), -0.2, 0.7);
+	Pose.GripLies = Wembit.Model->GetComponentTransform().InverseTransformPosition(Middle);
+	Pose.GripAside = FVector::ZeroVector;
+	Pose.GripAway = 1.0;
+	Pose.GripAtMouth = 0.0;
+	Pose.GripRound = Build.TorsoRound * Theirs / Scale;
+	Pose.GripTall = TorsoTall * Theirs / Scale;
+	Pose.GripShape = EWembitGripShape::Round;
+	Pose.GripUnder = Below / FMath::Sqrt(1.0 - Below * Below);
+	Pose.GripWithin = HoldsRound;
+	Pose.GripLeft = 1.0;
+	Pose.bGripStays = true;
+	return true;
 }
 
 void ASimWembitActor::WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const
@@ -1130,6 +1170,7 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		Wembit.bStepsUp = false;
 	}
 	const bool bWorks = Wembit.WorksAct >= 0;
+	const bool bHoldsClose = HoldsClose(Wembit);
 	if (!bWorks)
 	{
 		Pose.GripAside = FVector::ZeroVector;
@@ -1142,8 +1183,8 @@ void ASimWembitActor::ShowActs(FShownWembit& Wembit, const FWorldCreature& Creat
 		Pose.bGripStays = false;
 	}
 	Ease(Pose.Holds, bEatsFromHands);
-	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, (Wembit.InHandsId != SimWorld::NoObject || bWorks) && !(Wembit.bStepsUp && Wembit.PutsId == SimWorld::NoObject) ? 1.0 : 0.0, Seconds, 1.0 / (bWorks ? 0.85 * WorksFrom : GripSeconds));
-	Wembit.Model->bEnableUpdateRateOptimizations = Wembit.InHandsId == SimWorld::NoObject && !bWorks; // A frame left out, and the hands are beside the thing.
+	Pose.Grip = FMath::FInterpConstantTo(Pose.Grip, (Wembit.InHandsId != SimWorld::NoObject || bWorks || bHoldsClose) && !(Wembit.bStepsUp && Wembit.PutsId == SimWorld::NoObject) ? 1.0 : 0.0, Seconds, 1.0 / (bWorks ? 0.85 * WorksFrom : GripSeconds));
+	Wembit.Model->bEnableUpdateRateOptimizations = Wembit.InHandsId == SimWorld::NoObject && !bWorks && !bHoldsClose; // A frame left out, and the hands are beside the thing.
 	Ease(Pose.GripAtMouth, bEatsFromHands);
 	Ease(Pose.EatsLow, bTouching && Action == EAction::Eat && Wembit.FoodId < 0 && Wembit.Size >= HoldsFromSize);
 	Ease(Pose.Eat, bTouching && Action == EAction::Eat);
@@ -1587,7 +1628,10 @@ void ASimWembitActor::ShowIdling(FShownWembit& Wembit, const FWorldCreature& Cre
 			Pose.EarSide = Pose.ScratchEar < 0.05 && FMath::RandBool() ? -Pose.EarSide : Pose.EarSide;
 		}
 	}
-	const bool bSits = bIdles && Mood != EWembitMood::Hungry && Wembit.StillSeconds > Wembit.SitsAfter && (Wembit.Rests > 0.0 || Wembit.IdleAct == 0);
+	// A baby is too small to be held by one that stands.
+	const FShownWembit* Held = Pose.HugDown > 0.5 && Wembit.HoldsId != SimWorld::NoCreature ? Shown.Find(Wembit.HoldsId) : nullptr;
+	const bool bSitsToHold = Held && Held->Size < SitsToHoldBelow * Wembit.Size && !Creature.bWalkedLastStep && Wembit.Lying <= 0.0 && Wembit.Perch <= 0.0 && Wembit.ThrownSeconds > DazedSeconds;
+	const bool bSits = bSitsToHold || (bIdles && Mood != EWembitMood::Hungry && Wembit.StillSeconds > Wembit.SitsAfter && (Wembit.Rests > 0.0 || Wembit.IdleAct == 0));
 	Wembit.Rests = FMath::FInterpConstantTo(Wembit.Rests, bSits ? 1.0 : 0.0, Seconds, bSits ? 1.4 : 5.0);
 
 	const double Fast = bIdles ? 6.0 : 14.0;
@@ -1905,7 +1949,15 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		if (const FWorldCreature* Held = Wembit.HoldsId != SimWorld::NoCreature ? World->FindCreature(Wembit.HoldsId) : nullptr)
 		{
 			const FVector Way = ASimValleyActor::ToUnreal(Held->Position, 0.0) - ASimValleyActor::ToUnreal(Creature.Position, 0.0);
-			HoldTo = Way.GetSafeNormal2D() * FMath::Clamp(0.5 * (Way.Size2D() - 100.0 * HoldApart), 0.0, 30.0);
+			// Belly to belly, with a little give.
+			const FShownWembit* Other = Shown.Find(Held->Id);
+			const auto Front = [](const FShownWembit& One)
+			{
+				const USimWembitAnim* Its = One.Model ? Cast<USimWembitAnim>(One.Model->GetAnimInstance()) : nullptr;
+				return Its ? (Its->Pose.Build->TorsoRound + Its->Pose.Build->TorsoAhead + ChestAhead) * One.Model->GetComponentScale().Z : 0.0;
+			};
+			const double Apart = Other ? HoldGives * (Front(Wembit) + Front(*Other)) : Way.Size2D();
+			HoldTo = Way.GetSafeNormal2D() * FMath::Clamp(0.5 * (Way.Size2D() - Apart), -15.0, 30.0);
 		}
 		Wembit.HoldStep = FMath::VInterpTo(Wembit.HoldStep, HoldTo, static_cast<double>(DeltaSeconds), 4.0);
 		Place += Wembit.HoldStep + Wembit.FetchStep;

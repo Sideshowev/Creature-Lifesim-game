@@ -207,6 +207,7 @@ private:
 	static void PlaceFeet(FShownWembit& Wembit, double Seconds);
 	bool StepsUpTo(FShownWembit& Wembit, const FVector& Goes, double Seconds) const;
 	void FindPlantHold(FShownWembit& Wembit, const FWorldObject& Plant) const;
+	bool HoldsClose(FShownWembit& Wembit) const;
 	void WorksAt(FShownWembit& Wembit, const FWorldCreature& Creature, bool bBegins, double Seconds) const; // Pushes, pulls or hits, with its hands on it.
 	static FVector2D GetHalfSize(const FWorld& World, const FWorldObject& Thing); // To its side and to its top, in centimetres, as it is drawn.
 	void TakeInHands(FShownWembit& Wembit, const FWorldObject& Thing) const; // Tells its hands how big the thing is.
