@@ -72,9 +72,9 @@ struct FShownWembit
 	int32 Body = 0; // Which of the bodies it has.
 	float FurShare = 1.0f; // Of its full length.
 	double FurGlow = -1.0;
-	FVector SwingAt[5];    // Where the tips of its ears, its feelers and its tail are, as they swing,
-	FVector SwingSpeed[5]; // how fast they go there, in centimetres per second,
-	FVector SwingRest[5];  // and where they would be if they did not.
+	FVector SwingAt[6];    // Where the tips of its ears, its feelers and its tail, and its chest are, as they swing,
+	FVector SwingSpeed[6]; // how fast they go there, in centimetres per second,
+	FVector SwingRest[6];  // and where they would be if they did not.
 	bool bSwings = false;
 	double FurPaler = -1.0;
 	double YawnIn = 6.0; // Seconds. Below zero it yawns.

@@ -1959,7 +1959,7 @@ void ASimWembitActor::ShowMoves(FShownWembit& Wembit, const FWorldCreature& Crea
 		: FMath::SmoothStep(0.0, 0.12, Wembit.ThrownSeconds) * (1.0 - FMath::SmoothStep(ThrowSeconds + 0.3, DazedSeconds, Wembit.ThrownSeconds));
 }
 
-// Its ears, feelers and tail are soft. Each has a weight at its tip, on a spring: when the head or the hips turn, nod, bob or
+// Its ears, feelers and tail are soft, and its upper body sits loosely on its hips. Each has a weight at its tip, on a spring: when the head or the hips turn, nod, bob or
 // stop, the tip comes after and swings out. Only the angle of that is shown, so nothing gets longer.
 void ASimWembitActor::SwingSoftParts(FShownWembit& Wembit, double Seconds)
 {
@@ -1978,6 +1978,7 @@ void ASimWembitActor::SwingSoftParts(FShownWembit& Wembit, double Seconds)
 		{ TEXT("head"), TEXT("antenna_01_l"), TEXT("antenna_02_l"), 6.0, 0.20, 0.45, 0.6 },
 		{ TEXT("head"), TEXT("antenna_01_r"), TEXT("antenna_02_r"), 6.0, 0.20, 0.45, 0.6 },
 		{ TEXT("pelvis"), TEXT("tail_01"), TEXT("tail_02"), 3.0, 0.50, 0.50, 0.8 },
+		{ TEXT("pelvis"), TEXT("spine_01"), TEXT("spine_02"), 3.2, 0.50, 0.21, 0.4 },
 	};
 	static_assert(UE_ARRAY_COUNT(Softs) == UE_ARRAY_COUNT(FWembitPose::Swing), "One swing for each soft part");
 	constexpr double SwingStep = 1.0 / 120.0;

@@ -331,6 +331,21 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Bend(Spine, Around(Z, -Sway) * Around(X, -Lean - 20.0 * Pose.Stoop));
 	Bend(Chest, Around(Z, -0.8 * Sway) * Around(Y, -0.6 * Rock));
 
+	// When it starts, stops or turns, its upper body comes after its hips. The head stays more level, and the hands keep their hold.
+	const auto Swings = [this](int32 Which, double Share)
+	{
+		return FQuat::MakeFromRotationVector(Share * (1.0 - Pose.Curl) * Pose.Swing[Which]); // The ground holds what swings when it lies.
+	};
+	const double Loose = (1.0 - Pose.Grip) * (1.0 - Pose.Carry);
+	Bend(Spine, Swings(5, 0.6 * Loose));
+	Bend(Chest, Swings(5, 0.4 * Loose));
+	Bend(Head, Swings(5, -0.5 * Loose));
+
+	// It looks round with its shoulders too, unless its hands have hold of something, or are on its own head.
+	const double Shoulders = 0.34 * Loose * (1.0 - FMath::Max(FMath::Max3(Pose.Curl, Pose.Eat, Pose.Hug), FMath::Max(Pose.Wash, Pose.ScratchEar)));
+	Bend(Spine, Around(Z, -0.4 * Shoulders * Pose.LookLeft));
+	Bend(Chest, Around(Z, -0.6 * Shoulders * Pose.LookLeft));
+
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		// Sitting or thrown it has its legs out. Else they are set at the end, when the hips are where they will be.
@@ -346,8 +361,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// The head stays level, and looks where its mind is.
-	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 17.0 * Pose.Stoop - 0.35 * Pose.LookDown));
-	Bend(Head, Around(Z, -0.65 * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
+	Bend(Neck, Around(Z, 0.8 * Sway - 0.35 * (1.0 - Shoulders) * Pose.LookLeft) * Around(Y, -0.4 * Rock) * Around(X, 0.6 * Lean + 17.0 * Pose.Stoop - 0.35 * Pose.LookDown));
+	Bend(Head, Around(Z, -0.65 * (1.0 - Shoulders) * Pose.LookLeft) * Around(X, 0.4 * Lean - 0.65 * Pose.LookDown - 14.0 * Pose.Thrown));
 
 	// What it does with its hands and its mouth.
 	const double Chew = FMath::Sin(UE_DOUBLE_TWO_PI * 2.6 * Pose.Clock);
@@ -593,10 +608,6 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	}
 
 	// What hangs or stands on it comes after.
-	const auto Swings = [this](int32 Which, double Share)
-	{
-		return FQuat::MakeFromRotationVector(Share * (1.0 - Pose.Curl) * Pose.Swing[Which]); // The ground holds them when it lies.
-	};
 	for (int32 Part = 0; Part < 4; ++Part)
 	{
 		const double Out = Part % 2 == 0 ? 1.0 : -1.0;

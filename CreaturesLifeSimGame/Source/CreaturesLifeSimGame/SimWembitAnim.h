@@ -78,7 +78,7 @@ struct FWembitPose
 	double FootTurn[2] = { 0.0, 0.0 };   // Degrees from the way the body faces.
 	double LookLeft = 0.0;   // Degrees that the head turns from straight ahead.
 	double LookDown = 0.0;
-	FVector Swing[5];        // How far both ears, both feelers and the tail swing: an axis as the whole body sees it, as long as the angle in radians.
+	FVector Swing[6];        // How far both ears, both feelers, the tail and the upper body swing: an axis as the whole body sees it, as long as the angle in radians.
 	double Thrown = 0.0;     // Share: knocked off its feet.
 	double Sit = 0.0;        // Share: on its bottom with its legs ahead of it.
 	double Curl = 0.0;       // Share: curled up, on its side.
