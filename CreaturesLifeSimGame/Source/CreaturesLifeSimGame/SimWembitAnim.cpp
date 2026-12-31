@@ -66,6 +66,32 @@ namespace
 		Output.Pose[Knuckle].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(First)) * Output.Pose[Knuckle].GetRotation()).GetNormalized());
 		Output.Pose[TipBone].SetRotation((FQuat(Hinge, FMath::DegreesToRadians(Second)) * Output.Pose[TipBone].GetRotation()).GetNormalized());
 	}
+	// An empty hand: the fingers lie side by side and not spread, and are closed a little.
+	void RestFingers(FPoseContext& Output, const FName (&Names)[4][2], const FVector& Palm, double Together, double Close)
+	{
+		const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+		FCompactPoseBoneIndex Knuckles[4] = { FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE) };
+		FVector Ways[4];
+		for (int32 Finger = 0; Finger < 4; ++Finger)
+		{
+			const int32 Found[2] = { Bones.GetPoseBoneIndexForBoneName(Names[Finger][0]), Bones.GetPoseBoneIndexForBoneName(Names[Finger][1]) };
+			if (Found[0] == INDEX_NONE || Found[1] == INDEX_NONE)
+			{
+				return;
+			}
+			Knuckles[Finger] = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found[0]));
+			const FVector Tip = Output.Pose[Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found[1]))].GetTranslation();
+			Ways[Finger] = FVector::VectorPlaneProject(Output.Pose[Knuckles[Finger]].GetRotation().RotateVector(Tip), Palm);
+		}
+		for (int32 Finger = 0; Finger < 4; ++Finger)
+		{
+			FTransform& At = Output.Pose[Knuckles[Finger]];
+			const double Share = Finger == 0 ? 0.5 * Together : Together; // The thumb stays a little apart.
+			At.SetRotation((FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenVectors(Ways[Finger], Ways[2]), Share) * At.GetRotation()).GetNormalized());
+			CurlFinger(Output, Names[Finger], Palm, (Finger == 0 ? 0.5 : 1.0) * Close, 1.2 * (Finger == 0 ? 0.5 : 1.0) * Close);
+		}
+	}
+
 
 	FCompactPoseBoneIndex FindBone(const FPoseContext& Output, const FName& Name)
 	{
@@ -315,6 +341,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		const double Swing = -(1.0 - Pose.Carry) * (Walk * (16.0 - 9.0 * Pose.Stoop) + Run * 34.0) * FMath::Cos(UE_DOUBLE_TWO_PI * (Pose.Round + 0.5 * Side) - 0.5);
 		Bend(Arms[Side], Around(X, Swing + 6.0 * Run) * Around(Y, -Out * (Run * 14.0 + Pose.Thrown * 75.0)));
 		Bend(Hands[Side], Around(X, Run * 22.0));
+		RestFingers(Output, FingerNames[Side], Pose.Build->PalmFaces[Side], 0.85, FMath::Lerp(16.0, 45.0, Run) * (Side == 1 ? 1.0 - Pose.Scold : 1.0));
 	}
 
 	// The head stays level, and looks where its mind is.
