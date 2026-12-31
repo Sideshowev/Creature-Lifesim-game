@@ -195,15 +195,40 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		At.SetRotation((Above.Inverse() * Turn * Above * At.GetRotation()).GetNormalized());
 		At.AddToTranslation(Above.UnrotateVector(Metres * 100.0));
 	};
+	// Turns a bone until the next one lies in that direction from it, as the whole body sees it. So a raised arm ends
+	// at the same place however the arm was held before, and on every build.
+	const auto Aim = [&Output, &Bones, &Bend](const FName& Name, const FName& Next, const FVector& Way, double Share)
+	{
+		const int32 Found = Bones.GetPoseBoneIndexForBoneName(Next);
+		const FCompactPoseBoneIndex Bone = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+		if (Bone == INDEX_NONE || Share < 0.001)
+		{
+			return;
+		}
+		FVector Lies = Output.Pose[Bone].GetTranslation();
+		for (FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone); Parent != INDEX_NONE; Parent = Bones.GetParentBoneIndex(Parent))
+		{
+			Lies = Output.Pose[Parent].GetRotation().RotateVector(Lies);
+		}
+		Bend(Name, FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenVectors(Lies, Way), FMath::Min(1.0, Share)));
+	};
 	static const FName Pelvis("pelvis"), Spine("spine_01"), Chest("spine_02"), Neck("neck_01"), Head("head");
 	static const FName Eyelids[] = { "eyelid_upper_l", "eyelid_upper_r", "eyelid_lower_l", "eyelid_lower_r" };
 	static const FName Thighs[] = { "thigh_l", "thigh_r" };
 	static const FName Feet[] = { "foot_l", "foot_r" };
 	static const FName Arms[] = { "upperarm_l", "upperarm_r" };
 	static const FName Hands[] = { "lowerarm_l", "lowerarm_r" };
+	static const FName Palms[] = { "hand_l", "hand_r" };
 	static const FName Ears[] = { "ear_01_l", "ear_01_r", "ear_02_l", "ear_02_r" };
 	static const FName Feelers[] = { "antenna_01_l", "antenna_01_r", "antenna_02_l", "antenna_02_r" };
 	static const FName Tail[] = { "tail_01", "tail_02", "tail_03", "tail_04" };
+	// A raised arm: where its upper half points, and its lower half with the hand.
+	const auto Raise = [&Aim](int32 Side, const FVector& Upper, const FVector& Lower, double Share)
+	{
+		Aim(Arms[Side], Hands[Side], Upper, Share);
+		Aim(Hands[Side], Palms[Side], Lower, Share);
+		Aim(Palms[Side], FingerNames[Side][1][0], Lower, 0.8 * Share);
+	};
 	const FVector X = FVector::XAxisVector;
 	const FVector Y = FVector::YAxisVector;
 	const FVector Z = FVector::ZAxisVector;
@@ -323,7 +348,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
-		Bend(Arms[Side], Around(Y, -Out * 40.0 * Pose.Stretch) * Around(Z, Out * 45.0 * Pose.Curl) * Around(X, 130.0 * Pose.Stretch + 55.0 * Pose.Curl));
+		Bend(Arms[Side], Around(Z, Out * 45.0 * Pose.Curl) * Around(X, 55.0 * Pose.Curl));
+		Raise(Side, FVector(0.9 * Out, 0.05, 0.45), FVector(0.6 * Out, 0.05, 0.8), Pose.Stretch);
 		Bend(Hands[Side], Around(X, 40.0 * Pose.Curl));
 		Bend(Ears[Side], Around(Y, Out * (14.0 * Pose.Curl - 12.0 * Pose.Stretch)));
 	}
@@ -454,8 +480,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Scolds = Pose.Scold * (1.0 - Pose.Carry);
 	Bend(Spine, Around(X, -9.0 * Pose.Scold));
 	Bend(Head, Around(X, Pose.Scold * (5.0 + 5.0 * Shaken)));
-	Bend(Arms[1], Around(Z, -(22.0 - 12.0 * Shaken) * Scolds) * Around(Y, (52.0 + 8.0 * Shaken) * Scolds)); // Beside its big head, not before its mouth.
-	Bend(Hands[1], Around(Y, (58.0 + 20.0 * Shaken) * Scolds)); // From the elbow, with the fist up.
+	Raise(1, FVector(-0.95, 0.35, 0.1 + 0.1 * Shaken), FVector(-0.6, 0.4 + 0.35 * Shaken, 0.7), Scolds); // Beside its big head, not before its mouth, with the fist up.
 	Bend(Arms[0], Around(Y, -26.0 * Scolds));
 	for (const FName (&Names)[2] : FingerNames[1]) // The hand it shakes is a fist.
 	{
@@ -472,7 +497,7 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
-		Bend(Arms[Side], Around(Y, -Out * 62.0 * Pose.Cheer) * Around(X, 20.0 * Pose.Cheer));
+		Raise(Side, FVector(0.8 * Out, 0.35, 0.5), FVector(0.6 * Out, 0.3, 0.75), Pose.Cheer); // Beside its big head, and never before its face.
 		Bend(Ears[Side], Around(Y, -Out * 14.0 * Pose.Cheer));
 	}
 
@@ -481,9 +506,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Waves = FMath::Sin(UE_DOUBLE_TWO_PI * 2.4 * Pose.Clock);
 	Bend(Spine, Around(X, Pose.Greet * (2.0 - 7.0 * Nods)));
 	Bend(Head, Around(X, Pose.Greet * (6.0 - 12.0 * Nods)) * Around(Y, 7.0 * Pose.Wave));
-	const double Paw = Pose.Wave * (1.0 - Pose.Carry); // Ahead of its big head, not behind it.
-	Bend(Arms[1], Around(Z, -38.0 * Paw) * Around(Y, Paw * (62.0 + 7.0 * Waves)));
-	Bend(Hands[1], Around(Y, Paw * (46.0 + 26.0 * Waves)));
+	const double Paw = Pose.Wave * (1.0 - Pose.Carry);
+	Raise(1, FVector(-0.85, 0.35, 0.3 + 0.08 * Waves), FVector(-0.45 - 0.4 * Waves, 0.3, 0.85), Paw); // Beside its big head.
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
