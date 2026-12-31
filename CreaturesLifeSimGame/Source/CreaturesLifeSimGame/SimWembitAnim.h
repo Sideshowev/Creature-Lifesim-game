@@ -39,6 +39,7 @@ struct FWembitBuild
 	double TorsoAhead = 0.0;     // and its middle, from the chest bone.
 	double BellyRound = 9.5;     // The same as TorsoRound where it rubs its own belly.
 	double SideRound = 5.2;      // So much wider it is at its left side, where it holds itself when it is hurt.
+	double TempleIn = 0.0;       // Its head is so much narrower below the ears than its face is round.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
@@ -98,6 +99,7 @@ struct FWembitPose
 	double GripRound = 6.0;  // Of that thing, from its middle to its side, in the model's own centimetres.
 	double GripTall = 6.0;   // And to its top.
 	double GripLeft = 1.0;   // Share: the left hand is on it too. It strikes with its right one.
+	double GripEar = 0.0;    // At its own head: 1, only the left hand is there, below its ear. -1, only the right one.
 	double GripWithin = 88.0; // Degrees round it that the hands go at most, from the side that is towards the body.
 	double GripAt[2] = { 0.0, 0.0 };   // On its own belly: degrees from straight ahead to its left for the left hand, and to its right for the right one,
 	double GripLow[2] = { 0.0, 0.0 };  // and how far below the middle of that, as GripUnder.
