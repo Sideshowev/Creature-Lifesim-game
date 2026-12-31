@@ -28,4 +28,5 @@ No code changed, so no full rebuild was made. The editor build passed before fil
 
 ## Questions
 
-- The two body files grew to 75 and 79 MB. GitHub refuses files over 100 MB.
+- The two body files grew to 75 and 79 MB. They are kept in Git LFS, which has a total allowance on GitHub, so
+  they should not be saved again more often than needed.
