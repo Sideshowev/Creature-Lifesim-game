@@ -9,18 +9,19 @@ namespace
 	constexpr double BottomGap = 0.015; // Metres that are left below its bottom then.
 	constexpr double ShutAt = 0.133; // Seconds into the blink, where the eyes are shut.
 	constexpr double StandEaseSeconds = 0.4;
-	constexpr double WembitLegMetres = 0.069;    // From the hip down to the ankle. The foot below it stays flat.
+	constexpr double WembitLegMetres = 0.0863;   // From the hip down to the ankle. The foot below it stays flat.
+	const FVector HipsWere(0.0, -8.6, 3.5);      // From the root, where the animations have them when it stands.
 	constexpr double AnkleAhead = 0.008;         // Metres that the ankle stands ahead of the hip.
 	constexpr double StandingWalking = 0.60;     // The part of a round that a foot is on the ground.
 	constexpr double StandingScampering = 0.27;
 
 	// For holding, in the model's own centimetres.
-	constexpr double BellyAhead = 8.6;           // From the chest bone to the fur in front.
+	constexpr double BellyAhead = 7.55;          // From the chest bone to the fur in front.
 	constexpr double SinksIn = 0.08;             // Share of its own size that a thing sinks into that fur.
 	constexpr double HugsBelow = 1.2;            // The middle of the thing, below the chest bone.
-	constexpr double ChinAbove = 7.6;            // Nothing that it carries comes higher than this above the chest bone.
-	constexpr double MouthAhead = 10.6;          // From the head bone to the lips.
-	constexpr double MouthAbove = 3.4;
+	constexpr double ChinAbove = 8.1;            // Nothing that it carries comes higher than this above the chest bone.
+	constexpr double MouthAhead = 9.2;           // From the head bone to the lips.
+	constexpr double MouthAbove = 3.0;
 	constexpr double BetweenBites = 2.2;         // So much lower it holds its food while it chews.
 	constexpr double FarRound = 88.0;            // Degrees round the thing that a hand goes, from the side that is towards the body,
 	constexpr double LeastRound = 34.0;          // and that it must go to hold it at all.
@@ -28,7 +29,7 @@ namespace
 	constexpr double FlatApart = 3.6;            // From the middle to each hand on a flat side.
 	constexpr double UnderIt = 0.22;             // The hands are a little below the middle.
 	constexpr double ShoulderGives = 1.6;
-	constexpr double ArmStretches = 1.42;        // Its arms are short and soft.
+	constexpr double ArmStretches = 1.2;         // Its arms are short and soft.
 	constexpr double ArmNearlyStraight = 0.97;
 	constexpr double WristEasy = 26.0;           // Degrees: a wrist that bends so far costs as much as
 	constexpr double TwistEasy = 60.0;           // an arm that twists so far,
@@ -48,9 +49,9 @@ namespace
 	};
 	constexpr double FingerThick = 0.46;         // From its middle to its skin.
 	constexpr double FingerOpens = -45.0;        // Degrees at most that each joint bends back,
-	constexpr double FaceRound = 10.6;           // Its face is a part of a round thing, so wide,
-	constexpr double FaceTall = 8.0;             // so high,
-	constexpr double FaceAbove = 5.3;            // and with its middle so far above the bone of the head.
+	constexpr double FaceRound = 9.2;            // Its face is a part of a round thing, so wide,
+	constexpr double FaceTall = 7.0;             // so high,
+	constexpr double FaceAbove = 4.6;            // and with its middle so far above the bone of the head.
 	constexpr double KnuckleGives = 1.05;        // The hand cups itself round a thing that a finger is too short for.
 	constexpr double KnuckleYields = 1.0;        // It spreads as far for one that would be inside the thing.
 	constexpr double FingerCloses = 80.0;        // and towards the palm.
@@ -120,15 +121,13 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(Data, FAnimationPoseData(Old), Pose.NewShare);
 	}
 
-	// The model's animations were made with the elbow and the wrist elsewhere. Their turns hold, their places do not.
-	for (const TCHAR* const Name : { TEXT("lowerarm_l"), TEXT("lowerarm_r"), TEXT("hand_l"), TEXT("hand_r") })
+	// The model's animations were made for another build. Their turns hold, but only the hips keep the way they move.
+	const FBoneContainer& AllBones = Output.Pose.GetBoneContainer();
+	for (const FCompactPoseBoneIndex Joint : Output.Pose.ForEachBoneIndex())
 	{
-		const int32 Found = Output.Pose.GetBoneContainer().GetPoseBoneIndexForBoneName(Name);
-		const FCompactPoseBoneIndex Joint = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
-		if (Joint != INDEX_NONE)
-		{
-			Output.Pose[Joint].SetTranslation(Output.Pose.GetBoneContainer().GetRefPoseTransform(Joint).GetTranslation());
-		}
+		const FVector Belongs = AllBones.GetRefPoseTransform(Joint).GetTranslation();
+		const bool bHips = AllBones.GetReferenceSkeleton().GetBoneName(AllBones.MakeMeshPoseIndex(Joint).GetInt()) == TEXT("pelvis");
+		Output.Pose[Joint].SetTranslation(bHips ? Belongs + Output.Pose[Joint].GetTranslation() - HipsWere : Belongs);
 	}
 
 	// The model looks along Y with Z up, so X is its left. A turn about X lifts the

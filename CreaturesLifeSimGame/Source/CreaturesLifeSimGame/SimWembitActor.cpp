@@ -148,7 +148,7 @@ namespace
 	constexpr double PushesFar = 8.0;         // How far the hands go along with a push, in the model's own centimetres.
 	constexpr double OffOther = 17.0;         // As StandsOff, for another wembit: there have to be two big heads between them.
 	constexpr double OffFlat = 19.5;          // The same for a flat side, so that its head stays out of that.
-	constexpr double TorsoRound = 8.7;        // Of another wembit, from its middle to its side, in the model's own centimetres,
+	constexpr double TorsoRound = 8.2;        // Of another wembit, from its middle to its side, in the model's own centimetres,
 	constexpr double TorsoTall = 11.0;         // and to its top.
 	constexpr double TorsoFlatter = 6.0;      // Added to that along the side of one that lies.
 	constexpr double TorsoBelow = 2.4;        // Its middle, below the chest bone.
