@@ -77,8 +77,9 @@ namespace
 	constexpr double MeetsAgainAfter = 180.0; // and not again for this many seconds of the world.
 	constexpr double GreetLasts = 1.7;
 	constexpr double BedFrom = 0.35;          // Metres. One that falls asleep as far as this from a bed's edge gets right into it,
-	constexpr double BedLiesAt = 0.3;         // this far from its middle,
-	constexpr double BedRoom = 0.5;           // unless another sleeps as near as this to that place.
+	constexpr double BedLiesAt = 0.2;         // the middle of its body this far from the middle of the bed,
+	constexpr double BedRoom = 0.38;          // unless another sleeps as near as this to that place.
+	constexpr double LiesAside = 0.16;        // Metres at a scale of 1. Asleep, the middle of its body is so far to the right of its feet.
 	constexpr double RoomAwake = 0.17;        // Metres round its middle that no other thing should be in, at a size of 1.
 	constexpr double RoomAsleep = 0.26;
 	constexpr double RoomFruit = 0.10;        // The same round a fruit,
@@ -2030,18 +2031,40 @@ void ASimWembitActor::Tick(float DeltaSeconds)
 		const FVector Lies = ASimValleyActor::ToUnreal(Spot.Position, 0.0);
 		if (bSleeps && (!Wembit.bWasLying || FVector::Dist2D(Lies, Wembit.SleepsAt) > 1.0))
 		{
+			const auto ToBody = [](const FShownWembit& One)
+			{
+				return FRotator(0.0, One.Yaw + 90.0, 0.0).Vector() * 100.0 * LiesAside * One.Model->GetComponentScale().Z;
+			};
+			const bool bStays = Wembit.bWasLying && !Wembit.BedGoal.IsZero() && FVector::Dist2D(Lies, Wembit.SleepsAt) < 100.0 * BedLiesAt;
+			const FVector Lay = Wembit.SleepsAt + Wembit.BedGoal;
 			Wembit.SleepsAt = Lies;
 			FVector Middle = Lies;
 			Valley->FindBedUnder(Lies, Floor, BedFrom, &Middle);
-			const FVector Out = (Lies - Middle).GetClampedToMaxSize2D(100.0 * BedLiesAt);
-			const FVector Goal(Middle.X + Out.X, Middle.Y + Out.Y, Lies.Z);
 			Wembit.bLiesInBed = Middle != Lies;
-			bool bFree = Wembit.bLiesInBed;
-			for (const TPair<int32, FShownWembit>& Other : Shown)
+			// On its own side of the bed, or on the other half if someone lies there.
+			const FVector Out = (Lies + ToBody(Wembit) - Middle).GetClampedToMaxSize2D(100.0 * BedLiesAt);
+			const auto IsFree = [&](const FVector& Body)
 			{
-				bFree = bFree && (Other.Key == Creature.Id || !Other.Value.bWasLying || FVector::Dist2D(Other.Value.LastPlace, Goal) > 100.0 * BedRoom);
+				for (const TPair<int32, FShownWembit>& Other : Shown)
+				{
+					if (Other.Key != Creature.Id && Other.Value.bWasLying && Other.Value.Model && FVector::Dist2D(Other.Value.SleepsAt + Other.Value.BedGoal + ToBody(Other.Value), Body) < 100.0 * BedRoom)
+					{
+						return false;
+					}
+				}
+				return true;
+			};
+			FVector Goal = FVector::ZeroVector;
+			for (int32 Turned = 0; Wembit.bLiesInBed && !bStays && Goal.IsZero() && Turned < 8; ++Turned)
+			{
+				const FVector Body = Middle + FRotator(0.0, 45.0 * (Turned % 2 == 0 ? Turned / 2 : -(Turned + 1) / 2), 0.0).RotateVector(FVector(Out.X, Out.Y, 0.0).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector) * (Turned == 0 ? Out.Size2D() : 100.0 * BedLiesAt));
+				if (IsFree(Body))
+				{
+					Goal = Body - ToBody(Wembit) - Lies;
+				}
 			}
-			Wembit.BedGoal = bFree ? Goal - Lies : FVector::ZeroVector;
+			Goal = bStays ? Lay - Lies : Goal;
+			Wembit.BedGoal = FVector(Goal.X, Goal.Y, 0.0);
 		}
 		Wembit.bWasLying = bSleeps;
 		Wembit.BedStep = FMath::VInterpConstantTo(Wembit.BedStep, bSleeps ? Wembit.BedGoal : FVector::ZeroVector, static_cast<double>(DeltaSeconds), 40.0);
