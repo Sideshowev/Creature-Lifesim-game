@@ -30,9 +30,14 @@ namespace
 	constexpr double ShoulderGives = 1.6;
 	constexpr double ArmStretches = 1.42;        // Its arms are short and soft.
 	constexpr double ArmNearlyStraight = 0.97;
+	constexpr double WristEasy = 26.0;           // Degrees: a wrist that bends so far costs as much as
+	constexpr double TwistEasy = 60.0;           // an arm that twists so far,
+	constexpr double RollEasy = 45.0;            // a hand that lies so far from the way it would like to,
+	constexpr double SwivelEasy = 45.0;          // or an elbow so far from where it hangs.
+	constexpr double WristGives = 55.0;          // A wrist never bends further than this.
 
 	// Of each hand, as the hand bone sees it: the middle of the palm, the way the palm faces, and the way the fingers point.
-	const FVector PalmAt[] = { FVector(-1.162, -0.325, -0.251), FVector(1.417, -0.297, -0.368) };
+	const FVector PalmAt[] = { FVector(-1.516, -1.079, -1.024), FVector(1.825, -1.507, -0.996) };
 	const FVector PalmFaces[] = { FVector(-0.862, 0.397, -0.315), FVector(0.891, 0.247, -0.382) };
 	const FVector FingersPoint[] = { FVector(-0.208, -0.963, -0.144), FVector(0.144, -0.965, -0.202) };
 
@@ -42,11 +47,12 @@ namespace
 		{ { "thumb_01_r", "thumb_02_r" }, { "index_01_r", "index_02_r" }, { "middle_01_r", "middle_02_r" }, { "ring_01_r", "ring_02_r" } }
 	};
 	constexpr double FingerThick = 0.46;         // From its middle to its skin.
-	constexpr double FingerOpens = -35.0;        // Degrees at most that each joint bends back,
+	constexpr double FingerOpens = -45.0;        // Degrees at most that each joint bends back,
 	constexpr double FaceRound = 10.6;           // Its face is a part of a round thing, so wide,
 	constexpr double FaceTall = 8.0;             // so high,
 	constexpr double FaceAbove = 5.3;            // and with its middle so far above the bone of the head.
 	constexpr double KnuckleGives = 1.05;        // The hand cups itself round a thing that a finger is too short for.
+	constexpr double KnuckleYields = 1.0;        // It spreads as far for one that would be inside the thing.
 	constexpr double FingerCloses = 80.0;        // and towards the palm.
 
 	void CurlFinger(FPoseContext& Output, const FName (&Names)[2], const FVector& Palm, double First, double Second)
@@ -112,6 +118,17 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 		Read(*Pose.OldStand, Pose.OldStandTime, Old);
 		FAnimationPoseData Data(Output);
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(Data, FAnimationPoseData(Old), Pose.NewShare);
+	}
+
+	// The model's animations were made with the elbow and the wrist elsewhere. Their turns hold, their places do not.
+	for (const TCHAR* const Name : { TEXT("lowerarm_l"), TEXT("lowerarm_r"), TEXT("hand_l"), TEXT("hand_r") })
+	{
+		const int32 Found = Output.Pose.GetBoneContainer().GetPoseBoneIndexForBoneName(Name);
+		const FCompactPoseBoneIndex Joint = Found == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Found));
+		if (Joint != INDEX_NONE)
+		{
+			Output.Pose[Joint].SetTranslation(Output.Pose.GetBoneContainer().GetRefPoseTransform(Joint).GetTranslation());
+		}
 	}
 
 	// The model looks along Y with Z up, so X is its left. A turn about X lifts the
@@ -391,7 +408,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	const double Scolds = Pose.Scold * (1.0 - Pose.Carry);
 	Bend(Spine, Around(X, -9.0 * Pose.Scold));
 	Bend(Head, Around(X, Pose.Scold * (5.0 + 5.0 * Shaken)));
-	Bend(Arms[1], Around(Z, -(22.0 - 12.0 * Shaken) * Scolds) * Around(Y, (70.0 + 20.0 * Shaken) * Scolds)); // Beside its big head, not before its mouth.
+	Bend(Arms[1], Around(Z, -(22.0 - 12.0 * Shaken) * Scolds) * Around(Y, (52.0 + 8.0 * Shaken) * Scolds)); // Beside its big head, not before its mouth.
+	Bend(Hands[1], Around(Y, (58.0 + 20.0 * Shaken) * Scolds)); // From the elbow, with the fist up.
 	Bend(Arms[0], Around(Y, -26.0 * Scolds));
 	for (const FName (&Names)[2] : FingerNames[1]) // The hand it shakes is a fist.
 	{
@@ -418,7 +436,8 @@ bool FSimWembitAnimProxy::Evaluate(FPoseContext& Output)
 	Bend(Spine, Around(X, Pose.Greet * (2.0 - 7.0 * Nods)));
 	Bend(Head, Around(X, Pose.Greet * (6.0 - 12.0 * Nods)) * Around(Y, 7.0 * Pose.Wave));
 	const double Paw = Pose.Wave * (1.0 - Pose.Carry); // Ahead of its big head, not behind it.
-	Bend(Arms[1], Around(Z, -38.0 * Paw) * Around(Y, Paw * (84.0 + 24.0 * Waves)));
+	Bend(Arms[1], Around(Z, -38.0 * Paw) * Around(Y, Paw * (62.0 + 7.0 * Waves)));
+	Bend(Hands[1], Around(Y, Paw * (46.0 + 26.0 * Waves)));
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
@@ -600,6 +619,8 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 	const double UnderAll = Pose.bGripStays || Pose.GripShape != EWembitGripShape::Round ? 0.0 : UnderIt;
 	struct FReach
 	{
+		FVector Touch;
+		FVector Outward;
 		FVector Wrist;
 		FQuat Hand;
 		double Far = 0.0; // From the shoulder to the wrist.
@@ -616,7 +637,7 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		Most[Side] = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight * ArmStretches + ShoulderGives;
 	}
 	// The hand that lies on the thing so many degrees round from the body.
-	const auto Lay = [&](int32 Side, double Degrees)
+	const auto Lay = [&](int32 Side, double Degrees, double Roll = 0.0)
 	{
 		const double Out = Side == 0 ? 1.0 : -1.0;
 		const double Turn = FMath::DegreesToRadians(Degrees);
@@ -627,8 +648,10 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 		// The fingers go on round it, and a little up.
 		const FVector Onward = Left * Out * FMath::Cos(Turn) + Ahead * FMath::Sin(Turn) + Up * (bFace || Pose.GripWithin < FarRound ? 1.6 : 0.35); // Against a thing they point up.
 		const FQuat Own = FRotationMatrix::MakeFromXZ(PalmFaces[Side], FingersPoint[Side]).ToQuat();
-		const FQuat Wanted = FRotationMatrix::MakeFromXZ(-Outward, Onward).ToQuat();
+		const FQuat Wanted = Around(Outward, Roll) * FRotationMatrix::MakeFromXZ(-Outward, Onward).ToQuat();
 		FReach Reach;
+		Reach.Touch = Touch;
+		Reach.Outward = Outward;
 		Reach.Hand = (Wanted * Own.Inverse()).GetNormalized();
 		Reach.Wrist = Touch - Reach.Hand.RotateVector(PalmAt[Side]);
 		Reach.Far = FVector::Dist(Reach.Wrist, Shoulder[Side].GetLocation());
@@ -663,29 +686,92 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			const double Half = 0.5 * (Low + High);
 			(Lay(Side, Half).Far <= Most[Side] ? Low : High) = Half;
 		}
-		const FReach Reach = Lay(Side, Low);
+		// The arm that brings the hand there, with the elbow swung round by so many degrees.
+		struct FArm
+		{
+			FVector From;
+			FVector Joint;
+			FQuat Upper;
+			FQuat Lower;  // As the elbow alone would have it.
+			double Twist; // Degrees that the hand is turned further about the forearm,
+			double Bent;  // and that the wrist bends.
+			FQuat Hand;   // With no more than a wrist gives.
+		};
+		const FQuat LowerRest = Bones.GetRefPoseTransform(Arm[Side][1]).GetRotation();
+		const FQuat HandRest = Bones.GetRefPoseTransform(Arm[Side][2]).GetRotation();
+		const FVector UpperAlong = Bones.GetRefPoseTransform(Arm[Side][1]).GetTranslation().GetSafeNormal();
+		const FVector LowerAlong = Bones.GetRefPoseTransform(Arm[Side][2]).GetTranslation().GetSafeNormal();
+		const auto Bring = [&](const FVector& To, const FQuat& Hand, double Swivel, double UpperTwist)
+		{
+			FArm Made;
+			// First the arm goes straight, then the shoulder comes along, and then the arm grows longer.
+			Made.From = Shoulder[Side].GetLocation();
+			const double Straight = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight;
+			Made.From += (To - Made.From).GetSafeNormal() * FMath::Clamp(FVector::Dist(To, Made.From) - Straight, 0.0, ShoulderGives);
+			const double Far = FMath::Max(FVector::Dist(To, Made.From), 0.1);
+			const double Longer = FMath::Max(1.0, Far / Straight);
+			const double Upper = UpperLong[Side] * Longer;
+			const double Lower = LowerLong[Side] * Longer;
+			const double Reached = FMath::Clamp(Far, FMath::Abs(Upper - Lower) + 0.05, Upper + Lower - 0.01);
+			const FVector Line = (To - Made.From).GetSafeNormal();
+			const FVector Hangs = Left * (Side == 0 ? 1.0 : -1.0) - Up * 0.8 - Ahead * 0.3; // The elbow is out and down.
+			const FVector Was = Elbow[Side].GetLocation() - Shoulder[Side].GetLocation();
+			const FVector Bent = FMath::Lerp((Was - Line * (Was | Line)).GetSafeNormal(), Around(Line, Swivel).RotateVector((Hangs - Line * (Hangs | Line)).GetSafeNormal()), Share).GetSafeNormal();
+			const double Along = (FMath::Square(Upper) - FMath::Square(Lower) + FMath::Square(Reached)) / (2.0 * Reached);
+			Made.Joint = Made.From + Line * Along + Bent * FMath::Sqrt(FMath::Max(0.0, FMath::Square(Upper) - FMath::Square(Along)));
+
+			const FVector UpperWay = (Made.Joint - Made.From).GetSafeNormal();
+			const FVector LowerWay = (To - Made.Joint).GetSafeNormal();
+			Made.Upper = (Around(UpperWay, UpperTwist) * FQuat::FindBetweenNormals(Shoulder[Side].GetRotation().RotateVector(UpperAlong), UpperWay) * Shoulder[Side].GetRotation()).GetNormalized();
+			const FQuat Own = Made.Upper * LowerRest;
+			Made.Lower = (FQuat::FindBetweenNormals(Own.RotateVector(LowerAlong), LowerWay) * Own).GetNormalized();
+			const FQuat Natural = Made.Lower * HandRest;
+			FQuat Swing, Twist;
+			(Hand * Natural.Inverse()).GetNormalized().ToSwingTwist(LowerWay, Swing, Twist);
+			Made.Twist = FMath::RadiansToDegrees(Twist.GetTwistAngle(LowerWay));
+			Made.Twist = FMath::UnwindDegrees(Made.Twist);
+			Swing.EnforceShortestArcWith(FQuat::Identity);
+			Made.Bent = FMath::RadiansToDegrees(Swing.GetAngle());
+			Made.Hand = Hand;
+			if (Made.Bent > WristGives)
+			{
+				Made.Hand = (FQuat::Slerp(FQuat::Identity, Swing, WristGives / Made.Bent) * Twist * Natural).GetNormalized();
+			}
+			return Made;
+		};
+
+		// The hand may lie turned on the thing, and the elbow may swing, for a wrist and an arm that are at ease.
+		double Roll = 0.0;
+		double Swivel = 0.0;
+		double All = 0.0;
+		for (int32 R = -4; R <= 4; ++R)
+		{
+			const FReach Tried = Lay(Side, Low, 18.0 * R);
+			for (int32 S = -3; S <= 3; ++S)
+			{
+				const FArm Made = Bring(Tried.Wrist, Tried.Hand, 22.0 * S, 0.0);
+				const double Cost = FMath::Square(Made.Bent / WristEasy) + FMath::Square(Made.Twist / TwistEasy) + FMath::Square(18.0 * R / RollEasy) + FMath::Square(22.0 * S / SwivelEasy);
+				const double Weight = FMath::Exp(-3.0 * Cost); // All of them count a little, so that it never jumps from one to another.
+				Roll += Weight * 18.0 * R;
+				Swivel += Weight * 22.0 * S;
+				All += Weight;
+			}
+		}
+		Roll = All > UE_DOUBLE_SMALL_NUMBER ? Roll / All : 0.0;
+		Swivel = All > UE_DOUBLE_SMALL_NUMBER ? Swivel / All : 0.0;
+		FReach Reach = Lay(Side, Low, Roll);
+		for (int32 Try = 0; Try < 3; ++Try)
+		{
+			// What the wrist does not give, the hand gives: it tips, with its palm still on the thing.
+			Reach.Hand = Bring(Reach.Wrist, Reach.Hand, Swivel, 0.0).Hand;
+			Reach.Wrist = Reach.Touch - Reach.Hand.RotateVector(PalmAt[Side]);
+		}
 		GripFromHands[Side] = Reach.Hand.UnrotateVector(Middle - Reach.Wrist);
 		const FVector To = FMath::Lerp(Wrist[Side].GetLocation(), Reach.Wrist, Share);
 		const FQuat Hand = FQuat::Slerp(Wrist[Side].GetRotation(), Reach.Hand, Share).GetNormalized();
-
-		// First the arm goes straight, then the shoulder comes along, and then the arm grows longer.
-		FVector From = Shoulder[Side].GetLocation();
-		const double Straight = (UpperLong[Side] + LowerLong[Side]) * ArmNearlyStraight;
-		From += (To - From).GetSafeNormal() * FMath::Clamp(FVector::Dist(To, From) - Straight, 0.0, ShoulderGives);
-		const double Far = FMath::Max(FVector::Dist(To, From), 0.1);
-		const double Longer = FMath::Max(1.0, Far / Straight);
-		const double Upper = UpperLong[Side] * Longer;
-		const double Lower = LowerLong[Side] * Longer;
-		const double Reached = FMath::Clamp(Far, FMath::Abs(Upper - Lower) + 0.05, Upper + Lower - 0.01);
-		const FVector Line = (To - From).GetSafeNormal();
-		const FVector Outward = Left * (Side == 0 ? 1.0 : -1.0) - Up * 0.8 - Ahead * 0.3; // The elbow is out and down.
-		const FVector Bent = (Outward - Line * (Outward | Line)).GetSafeNormal();
-		const double Along = (FMath::Square(Upper) - FMath::Square(Lower) + FMath::Square(Reached)) / (2.0 * Reached);
-		const FVector Joint = From + Line * Along + Bent * FMath::Sqrt(FMath::Max(0.0, FMath::Square(Upper) - FMath::Square(Along)));
-
-		const FQuat UpperTurn = (FQuat::FindBetweenVectors(Elbow[Side].GetLocation() - Shoulder[Side].GetLocation(), Joint - From) * Shoulder[Side].GetRotation()).GetNormalized();
-		const FQuat LowerTurn = (FQuat::FindBetweenVectors(Wrist[Side].GetLocation() - Elbow[Side].GetLocation(), To - Joint) * Elbow[Side].GetRotation()).GetNormalized();
-		const FTransform ArmsAt[3] = { FTransform(UpperTurn, From, Shoulder[Side].GetScale3D()), FTransform(LowerTurn, Joint, Elbow[Side].GetScale3D()), FTransform(Hand, To, Wrist[Side].GetScale3D()) };
+		const FArm Made = Bring(To, Hand, Swivel, 0.5 * Bring(To, Hand, Swivel, 0.0).Twist); // The whole arm shares the twist.
+		const FQuat LowerTurn = (Around((To - Made.Joint).GetSafeNormal(), Made.Twist) * Made.Lower).GetNormalized();
+		const FTransform ArmsAt[3] = { FTransform(Made.Upper, Made.From, Shoulder[Side].GetScale3D()), FTransform(LowerTurn, Made.Joint, Elbow[Side].GetScale3D()), FTransform(Hand, To, Wrist[Side].GetScale3D()) };
 		for (int32 Part = 0; Part < 3; ++Part)
 		{
 			const FTransform Above = Part == 0 ? Whole(Bones.GetParentBoneIndex(Arm[Side][0])) : ArmsAt[Part - 1];
@@ -746,7 +832,9 @@ void FSimWembitAnimProxy::TakeHold(FPoseContext& Output)
 			const FVector Hinge = FVector::CrossProduct(Along2, PalmFaces[Side]).GetSafeNormal();
 			// As far as it is out of reach when it points straight at the thing.
 			const FQuat AtIt = Around(Hinge, FingerCloses);
-			const double Gives = FMath::Clamp(OffSkin(Root + AtIt.RotateVector(Along2 + Tip)) / Wrist[Side].GetScale3D().X + 0.25, 0.0, KnuckleGives);
+			const double Short = OffSkin(Root + AtIt.RotateVector(Along2 + Tip)) / Wrist[Side].GetScale3D().X + 0.25;
+			const double Inside = -FMath::Min(OffSkin(Root), OffSkin(Root + Around(Hinge, FingerOpens).RotateVector(Along2))) / Wrist[Side].GetScale3D().X;
+			const double Gives = Inside > 0.0 ? -FMath::Min(Inside, KnuckleYields) : FMath::Clamp(Short, 0.0, KnuckleGives);
 			Root += PalmFaces[Side] * Gives;
 			Output.Pose[Knuckle].AddToTranslation(PalmFaces[Side] * Gives * Share);
 			const double First = CloseUntil([&](double Degrees)
