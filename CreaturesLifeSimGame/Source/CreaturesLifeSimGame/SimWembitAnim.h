@@ -45,6 +45,8 @@ struct FWembitBuild
 	double HeadRests = 4.0;      // and its head leans so many degrees more to that side, until it rests on the ground.
 	double TailCurls = 16.0;     // Degrees that each part of its tail turns aside then. Below 0 is towards the ground.
 	FVector2D LidsPast = FVector2D::ZeroVector; // Shut, its upper and its lower lids turn so much farther than in the blink, as a share. Then no eye shows.
+	double ArmsHang = 0.0;       // Degrees that its arms hang nearer to its sides than the animations have them, when they have nothing to do,
+	double ArmsBend = 0.0;       // and that the elbows bend then.
 
 	static const FWembitBuild& Old();
 	static const FWembitBuild& Russet();
