@@ -412,6 +412,19 @@ void ASimWembitActor::DressFur(FShownWembit& Wembit, const FWorldCreature& Creat
 	{
 		Stain(OwnLook(*Wembit.Model, Skin));
 	}
+	// The eyelids go with the fur around the eyes. The russet one's face stays pale, whatever its coat.
+	const FLinearColor LidTint = FMath::Lerp(FLinearColor::White, Tint, bCream ? 0.6f : 0.2f);
+	for (const FName& Name : { FName(TEXT("blink")), FName(TEXT("lid")) })
+	{
+		const int32 Lid = Wembit.Model->GetMaterialIndex(Name);
+		UMaterialInstanceDynamic* Look = Lid == INDEX_NONE ? nullptr : OwnLook(*Wembit.Model, Lid);
+		FLinearColor Base = FLinearColor::White;
+		if (Look && Look->Parent && Look->Parent->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Base))
+		{
+			Base *= LidTint;
+			Look->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Base, FLinearColor(Base.GetLuminance(), Base.GetLuminance(), Base.GetLuminance()), static_cast<float>(GrayWhenOld * Grey)));
+		}
+	}
 	const int32 Eyes = Wembit.Model->GetMaterialIndex(TEXT("eye"));
 	if (UMaterialInstanceDynamic* Look = Eyes == INDEX_NONE ? nullptr : OwnLook(*Wembit.Model, Eyes))
 	{
